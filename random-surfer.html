@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Random Surfer Lab</title>
+<meta name="claude:search" content="Interactive lab on PageRank: watch random surfers walk a link graph in 3D, see dangling nodes and traps, build your own graph and compare power iteration with the surfer counts.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* Layout: an instrument bench. The 3D stage is the hero on the left; a narrow read-out column on the right
+   holds controls, live charts and the diagnosis, the way a lab notebook sits beside the apparatus. */
+:root {
+  --bg: #eef1f6;
+  --panel: #ffffff;
+  --stage: #e3e8f0;
+  --ink: #152030;
+  --muted: #5a6577;
+  --line: #d4dbe6;
+  --accent: #2659c4;      /* the deck's blue: probability on pages */
+  --accent-soft: #dfe7f8;
+  --hot: #e0692c;         /* surfers following links */
+  --jump: #158a62;        /* teleport jumps */
+  --danger: #c23b38;
+  --warn: #a86a00;
+  --good: #1d7a4c;
+  --node: #b7c3d6;
+  --edge: #9aa7bb;
+  --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1219; --panel: #141b25; --stage: #0a0f15; --ink: #e5eaf2; --muted: #93a0b3; --line: #253041;
+    --accent: #77a2ff; --accent-soft: #1d2a45; --hot: #f28a4f; --jump: #3cc391; --danger: #ef6b67;
+    --warn: #e0a23a; --good: #4cc68a; --node: #3a4659; --edge: #4b586c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1219; --panel: #141b25; --stage: #0a0f15; --ink: #e5eaf2; --muted: #93a0b3; --line: #253041;
+  --accent: #77a2ff; --accent-soft: #1d2a45; --hot: #f28a4f; --jump: #3cc391; --danger: #ef6b67;
+  --warn: #e0a23a; --good: #4cc68a; --node: #3a4659; --edge: #4b586c; color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 12px 16px; box-sizing: border-box;
+}
+*, *::before, *::after { box-sizing: border-box; }
+.app { display: grid; grid-template-rows: auto 1fr; gap: 12px; height: 100%; max-width: 1500px; margin: 0 auto; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: 1.55rem; margin: 0; letter-spacing: -0.01em; }
+h1 small { font-family: var(--font-body); font-weight: 400; font-size: .85rem; color: var(--muted); margin-left: 10px; letter-spacing: 0; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.tab, .seg button, .btn {
+  font: 500 13px/1 var(--font-body); color: var(--ink); background: transparent; border: 1px solid var(--line);
+  border-radius: 999px; padding: 8px 14px; cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.tab:hover:not([aria-selected="true"]), .seg button:hover, .btn:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 12px; min-height: 0; }
+.stage { position: relative; background: var(--stage); border-radius: var(--r); overflow: hidden; min-height: 420px; }
+#gl { position: absolute; inset: 0; }
+#gl canvas { display: block; }
+.labels { position: absolute; inset: 0; pointer-events: none; }
+.nlabel { font: 600 13px/1.15 var(--font-mono); color: var(--ink); text-align: center; text-shadow: 0 0 4px var(--stage), 0 0 8px var(--stage); }
+.nlabel span { display: block; font-weight: 400; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stage-top { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+.counter { font-family: var(--font-mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.counter b { font-size: 26px; color: var(--ink); font-weight: 500; display: block; line-height: 1; }
+.legend3d { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
+.legend3d i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.dock {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 14px; padding: 8px;
+  backdrop-filter: blur(6px);
+}
+.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 78px; }
+.dock .sep { flex: 1; }
+.ctl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ctl input[type=number] { width: 72px; font: 13px var(--font-mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.ctl input[type=range] { width: 90px; min-width: 90px; flex: none; }
+.ctl .val { min-width: 4.6em; text-align: left; font-size: 12px; color: var(--muted); }
+#play { min-width: 128px; }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 9px; font-size: 12px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.tip b { font-family: var(--font-mono); }
+
+aside { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; padding-right: 2px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; min-width: 0; }
+.card h2 { font: 600 11px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; gap: 8px; }
+.card h2 .slide { letter-spacing: 0; text-transform: none; font-weight: 500; color: var(--accent); }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row + .row { margin-top: 8px; }
+.row label { font-size: 13px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg button { padding: 6px 11px; font-size: 12px; }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; min-width: 3.4em; text-align: right; }
+.hint { color: var(--muted); font-size: 12px; }
+.notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.notes li::marker { color: var(--accent); }
+.status { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.chip { font: 600 12px/1 var(--font-body); padding: 5px 9px; border-radius: 999px; border: 1px solid currentColor; }
+.chip.good { color: var(--good); } .chip.warn { color: var(--warn); } .chip.bad { color: var(--danger); }
+.eigs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.eigs span { font: 12px/1 var(--font-mono); padding: 4px 6px; border-radius: 6px; background: var(--bg); font-variant-numeric: tabular-nums; }
+.eigs span.one { background: var(--accent-soft); color: var(--accent); }
+.eigs span.unit { color: var(--warn); outline: 1px solid var(--warn); }
+canvas.chart { width: 100%; display: block; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.chart-legend i { display: inline-block; width: 12px; height: 8px; margin-right: 5px; vertical-align: 0; }
+.mat-wrap { overflow-x: auto; }
+table.mat { border-collapse: collapse; font: 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; margin: 0 auto; }
+table.mat td, table.mat th { padding: 5px 6px; text-align: center; min-width: 34px; }
+table.mat th { color: var(--muted); font-weight: 400; }
+table.mat td { border: 1px solid var(--line); }
+table.mat td.z { color: var(--muted); opacity: .55; }
+table.mat td.dcol { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+table.mat.edit td { cursor: pointer; }
+table.mat.edit td.on { background: var(--accent); color: #fff; }
+table.mat.edit td.diag { cursor: not-allowed; background: var(--bg); }
+table.mat.edit td:not(.diag):hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.top { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+table.top th { font-weight: 500; color: var(--muted); text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+table.top td { text-align: right; padding: 3px 4px; font-family: var(--font-mono); }
+table.top th:first-child, table.top td:first-child { text-align: left; }
+.formula { font-family: var(--font-display); font-size: 15px; text-align: center; margin: 2px 0 8px; }
+
+@media (max-width: 980px) {
+  html, body { height: auto; }
+  .app { height: auto; }
+  .main { grid-template-columns: minmax(0, 1fr); }
+  .stage { height: 62vh; min-height: 380px; }
+  aside { overflow: visible; }
+}
+@media (max-width: 520px) {
+  nav.tabs { margin-left: 0; }
+  .dock .sep { display: none; }
+  h1 small { display: block; margin: 2px 0 0; }
+}
+</style>
+
+<div class="app">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+:root{--bg:#f4f5fa;--panel:#ffffff;--stage:#eceef5;--ink:#1b1c2e;--muted:#5b5e78;--line:#dadced;--accent:#3333b2;--accent-soft:#e7e7f8;--danger:#c23b3b;--warn:#b7791f;--good:#11847a;--font-display:"IBM Plex Serif",Georgia,serif}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11121c;--panel:#1a1b29;--stage:#0d0e15;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--danger:#ff7b72;--warn:#e3a94b;--good:#3cc9b6}}
+:root[data-theme="dark"]{--bg:#11121c;--panel:#1a1b29;--stage:#0d0e15;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--danger:#ff7b72;--warn:#e3a94b;--good:#3cc9b6}
+
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+</style>
+<header>
+  <a class="hub-back" href="index.html">← All demos</a>
+    <h1>Random Surfer Lab <small>Companion to the PageRank lecture</small></h1>
+    <nav class="tabs" role="tablist" aria-label="Scenes">
+      <button class="tab" role="tab" id="tab-example" data-scene="example" aria-selected="true">Four pages</button>
+      <button class="tab" role="tab" id="tab-pitfalls" data-scene="pitfalls" aria-selected="false">Pitfalls</button>
+      <button class="tab" role="tab" id="tab-build" data-scene="build" aria-selected="false">Build your own</button>
+      <button class="tab" role="tab" id="tab-web" data-scene="web" aria-selected="false">Web graph</button>
+    </nav>
+  </header>
+
+  <div class="main">
+    <section class="stage" aria-label="3D view of the link graph">
+      <div id="gl"></div>
+      <div class="labels" id="labels"></div>
+      <div class="stage-top">
+        <div class="counter">iteration <b id="k">0</b></div>
+        <div class="legend3d">
+          <div><i style="background:var(--accent)"></i>node size = probability π<sub>k</sub></div>
+          <div><i style="background:var(--hot)"></i>surfer following a link</div>
+          <div><i style="background:var(--jump)"></i>surfer jumping (teleport / dangling)</div>
+        </div>
+      </div>
+      <div class="tip" id="tip" hidden></div>
+      <div class="dock">
+        <button class="btn" id="step">+1 step</button>
+        <button class="btn" id="skip">+10 steps</button>
+        <button class="btn primary" id="play">Play</button>
+        <button class="btn" id="reset">Reset</button>
+        <span class="sep"></span>
+        <span class="ctl"><label for="nmax">N<sub>max</sub></label><input type="number" id="nmax" min="1" max="5000" step="1" value="100"></span>
+        <span class="ctl"><label for="speed">Speed</label><input type="range" id="speed" min="1" max="5" step="1" value="3"><span class="val" id="speed-v">normal</span></span>
+      </div>
+    </section>
+
+    <aside>
+      <div class="card" id="card-notes">
+        <h2><span id="notes-title">Four pages</span></h2>
+        <div class="row" id="preset-row" hidden>
+          <div class="seg" id="presets" role="group" aria-label="Pitfall">
+            <button id="p-dangling" data-preset="dangling">Dangling page</button>
+            <button id="p-islands" data-preset="islands">Two islands</button>
+            <button id="p-sink" data-preset="sink">Rank sink</button>
+            <button id="p-cycle" data-preset="cycle">Cycle</button>
+          </div>
+        </div>
+        <ul class="notes" id="notes" style="margin-top:8px"></ul>
+      </div>
+
+      <div class="card" id="card-build" hidden>
+        <h2><span>Links (adjacency A)</span><span class="slide">click to toggle</span></h2>
+        <div class="row" style="margin-bottom:8px">
+          <label for="nsize">Pages</label>
+          <input type="range" id="nsize" min="3" max="7" step="1" value="4">
+          <span class="val" id="nsize-v">4</span>
+        </div>
+        <div class="mat-wrap"><table class="mat edit" id="adj"></table></div>
+        <p class="hint" style="margin:8px 0 0">Column = from, row = to. A<sub>ij</sub> = 1 means page j links to page i.</p>
+      </div>
+
+      <div class="card">
+        <h2><span>Model</span></h2>
+        <div class="formula" id="formula">G = α S + (1 − α) 𝟙𝟙ᵀ / N</div>
+        <div class="row">
+          <label for="alpha">Damping α</label>
+          <input type="range" id="alpha" min="0.5" max="1" step="0.01" value="1">
+          <span class="val" id="alpha-v">1.00</span>
+        </div>
+        <div class="row">
+          <input type="checkbox" id="fix" checked>
+          <label for="fix">Fix dangling pages (use S instead of H)</label>
+        </div>
+        <div class="row">
+          <span>Start π<sub>0</sub></span>
+          <div class="seg" role="group" aria-label="Start vector">
+            <button id="s-uniform" data-start="uniform" aria-pressed="true">Uniform</button>
+            <button id="s-one" data-start="one" aria-pressed="false">All on page 1</button>
+          </div>
+        </div>
+        <div class="row">
+          <input type="checkbox" id="surfers" checked>
+          <label for="surfers">Show random surfers</label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span>Diagnosis</span></h2>
+        <div class="status"><span class="chip" id="chip">Converges</span><span class="hint" id="mass"></span></div>
+        <div id="diag-text"></div>
+        <div class="eigs" id="eigs"></div>
+      </div>
+
+      <div class="card">
+        <h2><span id="bars-title">Distribution π<sub>k</sub></span></h2>
+        <canvas class="chart" id="bars" height="170"></canvas>
+        <div class="chart-legend">
+          <span><i style="background:var(--accent)"></i>π<sub>k</sub> (power method)</span>
+          <span><i style="border:2px solid var(--hot);height:9px"></i>share of surfers</span>
+          <span><i style="background:var(--ink);height:2px"></i>exact π</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span id="conv-title">Convergence</span></h2>
+        <canvas class="chart" id="conv" height="160"></canvas>
+        <div class="chart-legend">
+          <span><i style="background:var(--accent);height:3px"></i><span id="conv-what">‖π<sub>k</sub> − π‖<sub>1</sub></span></span>
+          <span><i style="border-top:2px dashed var(--muted);height:0"></i><span id="conv-ref">rate |λ<sub>2</sub>|<sup>k</sup></span></span>
+        </div>
+      </div>
+
+      <div class="card" id="card-matrix">
+        <h2><span id="mat-title">Transition matrix</span></h2>
+        <div class="mat-wrap"><table class="mat" id="mat"></table></div>
+      </div>
+
+      <div class="card" id="card-top" hidden>
+        <h2><span>Top pages</span></h2>
+        <table class="top" id="top"></table>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* PageRank math for the Random Surfer Lab: graphs, iteration, eigenvalues, diagnosis. */
+(function (root) {
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // edges: [from, to]
+  function makeGraph(N, edges, pos, meta) {
+    const outs = Array.from({ length: N }, () => []);
+    const ins = Array.from({ length: N }, () => []);
+    const seen = new Set();
+    const E = [];
+    for (const [j, i] of edges) {
+      const key = j * 10007 + i;
+      if (j === i || seen.has(key)) continue;
+      seen.add(key); E.push([j, i]); outs[j].push(i); ins[i].push(j);
+    }
+    return { N, edges: E, outs, ins, pos, meta: meta || {} };
+  }
+
+  function triangle(r) {
+    return [0, 1, 2].map(k => {
+      const a = Math.PI / 2 + (k * 2 * Math.PI) / 3;
+      return [r * Math.cos(a), r * Math.sin(a), 0];
+    });
+  }
+  function circle(N, r) {
+    return Array.from({ length: N }, (_, k) => {
+      const a = Math.PI / 2 - (k * 2 * Math.PI) / N;
+      return [r * Math.cos(a), r * Math.sin(a), 0];
+    });
+  }
+
+  const PRESETS = {
+    example: () => makeGraph(4, [[0, 1], [0, 2], [1, 2], [2, 0], [2, 3], [3, 0], [3, 1]],
+      [[-1.8, 1.5, 0], [1.8, 1.5, 0], [-1.8, -1.5, 0], [1.8, -1.5, 0]]),
+    dangling: () => makeGraph(3, [[0, 1], [1, 0], [0, 2], [1, 2]],
+      [[-1.8, 1.3, 0], [1.8, 1.3, 0], [0, -1.6, 0]]),
+    islands: () => makeGraph(6, [[0, 1], [1, 0], [1, 2], [2, 0], [3, 4], [4, 3], [4, 5], [5, 3]],
+      [[-2.6, 1.6, 0], [-1.2, -0.2, 0], [-3.1, -1.4, 0], [2.6, 1.6, 0], [1.2, -0.2, 0], [3.1, -1.4, 0]]),
+    sink: () => makeGraph(5, [[0, 1], [1, 0], [1, 2], [2, 3], [3, 2], [3, 4], [4, 2]],
+      [[-3.2, 0.4, 0], [-1.4, -0.4, 0], [0.8, 0.4, 0], [2.9, 1.2, 0], [2.6, -1.4, 0]]),
+    cycle: () => makeGraph(3, [[0, 1], [1, 2], [2, 0]], triangle(2.0)),
+  };
+
+  function makeWeb(seed) {
+    const R = mulberry32(seed || 7);
+    const S = 10, P = 15, N = S * P;
+    const site = Array.from({ length: N }, (_, n) => Math.floor(n / P));
+    // Zipf popularity inside each site, random order
+    const pop = new Array(N);
+    for (let s = 0; s < S; s++) {
+      const ranks = Array.from({ length: P }, (_, r) => r);
+      for (let r = P - 1; r > 0; r--) { const q = Math.floor(R() * (r + 1)); [ranks[r], ranks[q]] = [ranks[q], ranks[r]]; }
+      for (let p = 0; p < P; p++) pop[s * P + p] = 1 / Math.pow(ranks[p] + 1, 1.1);
+    }
+    const closedSite = 9;
+    const pick = (cands) => {
+      let tot = 0; for (const c of cands) tot += pop[c];
+      let u = R() * tot;
+      for (const c of cands) { u -= pop[c]; if (u <= 0) return c; }
+      return cands[cands.length - 1];
+    };
+    const all = Array.from({ length: N }, (_, n) => n);
+    const edges = [];
+    const dangling = [];
+    for (let j = 0; j < N; j++) {
+      const s = site[j];
+      if (s !== closedSite && R() < 0.06) { dangling.push(j); continue; }
+      const d = 1 + Math.floor(-Math.log(1 - R()) * 2.5);
+      const members = all.slice(s * P, s * P + P);
+      for (let t = 0; t < d; t++) {
+        const i = (s === closedSite || R() < 0.85) ? pick(members) : pick(all);
+        edges.push([j, i]);
+      }
+    }
+    // ensure the closed site has no page without out-links
+    // positions: site centres on a sphere, popular pages near the centre
+    const pos = [];
+    const centres = [];
+    for (let s = 0; s < S; s++) {
+      const y = 1 - (2 * (s + 0.5)) / S, rr = Math.sqrt(1 - y * y), th = s * 2.399963;
+      centres.push([4.4 * rr * Math.cos(th), 4.4 * y, 4.4 * rr * Math.sin(th)]);
+    }
+    const gauss = () => { const u = 1 - R(), v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    for (let n = 0; n < N; n++) {
+      const c = centres[site[n]], spread = 0.35 + 0.9 * (1 - pop[n]);
+      pos.push([c[0] + gauss() * spread * 0.6, c[1] + gauss() * spread * 0.6, c[2] + gauss() * spread * 0.6]);
+    }
+    const g = makeGraph(N, edges, pos, { site, closedSite, sites: S, perSite: P });
+    // a closed-site page whose links were all self-links would be dangling: give it one link
+    for (let j = closedSite * P; j < N; j++) if (g.outs[j].length === 0) {
+      const i = j === closedSite * P ? j + 1 : closedSite * P; g.outs[j].push(i); g.ins[i].push(j); g.edges.push([j, i]);
+    }
+    return g;
+  }
+
+  // one step of x <- T x, T = alpha*H (+ alpha*(1/N) 1 d^T if fix) + (1-alpha)/N 1 1^T
+  function step(g, x, alpha, fix) {
+    const N = g.N, y = new Float64Array(N);
+    let dang = 0, mass = 0;
+    for (let j = 0; j < N; j++) {
+      mass += x[j];
+      const o = g.outs[j];
+      if (o.length === 0) { dang += x[j]; continue; }
+      const w = (alpha * x[j]) / o.length;
+      for (const i of o) y[i] += w;
+    }
+    const add = ((fix ? alpha * dang : 0) + (1 - alpha) * mass) / N;
+    if (add) for (let i = 0; i < N; i++) y[i] += add;
+    return y;
+  }
+
+  function denseT(g, alpha, fix) {
+    const N = g.N, T = Array.from({ length: N }, () => new Float64Array(N));
+    for (let j = 0; j < N; j++) {
+      const o = g.outs[j];
+      for (let i = 0; i < N; i++) T[i][j] = (1 - alpha) / N;
+      if (o.length === 0) { if (fix) for (let i = 0; i < N; i++) T[i][j] += alpha / N; }
+      else for (const i of o) T[i][j] += alpha / o.length;
+    }
+    return T;
+  }
+
+  // eigenvalues: Hessenberg reduction + shifted QR (Numerical Recipes hqr), real input
+  function eigenvalues(A0) {
+    const n = A0.length;
+    const a = A0.map(r => Array.from(r));
+    // balance-free Hessenberg reduction by elimination (elmhes)
+    for (let m = 1; m < n - 1; m++) {
+      let x = 0, i = m;
+      for (let j = m; j < n; j++) if (Math.abs(a[j][m - 1]) > Math.abs(x)) { x = a[j][m - 1]; i = j; }
+      if (i !== m) {
+        for (let j = m - 1; j < n; j++) [a[i][j], a[m][j]] = [a[m][j], a[i][j]];
+        for (let j = 0; j < n; j++) [a[j][i], a[j][m]] = [a[j][m], a[j][i]];
+      }
+      if (x !== 0) for (i = m + 1; i < n; i++) {
+        let y = a[i][m - 1];
+        if (y !== 0) {
+          y /= x; a[i][m - 1] = y;
+          for (let j = m; j < n; j++) a[i][j] -= y * a[m][j];
+          for (let j = 0; j < n; j++) a[j][m] += y * a[j][i];
+        }
+      }
+    }
+    for (let i = 2; i < n; i++) for (let j = 0; j < i - 1; j++) a[i][j] = 0;
+    // hqr
+    const wr = new Array(n).fill(0), wi = new Array(n).fill(0);
+    let anorm = 0;
+    for (let i = 0; i < n; i++) for (let j = Math.max(i - 1, 0); j < n; j++) anorm += Math.abs(a[i][j]);
+    let nn = n - 1, t = 0, p = 0, q = 0, r = 0, s, w, x, y, z = 0;
+    while (nn >= 0) {
+      let its = 0, l;
+      do {
+        for (l = nn; l > 0; l--) {
+          s = Math.abs(a[l - 1][l - 1]) + Math.abs(a[l][l]);
+          if (s === 0) s = anorm;
+          if (Math.abs(a[l][l - 1]) + s === s) { a[l][l - 1] = 0; break; }
+        }
+        x = a[nn][nn];
+        if (l === nn) { wr[nn] = x + t; wi[nn--] = 0; }
+        else {
+          y = a[nn - 1][nn - 1]; w = a[nn][nn - 1] * a[nn - 1][nn];
+          if (l === nn - 1) {
+            p = 0.5 * (y - x); q = p * p + w; z = Math.sqrt(Math.abs(q)); x += t;
+            if (q >= 0) {
+              z = p + (p >= 0 ? Math.abs(z) : -Math.abs(z));
+              wr[nn - 1] = wr[nn] = x + z;
+              if (z) wr[nn] = x - w / z;
+              wi[nn - 1] = wi[nn] = 0;
+            } else {
+              wr[nn - 1] = wr[nn] = x + p; wi[nn - 1] = -(wi[nn] = z);
+            }
+            nn -= 2;
+          } else {
+            if (its === 60) throw new Error('hqr: too many iterations');
+            if (its === 10 || its === 20) {
+              t += x;
+              for (let i = 0; i <= nn; i++) a[i][i] -= x;
+              s = Math.abs(a[nn][nn - 1]) + Math.abs(a[nn - 1][nn - 2]);
+              y = x = 0.75 * s; w = -0.4375 * s * s;
+            }
+            ++its;
+            let m;
+            for (m = nn - 2; m >= l; m--) {
+              z = a[m][m]; r = x - z; s = y - z;
+              p = (r * s - w) / a[m + 1][m] + a[m][m + 1]; q = a[m + 1][m + 1] - z - r - s; r = a[m + 2][m + 1];
+              s = Math.abs(p) + Math.abs(q) + Math.abs(r);
+              p /= s; q /= s; r /= s;
+              if (m === l) break;
+              const u = Math.abs(a[m][m - 1]) * (Math.abs(q) + Math.abs(r));
+              const v = Math.abs(p) * (Math.abs(a[m - 1][m - 1]) + Math.abs(z) + Math.abs(a[m + 1][m + 1]));
+              if (u + v === v) break;
+            }
+            for (let i = m; i < nn - 1; i++) { a[i + 2][i] = 0; if (i !== m) a[i + 2][i - 1] = 0; }
+            for (let k = m; k < nn; k++) {
+              if (k !== m) {
+                p = a[k][k - 1]; q = a[k + 1][k - 1]; r = 0;
+                if (k + 1 !== nn) r = a[k + 2][k - 1];
+                if ((x = Math.abs(p) + Math.abs(q) + Math.abs(r)) !== 0) { p /= x; q /= x; r /= x; }
+              }
+              const ss = Math.sqrt(p * p + q * q + r * r);
+              if ((s = p >= 0 ? ss : -ss) !== 0) {
+                if (k === m) { if (l !== m) a[k][k - 1] = -a[k][k - 1]; }
+                else a[k][k - 1] = -s * x;
+                p += s; x = p / s; y = q / s; z = r / s; q /= p; r /= p;
+                for (let j = k; j <= nn; j++) {
+                  p = a[k][j] + q * a[k + 1][j];
+                  if (k + 1 !== nn) { p += r * a[k + 2][j]; a[k + 2][j] -= p * z; }
+                  a[k + 1][j] -= p * y; a[k][j] -= p * x;
+                }
+                const mmin = nn < k + 3 ? nn : k + 3;
+                for (let i = l; i <= mmin; i++) {
+                  p = x * a[i][k] + y * a[i][k + 1];
+                  if (k + 1 !== nn) { p += z * a[i][k + 2]; a[i][k + 2] -= p * r; }
+                  a[i][k + 1] -= p * q; a[i][k] -= p;
+                }
+              }
+            }
+          }
+        }
+      } while (l < nn - 1);
+    }
+    return wr.map((re, k) => ({ re, im: wi[k], abs: Math.hypot(re, wi[k]) }))
+      .sort((u, v) => v.abs - u.abs || v.re - u.re);
+  }
+
+  // Gaussian elimination with partial pivoting; returns null if singular
+  function solve(A, b) {
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let piv = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+      if (Math.abs(M[piv][c]) < 1e-11) return null;
+      [M[c], M[piv]] = [M[piv], M[c]];
+      for (let r = c + 1; r < n; r++) {
+        const f = M[r][c] / M[c][c];
+        if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+      }
+    }
+    const x = new Float64Array(n);
+    for (let r = n - 1; r >= 0; r--) {
+      let s = M[r][n];
+      for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k];
+      x[r] = s / M[r][r];
+    }
+    return x;
+  }
+
+  // stationary vector of a column-stochastic T (null if not unique / not stochastic)
+  function stationary(T) {
+    const n = T.length;
+    const A = T.map((row, i) => Array.from(row, (v, j) => v - (i === j ? 1 : 0)));
+    A[n - 1] = new Array(n).fill(1);
+    const b = new Array(n).fill(0); b[n - 1] = 1;
+    return solve(A, b);
+  }
+
+  function analyse(g, alpha, fix, withEigen) {
+    const N = g.N;
+    const dangling = [];
+    for (let j = 0; j < N; j++) if (g.outs[j].length === 0) dangling.push(j);
+    const T = denseT(g, alpha, fix);
+    const stochastic = fix || dangling.length === 0;
+    const res = { N, dangling, stochastic, T, eig: null, rho: null, lambda2: null, mult1: null, unitOthers: 0, status: null, pi: null };
+    if (withEigen) {
+      const eig = eigenvalues(T);
+      res.eig = eig;
+      res.rho = eig[0].abs;
+      res.mult1 = eig.filter(e => Math.abs(e.re - 1) < 1e-6 && Math.abs(e.im) < 1e-6).length;
+      const others = eig.filter(e => !(Math.abs(e.re - 1) < 1e-6 && Math.abs(e.im) < 1e-6));
+      res.lambda2 = others.length ? Math.max(...others.map(e => e.abs)) : 0;
+      res.unitOthers = others.filter(e => e.abs > 1 - 1e-6).length;
+    } else {
+      res.rho = stochastic ? 1 : null;
+      res.lambda2 = alpha < 1 ? alpha : null; // upper bound |lambda_2(G)| <= alpha
+    }
+    if (!stochastic) res.status = 'leak';
+    else {
+      res.pi = stationary(T);
+      if (withEigen) {
+        if (res.mult1 > 1) { res.status = 'multiple'; res.pi = null; }
+        else if (res.unitOthers > 0) res.status = 'oscillates';
+        else res.status = 'converges';
+      } else res.status = res.pi ? (alpha < 1 ? 'converges' : 'noguarantee') : 'multiple';
+      if (res.pi) for (let i = 0; i < N; i++) if (Math.abs(res.pi[i]) < 1e-12) res.pi[i] = 0;
+    }
+    return res;
+  }
+
+  root.PR = { mulberry32, makeGraph, PRESETS, makeWeb, circle, step, denseT, eigenvalues, solve, stationary, analyse };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+const PR = window.PR;
+const $ = (s) => document.querySelector(s);
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------------------------------------------------------------- text
+const NOTES = {
+  example: { title: 'Four pages', slides: 'slides 8–15, 28–29', items: [
+    'Each step, a page splits its probability equally among its out-links. Page 3 receives <b>all</b> of page 2’s share, because page 2 has a single link.',
+    'Press <b>Play</b>. π<sub>k</sub> settles on (6, 5, 8, 4)/23 (the black ticks), and the error falls like 0.762<sup>k</sup> = |λ<sub>2</sub>|<sup>k</sup>.',
+    'The dots are independent random surfers. Their share on each page (orange outline) follows π<sub>k</sub>: the probability vector is just the crowd.',
+    'Lower α to add teleportation. Green arcs are random jumps; ranks move towards uniform and |λ<sub>2</sub>| becomes α · 0.762.'] },
+  dangling: { title: 'P1 · Dangling page', slides: 'slide 20', items: [
+    'Page 3 has no out-links. Untick <b>Fix dangling pages</b>: surfers who reach page 3 vanish and the total mass Σπ<sub>k</sub> drains to zero.',
+    'With the fix (matrix S) a surfer on page 3 jumps to a random page (green arcs) and probability is conserved.'] },
+  islands: { title: 'P2 · Two islands', slides: 'slides 21–22', items: [
+    'Two groups with no links between them: λ = 1 is a double eigenvalue.',
+    'Choose <b>All on page 1</b>: the surfers never reach the right island. From the uniform start each island keeps the half it began with. The limit depends on the start.',
+    'Set α below 1: teleportation connects the islands and the answer becomes unique. The second eigenvalue becomes exactly α.'] },
+  sink: { title: 'P2 · Rank sink', slides: 'slide 22', items: [
+    'Page 2 links to page 3, but no link comes back. Every surfer eventually crosses and stays in {3, 4, 5}.',
+    'PageRank is unique, yet pages 1 and 2 get rank 0 although they link to each other.',
+    'With α &lt; 1 surfers can teleport back, and pages 1 and 2 recover a positive rank.'] },
+  cycle: { title: 'P3 · Cycle', slides: 'slides 23–24', items: [
+    'Strongly connected but periodic: the eigenvalues are the cube roots of unity, all with |λ| = 1.',
+    'Starting on page 1 the probability rotates 1 → 2 → 3 forever. π = (1/3, 1/3, 1/3) exists, but π<sub>k</sub> never reaches it.',
+    'Switch to the uniform start: it is already stationary, so nothing changes.',
+    'Lower α: the rotation is damped like α<sup>k</sup>.'] },
+  build: { title: 'Build your own', slides: 'slides 9–11', items: [
+    'Click a cell to add or remove a link. The graph, the matrix and the diagnosis update immediately.',
+    'Try removing every link of one page, cutting the graph in two, or keeping only a single cycle.'] },
+  web: { title: 'Web graph', slides: 'slides 39–40', items: [
+    '150 pages in 10 sites. Popular pages (Zipf) attract most links, one site has no links leaving it, and 6% of pages are dangling.',
+    'Node size is PageRank. The table compares it with in-degree: the same number of in-links can give a very different rank.',
+    'Move α towards 1 and run: the error follows α<sup>k</sup>, so iterations grow like 1/(1 − α).',
+    'At α = 1 the closed site absorbs all the probability and the ranking is no longer unique.'] },
+};
+
+// ---------------------------------------------------------------- state
+const S = {
+  scene: 'example', preset: 'dangling', alpha: 1, fix: true, start: 'uniform', surfersOn: true,
+  g: null, info: null, x: null, xPrev: null, k: 0, errs: [], playing: false,
+  buildN: 4, buildEdges: [[0, 1], [0, 2], [1, 2], [2, 0], [2, 3], [3, 0], [3, 1]],
+};
+let web = null;
+
+// ---------------------------------------------------------------- colours from tokens
+const C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  for (const k of ['stage', 'ink', 'muted', 'line', 'accent', 'hot', 'jump', 'danger', 'node', 'edge', 'panel', 'bg', 'warn'])
+    C[k] = cs.getPropertyValue('--' + k).trim();
+}
+readColors();
+
+// ---------------------------------------------------------------- three.js setup
+const host = $('#gl');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+host.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer({ element: $('#labels') });
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(3, 5, 8); scene.add(sun);
+const world = new THREE.Group(); scene.add(world);
+
+function fitCamera() {
+  if (!S.g) return;
+  const big = S.g.N > 20;
+  let ext = 0; for (const p of S.g.pos) ext = Math.max(ext, Math.hypot(p[0], p[1]), Math.abs(p[2]));
+  const half = ext + (big ? 0.9 : 1.1);
+  const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const dist = Math.max(half / tv, half / (tv * camera.aspect)) * 1.12 + (big ? 2 : 0);
+  const ty = big ? -0.6 : -0.45;
+  camera.position.set(0, ty - dist * 0.3, dist * 0.95); controls.target.set(0, ty, 0); controls.update();
+}
+let lastW = 0, lastH = 0;
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  if (w === lastW && h === lastH) return; lastW = w; lastH = h;
+  renderer.setSize(w, h); labelRenderer.setSize(w, h);
+  camera.aspect = w / Math.max(h, 1); camera.updateProjectionMatrix();
+  fitCamera(); drawCharts();
+}
+new ResizeObserver(resize).observe(host);
+
+const V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
+let nodes = [], edges = [], edgeMap = new Map(), labels = [], webLines = null, surferMesh = null, surfers = [];
+const sphereGeo = new THREE.SphereGeometry(1, 32, 18);
+const coneGeo = new THREE.ConeGeometry(0.075, 0.22, 14); coneGeo.translate(0, 0.11, 0);
+const dotGeo = new THREE.SphereGeometry(1, 8, 6);
+
+function edgeCurve(a, b, big) {
+  const pa = V(a), pb = V(b), d = pb.clone().sub(pa), len = d.length();
+  const up = new THREE.Vector3(0, 0, 1);
+  let perp = new THREE.Vector3().crossVectors(d, up);
+  if (perp.lengthSq() < 1e-6) perp.set(0, 1, 0);
+  perp.normalize().multiplyScalar(len * (big ? 0.08 : 0.16));
+  const mid = pa.clone().add(pb).multiplyScalar(0.5).add(perp);
+  return new THREE.QuadraticBezierCurve3(pa, mid, pb);
+}
+function jumpCurve(a, b) {
+  const pa = V(a), pb = V(b), len = pa.distanceTo(pb);
+  const mid = pa.clone().add(pb).multiplyScalar(0.5);
+  mid.z += 1.2 + 0.35 * len; mid.y += 0.3;
+  return new THREE.QuadraticBezierCurve3(pa, mid, pb);
+}
+
+function clearWorld() {
+  for (const l of labels) l.removeFromParent();
+  world.traverse((o) => { if (o.material) o.material.dispose?.(); if (o.geometry && ![sphereGeo, coneGeo, dotGeo].includes(o.geometry)) o.geometry.dispose?.(); });
+  world.clear();
+  nodes = []; edges = []; edgeMap = new Map(); labels = []; webLines = null; surferMesh = null; surfers = [];
+}
+
+function buildWorld() {
+  clearWorld();
+  const g = S.g, big = g.N > 20;
+  for (let i = 0; i < g.N; i++) {
+    const m = new THREE.Mesh(sphereGeo, new THREE.MeshStandardMaterial({ color: C.node, roughness: 0.55, metalness: 0.05 }));
+    m.position.copy(V(g.pos[i])); m.userData.i = i; world.add(m);
+    nodes.push({ mesh: m, r: 0.3, rFrom: 0.3, rTo: 0.3 });
+    if (!big) {
+      const div = document.createElement('div'); div.className = 'nlabel';
+      div.innerHTML = `${i + 1}<span></span>`;
+      const lab = new CSS2DObject(div); world.add(lab); labels.push(lab);
+    }
+  }
+  if (!big) {
+    for (const [j, i] of g.edges) {
+      const curve = edgeCurve(g.pos[j], g.pos[i], false);
+      const mat = new THREE.MeshStandardMaterial({ color: C.edge, roughness: 0.7 });
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.022, 8, false), mat);
+      const cone = new THREE.Mesh(coneGeo, mat);
+      const t = 0.6, p = curve.getPoint(t), tan = curve.getTangent(t);
+      cone.position.copy(p); cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+      world.add(tube, cone);
+      const e = { j, i, curve, mat }; edges.push(e); edgeMap.set(j * 10007 + i, e);
+    }
+  } else {
+    const SEG = 10, pts = [], cols = [];
+    for (const [j, i] of g.edges) {
+      const curve = edgeCurve(g.pos[j], g.pos[i], true);
+      const P = curve.getPoints(SEG);
+      for (let s = 0; s < SEG; s++) { pts.push(P[s].x, P[s].y, P[s].z, P[s + 1].x, P[s + 1].y, P[s + 1].z); cols.push(0, 0, 0, 0, 0, 0); }
+      const e = { j, i, curve }; edges.push(e); edgeMap.set(j * 10007 + i, e);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    webLines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }));
+    webLines.userData.seg = SEG; world.add(webLines);
+  }
+  // surfers
+  const count = big ? 900 : 200;
+  surferMesh = new THREE.InstancedMesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), count);
+  surferMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  world.add(surferMesh);
+  for (let s = 0; s < count; s++) {
+    const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    surfers.push({ at: 0, from: 0, to: 0, kind: 'stay', alive: true, dir, curve: null });
+  }
+  fitCamera();
+  applyThemeToWorld();
+}
+
+function radiusFor(v) {
+  const big = S.g.N > 20;
+  if (big) return 0.05 + 1.05 * Math.sqrt(Math.max(v, 0));
+  return Math.min(0.62, 0.13 + 0.72 * Math.sqrt(Math.max(v, 0)));
+}
+
+const cA = new THREE.Color(), cB = new THREE.Color();
+function paintGraph() {
+  const g = S.g, x = S.x;
+  let mx = 0; for (let i = 0; i < g.N; i++) mx = Math.max(mx, x[i]);
+  for (let i = 0; i < g.N; i++) {
+    const n = nodes[i]; n.rFrom = n.r; n.rTo = radiusFor(x[i]);
+    const t = mx > 0 ? x[i] / mx : 0;
+    n.mesh.material.color.copy(cA.set(C.node)).lerp(cB.set(C.accent), 0.15 + 0.85 * t);
+    if (g.outs[i].length === 0 && !S.fix) n.mesh.material.color.lerp(cB.set(C.danger), 0.55);
+    if (labels[i]) labels[i].element.querySelector('span').textContent = x[i].toFixed(3);
+  }
+  // flow along each edge = alpha * x_j / d_j
+  let fm = 0; const flows = edges.map((e) => { const f = S.alpha * x[e.j] / g.outs[e.j].length; fm = Math.max(fm, f); return f; });
+  if (webLines) {
+    const col = webLines.geometry.attributes.color, seg = webLines.userData.seg;
+    const base = new THREE.Color(C.edge), hot = new THREE.Color(C.accent), tmp = new THREE.Color();
+    edges.forEach((e, k) => {
+      tmp.copy(base).lerp(hot, fm ? Math.pow(flows[k] / fm, 0.6) : 0);
+      for (let s = 0; s < seg * 2; s++) col.setXYZ(k * seg * 2 + s, tmp.r, tmp.g, tmp.b);
+    });
+    col.needsUpdate = true;
+  } else {
+    edges.forEach((e, k) => e.mat.color.copy(cA.set(C.edge)).lerp(cB.set(C.accent), fm ? 0.9 * flows[k] / fm : 0));
+  }
+}
+
+function applyThemeToWorld() {
+  readColors();
+  renderer.setClearColor(new THREE.Color(C.stage), 1);
+  if (surferMesh) surfers.forEach((s, k) => setSurferColor(k));
+  if (S.x && S.x.length === S.g.N) paintGraph();
+  for (const n of nodes) n.r = n.rTo;
+}
+
+// ---------------------------------------------------------------- surfers
+function sampleFrom(x) {
+  let tot = 0; for (const v of x) tot += v;
+  let u = Math.random() * tot;
+  for (let i = 0; i < x.length; i++) { u -= x[i]; if (u <= 0) return i; }
+  return x.length - 1;
+}
+function spawnSurfers() {
+  for (const s of surfers) { s.at = s.from = s.to = sampleFrom(S.x); s.kind = 'stay'; s.alive = true; s.curve = null; }
+  surfers.forEach((s, k) => setSurferColor(k));
+}
+function setSurferColor(k) {
+  const s = surfers[k];
+  surferMesh.setColorAt(k, cA.set(s.kind === 'jump' ? C.jump : C.hot));
+  if (surferMesh.instanceColor) surferMesh.instanceColor.needsUpdate = true;
+}
+function moveSurfers() {
+  const g = S.g, N = g.N;
+  surfers.forEach((s, k) => {
+    s.from = s.at;
+    if (!s.alive) { s.kind = 'gone'; return; }
+    const o = g.outs[s.at];
+    if (Math.random() < S.alpha) {
+      if (o.length) { s.to = o[Math.floor(Math.random() * o.length)]; s.kind = 'link'; s.curve = edgeMap.get(s.at * 10007 + s.to).curve; }
+      else if (S.fix) { s.to = Math.floor(Math.random() * N); s.kind = 'jump'; s.curve = jumpCurve(g.pos[s.from], g.pos[s.to]); }
+      else { s.to = s.at; s.kind = 'die'; s.alive = false; s.curve = null; }
+    } else { s.to = Math.floor(Math.random() * N); s.kind = 'jump'; s.curve = jumpCurve(g.pos[s.from], g.pos[s.to]); }
+    s.at = s.to; setSurferColor(k);
+  });
+}
+function surferShare() {
+  const sh = new Float64Array(S.g.N);
+  for (const s of surfers) if (s.alive) sh[s.at] += 1 / surfers.length;
+  return sh;
+}
+const dummy = new THREE.Object3D(), tmpV = new THREE.Vector3();
+function placeSurfers(t) {
+  const show = S.surfersOn;
+  const big = S.g.N > 20, size = big ? 0.032 : 0.042;
+  surfers.forEach((s, k) => {
+    let scale = show ? size : 0;
+    const rf = nodes[s.from].r + 0.05, rt = nodes[s.to].r + 0.05;
+    if (s.kind === 'gone') scale = 0;
+    if (s.kind === 'link' || s.kind === 'jump') {
+      s.curve.getPoint(t, tmpV);
+      const rad = ((1 - t) * rf + t * rt) * (1 - 0.75 * Math.sin(Math.PI * t));
+      tmpV.addScaledVector(s.dir, rad);
+    } else {
+      tmpV.copy(nodes[s.from].mesh.position).addScaledVector(s.dir, rf);
+      if (s.kind === 'die') scale *= 1 - t;
+    }
+    dummy.position.copy(tmpV); dummy.scale.setScalar(scale); dummy.updateMatrix();
+    surferMesh.setMatrixAt(k, dummy.matrix);
+  });
+  surferMesh.instanceMatrix.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- simulation
+function startVector() {
+  const N = S.g.N, x = new Float64Array(N);
+  if (S.start === 'one') x[0] = 1; else x.fill(1 / N);
+  return x;
+}
+function l1(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s; }
+function errNow() { return S.info.pi ? l1(S.x, S.info.pi) : (S.xPrev ? l1(S.x, S.xPrev) : null); }
+
+let anim = null;
+function reset() {
+  S.playing = false; setPlayLabel();
+  S.k = 0; S.x = startVector(); S.xPrev = null; S.errs = [];
+  const e = errNow(); if (e !== null) S.errs.push(e);
+  spawnSurfers(); paintGraph();
+  for (const n of nodes) n.r = n.rTo;
+  anim = null; placeSurfers(0); updateReadouts();
+}
+function doStep(animate) {
+  S.xPrev = S.x; S.x = PR.step(S.g, S.x, S.alpha, S.fix); S.k++;
+  const e = errNow(); if (e !== null) S.errs.push(e);
+  moveSurfers(); paintGraph();
+  const sp = SPEEDS[S.speed - 1];
+  if (animate && !reduceMotion && sp.dur > 0) anim = { t0: performance.now(), dur: sp.dur * (S.g.N > 20 ? 0.75 : 1) };
+  else { for (const n of nodes) n.r = n.rTo; anim = null; placeSurfers(1); finishMoves(); }
+  updateReadouts();
+}
+function finishMoves() { for (const s of surfers) { if (s.kind !== 'gone' && s.kind !== 'die') s.kind = 'stay'; if (s.kind === 'die') s.kind = 'gone'; s.from = s.at; } }
+function converged() { const e = S.errs[S.errs.length - 1]; return S.k > 2 && e !== undefined && e < 1e-10; }
+
+const SPEEDS = [
+  { name: 'very slow', dur: 1600, gap: 500 },
+  { name: 'slow', dur: 1000, gap: 250 },
+  { name: 'normal', dur: 650, gap: 120 },
+  { name: 'fast', dur: 300, gap: 30 },
+  { name: 'instant', dur: 0, gap: 0 },
+];
+S.speed = 3; S.nmax = 100; S.runDone = 0;
+function setPlayLabel() {
+  $('#play').textContent = S.playing ? `Pause · ${S.runDone}/${S.nmax}` : `Play ${S.nmax} steps`;
+}
+function stopRun() { S.playing = false; setPlayLabel(); }
+$('#play').addEventListener('click', () => {
+  if (S.playing) { stopRun(); return; }
+  if (anim) { for (const n of nodes) n.r = n.rTo; anim = null; finishMoves(); }
+  S.playing = true; S.runDone = 0; lastEnd = 0; setPlayLabel();
+});
+$('#step').addEventListener('click', () => { stopRun(); doStep(true); });
+$('#skip').addEventListener('click', () => { stopRun(); if (anim) { anim = null; finishMoves(); } for (let r = 0; r < 10; r++) doStep(false); });
+$('#nmax').addEventListener('change', (e) => {
+  const v = Math.round(+e.target.value);
+  S.nmax = Number.isFinite(v) ? Math.min(5000, Math.max(1, v)) : 100; e.target.value = S.nmax; setPlayLabel();
+});
+$('#speed').addEventListener('input', (e) => { S.speed = +e.target.value; $('#speed-v').textContent = SPEEDS[S.speed - 1].name; });
+$('#reset').addEventListener('click', reset);
+
+let lastEnd = 0;
+function loop(now) {
+  controls.update();
+  if (anim) {
+    let t = Math.min(1, (now - anim.t0) / anim.dur);
+    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    for (const n of nodes) n.r = n.rFrom + (n.rTo - n.rFrom) * e;
+    placeSurfers(e);
+    if (t >= 1) { anim = null; finishMoves(); lastEnd = now; }
+  }
+  for (const n of nodes) n.mesh.scale.setScalar(n.r);
+  labels.forEach((l, i) => { l.position.copy(nodes[i].mesh.position); l.position.y += nodes[i].r + 0.38; });
+  if (S.playing && !anim && now - lastEnd >= SPEEDS[S.speed - 1].gap) {
+    if (S.runDone >= S.nmax || converged()) stopRun();
+    else {
+      const burst = SPEEDS[S.speed - 1].dur === 0 ? 5 : 1;
+      for (let b = 0; b < burst && S.runDone < S.nmax && !(b && converged()); b++) { doStep(true); S.runDone++; }
+      setPlayLabel();
+      if (!anim) lastEnd = now;
+    }
+  }
+  renderer.render(scene, camera); labelRenderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- read-outs
+function frac(v) {
+  if (Math.abs(v) < 1e-12) return '0';
+  for (let d = 1; d <= 12; d++) { const n = Math.round(v * d); if (Math.abs(v * d - n) < 1e-9) return d === 1 ? String(n) : `${n}/${d}`; }
+  return v.toFixed(3).replace(/^0/, '');
+}
+function matrixName() {
+  const hasD = S.info.dangling.length > 0;
+  if (S.alpha < 1) return hasD && !S.fix ? 'αH + (1−α)/N 𝟙𝟙ᵀ (leaky)' : 'G (Google matrix)';
+  if (hasD) return S.fix ? 'S (dangling fixed)' : 'H (hyperlink matrix)';
+  return 'M (transition matrix)';
+}
+function updateMatrix() {
+  const g = S.g;
+  if (g.N > 12) return;
+  const T = S.info.T, N = g.N;
+  $('#mat-title').textContent = matrixName();
+  let h = '<tr><th></th>' + Array.from({ length: N }, (_, j) => `<th>${j + 1}</th>`).join('') + '</tr>';
+  for (let i = 0; i < N; i++) {
+    h += `<tr><th>${i + 1}</th>`;
+    for (let j = 0; j < N; j++) {
+      const v = T[i][j], cls = [Math.abs(v) < 1e-12 ? 'z' : '', g.outs[j].length === 0 && !S.fix ? 'dcol' : ''].join(' ');
+      h += `<td class="${cls}">${frac(v)}</td>`;
+    }
+    h += '</tr>';
+  }
+  h += '<tr><th>Σ</th>' + Array.from({ length: N }, (_, j) => { let s = 0; for (let i = 0; i < N; i++) s += T[i][j]; return `<th>${frac(s)}</th>`; }).join('') + '</tr>';
+  $('#mat').innerHTML = h;
+}
+function updateDiagnosis() {
+  const I = S.info, chip = $('#chip'), g = S.g, big = g.N > 20;
+  const fmt = (v) => v.toFixed(3);
+  let cls = 'good', label = 'Converges', text = '';
+  const zeros = I.pi ? Array.from(I.pi).map((v, i) => (v === 0 ? i + 1 : null)).filter(Boolean) : [];
+  switch (I.status) {
+    case 'leak':
+      cls = 'bad'; label = 'Probability leaks';
+      text = `Page${I.dangling.length > 1 ? 's' : ''} ${I.dangling.map(d => d + 1).join(', ')} ha${I.dangling.length > 1 ? 've' : 's'} no out-links, so ${I.dangling.length > 1 ? 'their columns are' : 'its column is'} zero. The spectral radius is ${big ? 'below 1' : fmt(I.rho)}: Σπ<sub>k</sub> shrinks towards 0. Tick <b>Fix dangling pages</b>.`;
+      break;
+    case 'multiple':
+      cls = 'warn'; label = 'Not unique';
+      text = big ? 'At α = 1 several closed groups of pages trap the surfer. Each has its own steady state, so the limit depends on π<sub>0</sub>. Lower α.'
+        : `λ = 1 appears ${I.mult1} times: each closed group has its own steady state and the limit depends on π<sub>0</sub>. Lower α to make it unique.`;
+      break;
+    case 'oscillates':
+      cls = 'warn'; label = 'Oscillates';
+      text = `π exists and is unique, but ${I.unitOthers} other eigenvalue${I.unitOthers > 1 ? 's have' : ' has'} |λ| = 1 (periodic graph): π<sub>k</sub> may never settle. Lower α.`;
+      break;
+    case 'noguarantee':
+      cls = 'warn'; label = 'No guarantee';
+      text = 'Without teleportation nothing guarantees uniqueness or convergence on a real web.';
+      break;
+    default:
+      text = big ? `Unique PageRank. The error shrinks at least like α<sup>k</sup> = ${S.alpha.toFixed(2)}<sup>k</sup>, whatever the size of the web.`
+        : `Unique PageRank. The error shrinks like |λ<sub>2</sub>|<sup>k</sup> = ${fmt(I.lambda2)}<sup>k</sup>` +
+          (I.lambda2 > 0 ? `: about ${Math.ceil(Math.log(1e-8) / Math.log(I.lambda2))} steps for 10⁻⁸.` : ': exact after one step.');
+  }
+  if (zeros.length && I.status !== 'leak') text += ` Pages ${zeros.join(', ')} get rank 0: they are transient, the surfer leaves them for good.`;
+  chip.className = 'chip ' + cls; chip.textContent = label;
+  $('#diag-text').innerHTML = text;
+  if (I.eig) {
+    $('#eigs').innerHTML = '<span class="hint" style="background:none;padding-left:0">|λ|:</span>' + I.eig.map((e) => {
+      const one = Math.abs(e.re - 1) < 1e-6 && Math.abs(e.im) < 1e-6, unit = !one && e.abs > 1 - 1e-6;
+      return `<span class="${one ? 'one' : unit ? 'unit' : ''}" title="λ = ${e.re.toFixed(3)}${e.im ? (e.im > 0 ? ' + ' : ' − ') + Math.abs(e.im).toFixed(3) + 'i' : ''}">${e.abs.toFixed(3)}</span>`;
+    }).join('');
+  } else $('#eigs').innerHTML = S.alpha < 1 ? `<span>|λ<sub>2</sub>(G)| ≤ α = ${S.alpha.toFixed(2)}</span>` : '';
+}
+function updateReadouts() {
+  $('#k').textContent = S.k;
+  let mass = 0; for (const v of S.x) mass += v;
+  $('#mass').innerHTML = `Σπ<sub>k</sub> = ${mass.toFixed(4)}`;
+  if (S.info.pi) { $('#conv-what').innerHTML = '‖π<sub>k</sub> − π‖<sub>1</sub> (error)'; }
+  else { $('#conv-what').innerHTML = '‖π<sub>k</sub> − π<sub>k−1</sub>‖<sub>1</sub> (change per step)'; }
+  if (S.g.N > 20) updateTop();
+  drawCharts();
+}
+function updateTop() {
+  const g = S.g, x = S.x;
+  const indeg = g.ins.map((l) => l.length);
+  const order = Array.from({ length: g.N }, (_, i) => i).sort((a, b) => x[b] - x[a]);
+  const inOrder = Array.from({ length: g.N }, (_, i) => i).sort((a, b) => indeg[b] - indeg[a]);
+  const inRank = new Array(g.N); inOrder.forEach((p, r) => (inRank[p] = r + 1));
+  let h = '<tr><th>Page</th><th>PageRank</th><th>rank</th><th>in-links</th><th>in-link rank</th></tr>';
+  order.slice(0, 10).forEach((p, r) => {
+    h += `<tr><td>#${p + 1} <span class="hint">site ${g.meta.site[p] + 1}</span></td><td>${x[p].toFixed(4)}</td><td>${r + 1}</td><td>${indeg[p]}</td><td>${inRank[p]}</td></tr>`;
+  });
+  $('#top').innerHTML = h;
+}
+
+function setupCanvas(cv) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight || +cv.getAttribute('height');
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+function drawCharts() { if (!S.x) return; drawBars(); drawConv(); }
+function drawBars() {
+  const cv = $('#bars'); cv.style.height = '170px';
+  const { ctx, w, h } = setupCanvas(cv);
+  const g = S.g, x = S.x, pi = S.info.pi, share = surferShare();
+  let idx = Array.from({ length: g.N }, (_, i) => i);
+  if (g.N > 12) { idx = idx.sort((a, b) => x[b] - x[a]).slice(0, 12); $('#bars-title').innerHTML = 'Top 12 pages by π<sub>k</sub>'; }
+  else $('#bars-title').innerHTML = 'Distribution π<sub>k</sub>';
+  let top = 0; for (const i of idx) top = Math.max(top, x[i], share[i], pi ? pi[i] : 0);
+  top = [0.05, 0.1, 0.2, 0.25, 0.4, 0.5, 0.6, 0.8, 1].find((v) => v >= top * 1.05) || 1;
+  const L = 40, R = 6, T = 8, B = 22, pw = w - L - R, ph = h - T - B;
+  ctx.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--font-mono');
+  ctx.fillStyle = C.muted; ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+  const ticks = [0.05, 0.1, 0.2, 0.4, 0.6, 0.8].includes(top) ? [0, top / 2, top] : [0, 0.25, 0.5, 0.75, 1].map(v => v * top);
+  for (const v of ticks) {
+    const y = T + ph - (v / top) * ph;
+    ctx.beginPath(); ctx.moveTo(L, y + 0.5); ctx.lineTo(w - R, y + 0.5); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(v.toFixed(top < 0.1 ? 3 : 2), L - 5, y);
+  }
+  const n = idx.length, slot = pw / n, bw = Math.min(46, slot * 0.62);
+  idx.forEach((i, s) => {
+    const cx = L + slot * (s + 0.5);
+    const y = (v) => T + ph - (Math.max(0, v) / top) * ph;
+    ctx.fillStyle = C.accent; const yb = y(x[i]);
+    roundTop(ctx, cx - bw / 2, yb, bw, T + ph - yb, 3); ctx.fill();
+    if (S.surfersOn) { ctx.strokeStyle = C.hot; ctx.lineWidth = 2; const ys = y(share[i]); ctx.strokeRect(cx - bw / 2 - 3, ys, bw + 6, T + ph - ys); }
+    if (pi) { ctx.strokeStyle = C.ink; ctx.lineWidth = 2; const yp = y(pi[i]); ctx.beginPath(); ctx.moveTo(cx - bw / 2 - 6, yp); ctx.lineTo(cx + bw / 2 + 6, yp); ctx.stroke(); }
+    ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(g.N > 12 ? '#' + (i + 1) : String(i + 1), cx, T + ph + 6);
+  });
+}
+function roundTop(ctx, x, y, w, h, r) {
+  r = Math.min(r, h, w / 2);
+  ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h); ctx.closePath();
+}
+function drawConv() {
+  const cv = $('#conv'); cv.style.height = '160px';
+  const { ctx, w, h } = setupCanvas(cv);
+  const L = 40, R = 8, T = 8, B = 22, pw = w - L - R, ph = h - T - B;
+  const errs = S.errs.map((e) => Math.max(e, 1e-16));
+  const kmax = Math.max(10, Math.ceil((S.errs.length) / 10) * 10);
+  const lo = -12, hi = 1;
+  const X = (k) => L + (k / kmax) * pw, Y = (e) => T + ((hi - Math.log10(e)) / (hi - lo)) * ph;
+  ctx.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--font-mono');
+  ctx.strokeStyle = C.line; ctx.fillStyle = C.muted; ctx.lineWidth = 1;
+  for (let p = 0; p >= lo; p -= 3) {
+    const y = Y(Math.pow(10, p)); ctx.beginPath(); ctx.moveTo(L, y + 0.5); ctx.lineTo(w - R, y + 0.5); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(p === 0 ? '1' : `1e${p}`, L - 5, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const k of [0, kmax / 2, kmax]) ctx.fillText(String(k), X(k), T + ph + 6);
+  // reference rate
+  const rate = S.info.lambda2;
+  $('#conv-ref').innerHTML = S.g.N > 20 ? 'rate α<sup>k</sup>' : 'rate |λ<sub>2</sub>|<sup>k</sup>';
+  if (errs.length && rate !== null && rate > 0 && rate < 1) {
+    ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = C.muted; ctx.lineWidth = 1.5; ctx.beginPath();
+    const e0 = errs[0] > 1e-14 ? errs[0] : (errs[1] || 1);
+    const k0 = errs[0] > 1e-14 ? 0 : 1;
+    for (let k = k0; k <= kmax; k++) { const v = e0 * Math.pow(rate, k - k0); if (v < 1e-16) break; k === k0 ? ctx.moveTo(X(k), Y(v)) : ctx.lineTo(X(k), Y(v)); }
+    ctx.stroke(); ctx.restore();
+  }
+  if (!errs.length) return;
+  const k0 = S.info.pi ? 0 : 1;
+  ctx.save(); ctx.beginPath(); ctx.rect(L, T - 2, pw + 2, ph + 4); ctx.clip();
+  ctx.strokeStyle = C.accent; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+  errs.forEach((e, n) => { const k = n + k0; n === 0 ? ctx.moveTo(X(k), Y(e)) : ctx.lineTo(X(k), Y(e)); });
+  ctx.stroke();
+  const last = errs.length - 1; ctx.fillStyle = C.accent; ctx.beginPath(); ctx.arc(X(last + k0), Y(errs[last]), 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- scenes
+function graphForScene() {
+  if (S.scene === 'example') return PR.PRESETS.example();
+  if (S.scene === 'pitfalls') return PR.PRESETS[S.preset]();
+  if (S.scene === 'build') return PR.makeGraph(S.buildN, S.buildEdges.filter(([j, i]) => j < S.buildN && i < S.buildN), PR.circle(S.buildN, S.buildN <= 4 ? 2.1 : 2.6));
+  return web || (web = PR.makeWeb(7));
+}
+function analyse() { S.info = PR.analyse(S.g, S.alpha, S.fix, S.g.N <= 12); updateDiagnosis(); updateMatrix(); }
+
+function loadScene(rebuild = true) {
+  S.g = graphForScene();
+  const key = S.scene === 'pitfalls' ? S.preset : S.scene;
+  const n = NOTES[key];
+  $('#notes-title').textContent = n.title;
+  $('#notes').innerHTML = n.items.map((t) => `<li>${t}</li>`).join('');
+  $('#preset-row').hidden = S.scene !== 'pitfalls';
+  $('#card-build').hidden = S.scene !== 'build';
+  $('#card-matrix').hidden = S.g.N > 12;
+  $('#card-top').hidden = S.g.N <= 12;
+  document.querySelectorAll('#presets button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === S.preset)));
+  if (S.scene === 'build') drawAdj();
+  if (rebuild) buildWorld();
+  analyse(); reset();
+}
+function setAlpha(a) { S.alpha = a; $('#alpha').value = a; $('#alpha-v').textContent = a.toFixed(2); }
+function setStart(s) { S.start = s; document.querySelectorAll('[data-start]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.start === s))); }
+
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+  S.scene = b.dataset.scene;
+  document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === b)));
+  setAlpha(S.scene === 'web' ? 0.85 : 1); S.fix = true; $('#fix').checked = true;
+  setStart(S.scene === 'pitfalls' && S.preset === 'cycle' ? 'one' : 'uniform');
+  if (S.scene === 'pitfalls' && S.preset === 'dangling') { S.fix = false; $('#fix').checked = false; }
+  loadScene();
+}));
+document.querySelectorAll('#presets button').forEach((b) => b.addEventListener('click', () => {
+  S.preset = b.dataset.preset; setAlpha(1);
+  S.fix = S.preset !== 'dangling'; $('#fix').checked = S.fix;
+  setStart(S.preset === 'cycle' ? 'one' : 'uniform');
+  loadScene();
+}));
+$('#alpha').addEventListener('input', (e) => { setAlpha(+e.target.value); analyse(); reset(); });
+$('#fix').addEventListener('change', (e) => { S.fix = e.target.checked; analyse(); reset(); });
+document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => { setStart(b.dataset.start); reset(); }));
+$('#surfers').addEventListener('change', (e) => { S.surfersOn = e.target.checked; placeSurfers(anim ? 0 : 1); drawCharts(); });
+
+// adjacency editor
+function drawAdj() {
+  const N = S.buildN, has = new Set(S.buildEdges.map(([j, i]) => j * 100 + i));
+  let h = '<tr><th></th>' + Array.from({ length: N }, (_, j) => `<th>${j + 1}</th>`).join('') + '</tr>';
+  for (let i = 0; i < N; i++) {
+    h += `<tr><th>${i + 1}</th>`;
+    for (let j = 0; j < N; j++) {
+      if (i === j) h += '<td class="diag" aria-hidden="true"></td>';
+      else { const on = has.has(j * 100 + i); h += `<td class="${on ? 'on' : ''}" data-j="${j}" data-i="${i}" tabindex="0" role="button" aria-pressed="${on}" aria-label="link from ${j + 1} to ${i + 1}">${on ? 1 : 0}</td>`; }
+    }
+    h += '</tr>';
+  }
+  $('#adj').innerHTML = h;
+}
+function toggleCell(td) {
+  const j = +td.dataset.j, i = +td.dataset.i;
+  const k = S.buildEdges.findIndex(([a, b]) => a === j && b === i);
+  if (k >= 0) S.buildEdges.splice(k, 1); else S.buildEdges.push([j, i]);
+  loadScene();
+}
+$('#adj').addEventListener('click', (e) => { const td = e.target.closest('td[data-j]'); if (td) toggleCell(td); });
+$('#adj').addEventListener('keydown', (e) => { const td = e.target.closest('td[data-j]'); if (td && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleCell(td); } });
+$('#nsize').addEventListener('input', (e) => { S.buildN = +e.target.value; $('#nsize-v').textContent = S.buildN; loadScene(); });
+
+// hover tooltip
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = $('#tip');
+renderer.domElement.addEventListener('pointermove', (ev) => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(nodes.map((n) => n.mesh))[0];
+  if (!hit) { tip.hidden = true; return; }
+  const i = hit.object.userData.i, g = S.g;
+  tip.hidden = false;
+  tip.innerHTML = `<b>Page ${i + 1}</b>${g.meta.site ? ` · site ${g.meta.site[i] + 1}` : ''}<br>π<sub>k</sub> = ${S.x[i].toFixed(4)}${S.info.pi ? ` · π = ${S.info.pi[i].toFixed(4)}` : ''}<br>in-links ${g.ins[i].length} · out-links ${g.outs[i].length}${g.outs[i].length ? '' : ' (dangling)'}`;
+  const tx = Math.min(ev.clientX - r.left + 14, r.width - tip.offsetWidth - 8);
+  tip.style.left = tx + 'px'; tip.style.top = (ev.clientY - r.top + 14) + 'px';
+});
+renderer.domElement.addEventListener('pointerleave', () => (tip.hidden = true));
+
+// theme changes
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyThemeToWorld(); drawCharts(); });
+new MutationObserver(() => { applyThemeToWorld(); drawCharts(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+loadScene();
+resize();
+requestAnimationFrame(loop);
+</script>

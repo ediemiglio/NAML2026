@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automatic differentiation, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on automatic differentiation. Compare finite differences and the complex step, check gradients, watch symbolic expression swell, type a formula and step through its Wengert list in forward and reverse mode, use dual numbers and Taylor mode, compare forward and reverse cost with checkpointing, verify backpropagation, compute Hessian-vector products, and explore AD pitfalls and implicit differentiation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<style>
+.mats .op{color:var(--muted);font-size:16px}
+.mats .t{display:grid;gap:4px;justify-items:center}
+.mats .t .cap{margin:0}
+input.expr{font:inherit;font-family:var(--mono);font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0;width:min(100%,280px)}
+input.expr:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.err{color:var(--neg)}
+table.rates tr.on td{background:var(--accent-soft)}
+table.rates tr.dim td{color:var(--line)}
+</style>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Automatic Differentiation</div>
+  <h1>Automatic differentiation, visualized</h1>
+  <p>Eleven live experiments that follow the lecture: finite differences and their errors, gradient checking, expression swell, the Wengert list with forward and reverse mode on any formula you type, dual numbers and Taylor mode, the cost of forward versus reverse and checkpointing, backpropagation, Hessian-vector products, pitfalls, and differentiating through a solver. The running example is f(x₁, x₂) = ln x₁ + x₁x₂ at (2, 5), with ∇f = (5.5, 2).</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#fd">Finite differences</a><a href="#check">Gradient check</a><a href="#swell">Expression swell</a><a href="#forward">Forward mode</a><a href="#reverse">Reverse mode</a><a href="#dual">Dual numbers</a><a href="#cost">Cost and memory</a><a href="#backprop">Backpropagation</a><a href="#hvp">Hessian-vector</a><a href="#pitfalls">Pitfalls</a><a href="#implicit">Through a solver</a>
+</div></nav>
+<main>
+
+<section class="demo" id="fd">
+  <div class="txt">
+    <span class="tag">Numerical differentiation · Accuracy</span>
+    <h2>Truncation against round-off</h2>
+    <p>The forward difference (f(x + h) − f(x))/h has truncation error O(h); the central one O(h²). Below some h, f(x + h) ≈ f(x) and the subtraction cancels the significant digits: round-off grows like ε<sub>mach</sub>/h. The best h is about √ε<sub>mach</sub> ≈ 10⁻⁸ (forward) or ε<sub>mach</sub><sup>1/3</sup> ≈ 6·10⁻⁶ (central).</p>
+    <p>The complex step Im f(x + ih)/h has no subtraction, so it keeps full precision for any small h. The exact derivative used as reference comes from dual numbers.</p>
+    <p class="try">Try: the slide's example sin x at x = 1, then your own function. Move h to 10⁻¹² and watch the forward and central errors explode while the complex step stays at 10⁻¹⁶.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvF" style="height:300px" aria-label="Error of finite difference formulas versus step size"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>forward O(h)</span><span><i style="background:var(--warn)"></i>central O(h²)</span><span><i style="background:var(--pos)"></i>complex step</span><span><i style="background:var(--muted)"></i>√ε and ε<sup>1/3</sup></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="fE">f(x) =</label><input id="fE" class="expr" value="sin(x)" spellcheck="false"></div>
+      <div class="ctl"><label for="fX">x</label><input id="fX" type="range" min="-3" max="3" step="0.01" value="1"><output id="oFX"></output></div>
+      <div class="ctl"><label for="fH">h = 10^</label><input id="fH" type="range" min="-16" max="0" step="0.1" value="-8"><output id="oFH"></output></div>
+    </div>
+    <div class="readout" id="fRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="check">
+  <div class="txt">
+    <span class="tag">Finite differences · Cost and gradient checking</span>
+    <h2>Too slow for training, perfect for testing</h2>
+    <p>A finite-difference gradient needs n + 1 evaluations of f; reverse-mode AD a small constant number. With n = 10⁶ and a 10 ms forward pass that is hours against tens of milliseconds.</p>
+    <p>One directional check is cheap: d<sub>FD</sub> = (f(x + hv) − f(x − hv))/2h against d<sub>AD</sub> = ∇f(x)ᵀv for a random unit v. Here f(x) = Σ log(1 + x<sub>i</sub>²) + (Σx<sub>i</sub>)²/n on ℝ<sup>200</sup>, with the gradient from AD. A kinked f (with a ReLU term) evaluated near a kink makes FD and AD disagree legitimately.</p>
+    <p class="try">Try: sweep h; the relative error is lowest around 10⁻⁵–10⁻⁶, as the recipe says. Then add the ReLU term.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvC" style="height:270px" aria-label="Relative error of the directional check versus h"></canvas>
+      <div style="display:grid;align-content:center;gap:12px"><div class="bars" id="cBars"></div></div>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="cH">h = 10^</label><input id="cH" type="range" min="-12" max="-1" step="0.1" value="-5.5"><output id="oCH"></output></div>
+      <div class="ctl"><label><input type="checkbox" id="cK"> add Σ ReLU(x<sub>i</sub>) with x near the kinks</label></div>
+      <div class="ctl"><label for="cN">parameters n = 10^</label><input id="cN" type="range" min="2" max="9" step="0.1" value="6"><output id="oCN"></output></div>
+      <button id="cNew">New direction v</button>
+    </div>
+    <div class="readout" id="cRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="swell">
+  <div class="txt">
+    <span class="tag">Symbolic differentiation · Expression swell</span>
+    <h2>Derivative trees grow faster than functions</h2>
+    <p>Iterate the logistic map l<sub>k+1</sub> = 4l<sub>k</sub>(1 − l<sub>k</sub>), l₀ = x. As a tree, l<sub>k</sub> appears twice in l<sub>k+1</sub>, so the expression doubles at each step; the product rule then duplicates sub-expressions again in the derivative.</p>
+    <p>AD works on the program instead: each step is a few operations on the value and on its derivative, so the cost grows linearly. The counts below come from a naive expression tree built in your browser, so they differ slightly from SymPy's on the slide (3, 8, 18, 38, 78 and 2, 21, 82, 264, 768); the growth is the same.</p>
+    <p class="try">Try: n = 10. The symbolic derivative has hundreds of thousands of nodes; AD needs under a hundred operations.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvW" style="height:280px" aria-label="Operation counts versus iterations"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>symbolic l<sub>n</sub></span><span><i style="background:var(--neg)"></i>symbolic l<sub>n</sub>′ (product rule, unsimplified)</span><span><i style="background:var(--pos)"></i>AD: value + derivative</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="wN">n</label><input id="wN" type="range" min="1" max="12" step="1" value="3"><output id="oWN"></output></div>
+    </div>
+    <div class="readout" id="wRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="forward">
+  <div class="txt">
+    <span class="tag">Wengert list · Forward mode</span>
+    <h2>Push a tangent through the trace</h2>
+    <p>Any formula becomes a Wengert list: inputs v<sub>1−n</sub>, …, v₀, then one elementary operation per line. Each edge j → i of the graph carries a local partial ∂v<sub>i</sub>/∂v<sub>j</sub>.</p>
+    <p>Forward mode seeds a direction ẋ and propagates tangents together with the values: v̇<sub>i</sub> = Σ<sub>j</sub> (∂v<sub>i</sub>/∂v<sub>j</sub>) v̇<sub>j</sub>. One pass gives one directional derivative, a Jacobian-vector product; the full gradient of f: ℝⁿ → ℝ needs n passes.</p>
+    <p class="try">Try: step through the slide's example with seed e₁ (gives 5.5), then e₂ (gives 2). Then type your own formula, e.g. x1*cos(x2) or exp(x1*x2)/(1+x1^2).</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvG" style="height:300px" aria-label="Computational graph with values and tangents"></canvas>
+    <div class="controls">
+      <div class="ctl"><label for="gE">f(x₁, x₂) =</label><input id="gE" class="expr" value="ln(x1) + x1*x2" spellcheck="false"></div>
+      <div class="ctl"><label for="gX1">x₁</label><input id="gX1" type="range" min="-4" max="6" step="0.1" value="2"><output id="oGX1"></output></div>
+      <div class="ctl"><label for="gX2">x₂</label><input id="gX2" type="range" min="-4" max="6" step="0.1" value="5"><output id="oGX2"></output></div>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="gS">seed ẋ</label><select id="gS"><option value="1">e₁ = (1, 0)</option><option value="2">e₂ = (0, 1)</option><option value="v">(1, 1)</option></select></div>
+      <div class="ctl"><label for="gT">step</label><input id="gT" type="range" min="0" max="5" step="1" value="5"><output id="oGT"></output></div>
+      <button id="gRun" class="primary">Animate</button>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="gTab"></table></div>
+    <div class="readout" id="gRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="reverse">
+  <div class="txt">
+    <span class="tag">Reverse mode · Backpropagation</span>
+    <h2>Pull the adjoint back, once</h2>
+    <p>Phase 1 evaluates the list and stores the values on a tape. Phase 2 seeds ȳ = 1 and walks the list backwards: v̄<sub>j</sub> += v̄<sub>i</sub>·∂v<sub>i</sub>/∂v<sub>j</sub>. A variable used twice (fan-out) collects contributions from both children.</p>
+    <p>One reverse sweep gives the derivative of the output with respect to all inputs: the whole gradient for the price of a constant multiple of f. This section uses the formula and point of the section above.</p>
+    <p class="try">Try: watch v̄₋₁ in the slide's example: it receives 5 from the product and 0.5 from the logarithm, total 5.5.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvR" style="height:300px" aria-label="Computational graph with adjoints flowing backwards"></canvas>
+    <div class="controls">
+      <div class="ctl"><label for="rT">reverse step</label><input id="rT" type="range" min="0" max="5" step="1" value="0"><output id="oRT"></output></div>
+      <button id="rRun" class="primary">Animate</button>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="rTab"></table></div>
+    <div class="readout" id="rRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="dual">
+  <div class="txt">
+    <span class="tag">Dual numbers · Taylor mode</span>
+    <h2>Compute f and f′ in one go</h2>
+    <p>With ε² = 0, f(a + bε) = f(a) + f′(a)b ε: overloading +, ×, sin, … on pairs (a, b) runs forward mode with no extra code. As a matrix, a + bε = [a b; 0 a] and ε = [0 1; 0 0] is nilpotent.</p>
+    <p>With ε³ = 0 instead, triples (a₀, a₁, a₂) carry f, f′ and f″/2 in one pass: Taylor-mode AD. The plot shows f with its tangent line (dual part) and osculating parabola (second-order part).</p>
+    <p class="try">Try: the slide's x²/cos x at x = π gives −π² − 2πε. Then x^3 at x = 2: (8, 12, 6) means f″(2) = 12.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvD" style="height:290px" aria-label="Function with tangent line and osculating parabola"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f</span><span><i style="background:var(--neg)"></i>tangent f(a) + f′(a)(x − a)</span><span><i style="background:var(--warn)"></i>parabola with f″(a)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="dE">f(x) =</label><input id="dE" class="expr" value="x^2/cos(x)" spellcheck="false"></div>
+      <div class="ctl"><label for="dX">a</label><input id="dX" type="range" min="-4" max="4" step="0.01" value="3.14"><output id="oDX"></output></div>
+      <button id="dPi">a = π</button>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="dTab"></table></div>
+    <div class="readout" id="dRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="cost">
+  <div class="txt">
+    <span class="tag">Forward vs reverse · Cheap gradient · Checkpointing</span>
+    <h2>Count inputs and outputs, then mind the tape</h2>
+    <p>The full Jacobian of f: ℝⁿ → ℝᵐ costs about n·c<sub>F</sub>·ops(f) in forward mode and m·c<sub>R</sub>·ops(f) in reverse, with small constants (here 3). For a scalar loss (m = 1) the gradient costs a few evaluations of f, independently of n: the cheap gradient principle.</p>
+    <p>Reverse mode must store the tape. With checkpoints every L/k layers, memory is about k + L/k stored states, minimized at k = √L, for roughly one extra forward pass of recomputation.</p>
+    <p class="try">Try: n = 10⁹, m = 1 (a loss) against n = 1, m = 3 (a curve in ℝ³). Then L = 100 layers: 20 states instead of 100.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <div style="display:grid;align-content:center;gap:10px"><div class="bars" id="kBars"></div><div class="readout" id="kRead"></div></div>
+      <canvas id="cvK" style="height:260px" aria-label="Checkpointing memory versus number of checkpoints"></canvas>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="kN">n = 10^</label><input id="kN" type="range" min="0" max="9" step="0.1" value="6"><output id="oKN"></output></div>
+      <div class="ctl"><label for="kM">m = 10^</label><input id="kM" type="range" min="0" max="6" step="0.1" value="0"><output id="oKM"></output></div>
+      <div class="ctl"><label for="kL">layers L</label><input id="kL" type="range" min="4" max="400" step="1" value="100"><output id="oKL"></output></div>
+      <div class="ctl"><label for="kC">checkpoints k</label><input id="kC" type="range" min="1" max="400" step="1" value="10"><output id="oKC"></output></div>
+    </div>
+  </div>
+</section>
+
+<section class="demo" id="backprop">
+  <div class="txt">
+    <span class="tag">Backpropagation = reverse mode on a network</span>
+    <h2>The backprop equations are adjoints</h2>
+    <p>For z<sup>l</sup> = W<sup>l</sup>a<sup>l−1</sup> + b<sup>l</sup>, a<sup>l</sup> = σ(z<sup>l</sup>), the reverse sweep is z̄<sup>l</sup> = ā<sup>l</sup> ⊙ σ′(z<sup>l</sup>), W̄<sup>l</sup> = z̄<sup>l</sup>(a<sup>l−1</sup>)ᵀ, b̄<sup>l</sup> = z̄<sup>l</sup>, ā<sup>l−1</sup> = (W<sup>l</sup>)ᵀz̄<sup>l</sup>. The forward pass must store a<sup>l−1</sup> and z<sup>l</sup>: that is the tape.</p>
+    <p>Here a 2–3–1 network with tanh hidden units, a linear output ŷ = a² (layer 2) and loss ½(ŷ − y)². Every entry of W̄ is checked against a central finite difference.</p>
+    <p class="try">Try: new weights, a different input. The largest relative error stays around 10⁻⁹ or below.</p>
+  </div>
+  <div class="stage">
+    <div class="mats" id="bMats"></div>
+    <div class="controls">
+      <div class="ctl"><label for="bX1">input x</label><input id="bX1" type="range" min="-2" max="2" step="0.05" value="0.8"><input id="bX2" type="range" min="-2" max="2" step="0.05" value="-0.5"></div>
+      <div class="ctl"><label for="bY">target y</label><input id="bY" type="range" min="-1" max="1" step="0.05" value="0.3"><output id="oBY"></output></div>
+      <button id="bNew">New weights</button>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="bTab"></table></div>
+    <div class="readout" id="bRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="hvp">
+  <div class="txt">
+    <span class="tag">Second order · Hessian-vector products</span>
+    <h2>Forward over reverse</h2>
+    <p>H<sub>f</sub>v is the directional derivative of the gradient: H<sub>f</sub>(x)v = d/dt ∇f(x + tv) at t = 0. So run the reverse sweep on dual numbers x + εv: the dual parts of the adjoints are Hv, for the cost of a few gradients, and H is never formed.</p>
+    <p>The contour map shows f near the point of the forward-mode section, with ∇f, a direction v and Hv. Power iteration with Hessian-vector products finds the largest-magnitude curvature.</p>
+    <p class="try">Try: at (2, 5) for ln x₁ + x₁x₂, H = [−0.25 1; 1 0]. Turn v until Hv is parallel to v: that is an eigenvector.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvH" style="height:320px" aria-label="Contour map with gradient, direction and Hessian-vector product"></canvas>
+    <div class="legend"><span><i style="background:var(--ink)"></i>∇f</span><span><i style="background:var(--accent)"></i>v</span><span><i style="background:var(--neg)"></i>Hv</span><span><i style="background:var(--pos)"></i>dominant eigenvector (power iteration)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="hA">direction of v</label><input id="hA" type="range" min="0" max="360" step="1" value="30"><output id="oHA"></output></div>
+    </div>
+    <div class="readout" id="hRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="pitfalls">
+  <div class="txt">
+    <span class="tag">AD in practice · Pitfalls</span>
+    <h2>AD differentiates the program you wrote</h2>
+    <p>sq(x) = where(x == 1, 1, x·x) is x² everywhere, but at x = 1 the constant branch runs and AD returns 0. safe_sqrt_bad = where(x &gt; 0, √x, 0) evaluates both branches: the reverse sweep computes 0·1/(2√0) = 0·∞ = NaN.</p>
+    <p>Keeping the unused branch finite fixes it: xs = where(x &gt; 0, x, 1). At kinks like ReLU or |x| frameworks pick a convention (here 0), a valid subgradient.</p>
+    <p class="try">Try: put x exactly at 1 for sq, at 0 or below for safe_sqrt, then tick "safe version".</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvP" style="height:280px" aria-label="Function, true derivative and AD derivative"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f</span><span><i style="background:var(--muted)"></i>true derivative</span><span><i style="background:var(--neg)"></i>AD derivative of the program</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="pC">program</label><select id="pC"><option value="sq">sq(x) = where(x == 1, 1, x·x)</option><option value="sqrt">where(x &gt; 0, √x, 0)</option><option value="relu">ReLU(x)</option></select></div>
+      <div class="ctl"><label><input type="checkbox" id="pS"> safe version</label></div>
+      <div class="ctl"><label for="pX">x</label><input id="pX" type="range" min="-1" max="2" step="0.05" value="1"><output id="oPX"></output></div>
+    </div>
+    <div class="readout" id="pRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="implicit">
+  <div class="txt">
+    <span class="tag">Differentiating through iterative solvers</span>
+    <h2>Unroll the iterations, or use the implicit function theorem</h2>
+    <p>x*(θ) solves F(x, θ) = x³ + x − θ = 0. Unrolling applies AD (here dual numbers, θ + ε) to every Newton step: memory O(K), and it differentiates the iterations. The implicit function theorem gives dx*/dθ = −(∂F/∂x)⁻¹∂F/∂θ = 1/(3x*² + 1) directly: one linear solve, memory O(1).</p>
+    <p>At θ = 2, x* = 1 and both give 0.25 once Newton has converged. Before convergence the unrolled derivative is the derivative of the current iterate, not of the solution.</p>
+    <p class="try">Try: start far away (x₀ = −3) with K = 3: the unrolled value is still off. Raise K until the curves meet.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvI" style="height:280px" aria-label="Unrolled and implicit derivatives versus Newton iteration"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>unrolled AD: dx<sub>k</sub>/dθ</span><span><i style="background:var(--pos)"></i>implicit 1/(3x<sub>k</sub>² + 1)</span><span><i style="background:var(--neg)"></i>|F(x<sub>k</sub>, θ)|, log scale</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="iT">θ</label><input id="iT" type="range" min="-5" max="10" step="0.1" value="2"><output id="oIT"></output></div>
+      <div class="ctl"><label for="iX">x₀</label><input id="iX" type="range" min="-3" max="3" step="0.1" value="0"><output id="oIX"></output></div>
+      <div class="ctl"><label for="iK">K</label><input id="iK" type="range" min="1" max="50" step="1" value="50"><output id="oIK"></output></div>
+    </div>
+    <div class="readout" id="iRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "Automatic Differentiation (AD)" (Numerical Analysis for Machine Learning). Every derivative on this page is computed in your browser by a small AD engine (dual numbers, Taylor jets, complex step and a reverse-mode tape).</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ================= a small AD engine ================= */
+const sgn=x=>x>0?1:x<0?-1:0,sigm=x=>1/(1+Math.exp(-x));
+/* elementary functions: value, first and second derivative (real) */
+const FN={sin:[Math.sin,Math.cos,x=>-Math.sin(x)],cos:[Math.cos,x=>-Math.sin(x),x=>-Math.cos(x)],tan:[Math.tan,x=>1/Math.cos(x)**2,x=>2*Math.tan(x)/Math.cos(x)**2],
+  exp:[Math.exp,Math.exp,Math.exp],ln:[Math.log,x=>1/x,x=>-1/(x*x)],log:[Math.log,x=>1/x,x=>-1/(x*x)],sqrt:[Math.sqrt,x=>0.5/Math.sqrt(x),x=>-0.25*x**-1.5],
+  tanh:[Math.tanh,x=>1-Math.tanh(x)**2,x=>{const t=Math.tanh(x);return -2*t*(1-t*t);}],sigmoid:[sigm,x=>sigm(x)*(1-sigm(x)),x=>{const s=sigm(x);return s*(1-s)*(1-2*s);}],
+  abs:[Math.abs,sgn,()=>0],relu:[x=>Math.max(0,x),x=>x>0?1:0,()=>0]};
+const DSTR={sin:a=>`cos ${a}`,cos:a=>`−sin ${a}`,tan:a=>`1/cos² ${a}`,exp:a=>`exp ${a}`,ln:a=>`1/${a}`,log:a=>`1/${a}`,sqrt:a=>`1/(2√${a})`,tanh:a=>`1 − tanh² ${a}`,sigmoid:a=>`σ(1 − σ)(${a})`,abs:a=>`sign ${a}`,relu:a=>`[${a} &gt; 0]`};
+/* parser: + − * / ^ unary minus, functions, pi, e */
+function parse(src){const toks=src.match(/\d*\.?\d+(?:e[+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*|\*\*|[-+*/^(),]/gi)||[];
+  if(toks.join('')!==src.replace(/\s+/g,''))throw Error('unexpected character');let i=0;const peek=()=>toks[i],next=()=>toks[i++];
+  const expr=()=>{let a=term();while(peek()==='+'||peek()==='-'){const o=next();a={t:'op',o,a,b:term()};}return a;};
+  const term=()=>{let a=unary();while(peek()==='*'||peek()==='/'){const o=next();a={t:'op',o,a,b:unary()};}return a;};
+  const unary=()=>{if(peek()==='-'){next();return{t:'neg',a:unary()};}if(peek()==='+'){next();return unary();}return power();};
+  const power=()=>{const a=atom();if(peek()==='^'||peek()==='**'){next();return{t:'op',o:'^',a,b:unary()};}return a;};
+  const atom=()=>{const k=next();if(k===undefined)throw Error('unexpected end');if(k==='('){const e=expr();if(next()!==')')throw Error('missing )');return e;}
+    if(/^[\d.]/.test(k))return{t:'num',v:parseFloat(k)};
+    if(/^[A-Za-z_]/.test(k)){if(peek()==='('){next();const a=expr();if(next()!==')')throw Error('missing )');if(!FN[k])throw Error('unknown function '+k);return{t:'fn',f:k,a};}
+      if(k==='pi')return{t:'num',v:Math.PI};if(k==='e')return{t:'num',v:Math.E};return{t:'var',n:k};}
+    throw Error('unexpected '+k);};
+  const e=expr();if(i<toks.length)throw Error('unexpected '+toks[i]);return e;}
+/* number systems: reals, dual numbers (ε² = 0), jets (ε³ = 0), complex */
+const R={c:v=>v,re:v=>v,'+':(a,b)=>a+b,'-':(a,b)=>a-b,'*':(a,b)=>a*b,'/':(a,b)=>a/b,neg:a=>-a,pow:(a,k)=>a**k,fn:(f,a)=>FN[f][0](a),fd:(f,a)=>FN[f][1](a),zero:0};
+const D={c:v=>[v,0],re:v=>v[0],'+':(a,b)=>[a[0]+b[0],a[1]+b[1]],'-':(a,b)=>[a[0]-b[0],a[1]-b[1]],'*':(a,b)=>[a[0]*b[0],a[0]*b[1]+a[1]*b[0]],'/':(a,b)=>[a[0]/b[0],(a[1]*b[0]-a[0]*b[1])/(b[0]*b[0])],
+  neg:a=>[-a[0],-a[1]],pow:(a,k)=>[a[0]**k,k*a[0]**(k-1)*a[1]],fn:(f,a)=>[FN[f][0](a[0]),FN[f][1](a[0])*a[1]],fd:(f,a)=>[FN[f][1](a[0]),FN[f][2](a[0])*a[1]],zero:[0,0]};
+const jf=(v,d1,d2,a)=>[v,d1*a[1],d1*a[2]+0.5*d2*a[1]*a[1]];
+const J={c:v=>[v,0,0],re:v=>v[0],'+':(a,b)=>a.map((x,i)=>x+b[i]),'-':(a,b)=>a.map((x,i)=>x-b[i]),'*':(a,b)=>[a[0]*b[0],a[0]*b[1]+a[1]*b[0],a[0]*b[2]+a[1]*b[1]+a[2]*b[0]],
+  '/':(a,b)=>{const q0=a[0]/b[0],q1=(a[1]-q0*b[1])/b[0],q2=(a[2]-q0*b[2]-q1*b[1])/b[0];return[q0,q1,q2];},neg:a=>a.map(x=>-x),
+  pow:(a,k)=>jf(a[0]**k,k*a[0]**(k-1),k*(k-1)*a[0]**(k-2),a),fn:(f,a)=>jf(FN[f][0](a[0]),FN[f][1](a[0]),FN[f][2](a[0]),a)};
+const cx={mul:(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]],div:(a,b)=>{const d=b[0]*b[0]+b[1]*b[1];return[(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d];},
+  exp:a=>{const r=Math.exp(a[0]);return[r*Math.cos(a[1]),r*Math.sin(a[1])];},ln:a=>[Math.log(Math.hypot(a[0],a[1])),Math.atan2(a[1],a[0])]};
+const CF={sin:a=>[Math.sin(a[0])*Math.cosh(a[1]),Math.cos(a[0])*Math.sinh(a[1])],cos:a=>[Math.cos(a[0])*Math.cosh(a[1]),-Math.sin(a[0])*Math.sinh(a[1])],exp:cx.exp,ln:cx.ln,log:cx.ln,
+  sqrt:a=>{const r=Math.hypot(a[0],a[1]),t=Math.atan2(a[1],a[0])/2;return[Math.sqrt(r)*Math.cos(t),Math.sqrt(r)*Math.sin(t)];}};
+CF.tan=a=>cx.div(CF.sin(a),CF.cos(a));CF.tanh=a=>{const e=cx.exp([2*a[0],2*a[1]]);return cx.div([e[0]-1,e[1]],[e[0]+1,e[1]]);};CF.sigmoid=a=>cx.div([1,0],[1+cx.exp([-a[0],-a[1]])[0],cx.exp([-a[0],-a[1]])[1]]);
+CF.abs=a=>[Math.abs(a[0]),sgn(a[0])*a[1]];CF.relu=a=>a[0]>0?a:[0,0];
+const C={c:v=>[v,0],re:v=>v[0],'+':(a,b)=>[a[0]+b[0],a[1]+b[1]],'-':(a,b)=>[a[0]-b[0],a[1]-b[1]],'*':cx.mul,'/':cx.div,neg:a=>[-a[0],-a[1]],
+  pow:(a,k)=>Number.isInteger(k)&&k>=0?[...Array(k)].reduce(r=>cx.mul(r,a),[1,0]):cx.exp(cx.mul([k,0],cx.ln(a))),fn:(f,a)=>CF[f](a)};
+function evalAST(e,env,A){switch(e.t){case'num':return A.c(e.v);case'var':if(!(e.n in env))throw Error('unknown variable '+e.n);return env[e.n];case'neg':return A.neg(evalAST(e.a,env,A));
+  case'fn':return A.fn(e.f,evalAST(e.a,env,A));default:{const a=evalAST(e.a,env,A);if(e.o==='^'){if(e.b.t==='num')return A.pow(a,e.b.v);const b=evalAST(e.b,env,A);return A.fn('exp',A['*'](b,A.fn('ln',a)));}return A[e.o](a,evalAST(e.b,env,A));}}}
+/* Wengert list: args are {n: index} or {c: constant} */
+function wengert(ast,vars){const L=vars.map(v=>({op:'in',name:v,args:[]})),idx={};vars.forEach((v,i)=>idx[v]=i);const push=nd=>{L.push(nd);return{n:L.length-1};};
+  const arith={'+':(a,b)=>a+b,'-':(a,b)=>a-b,'*':(a,b)=>a*b,'/':(a,b)=>a/b};const isC=a=>a.c!==undefined;
+  const bin=(o,a,b)=>isC(a)&&isC(b)?{c:arith[o](a.c,b.c)}:push({op:o,args:[a,b]});
+  const rec=e=>{if(e.t==='num')return{c:e.v};if(e.t==='var'){if(!(e.n in idx))throw Error('unknown variable '+e.n);return{n:idx[e.n]};}
+    if(e.t==='neg'){const a=rec(e.a);return isC(a)?{c:-a.c}:push({op:'neg',args:[a]});}
+    if(e.t==='fn'){const a=rec(e.a);return isC(a)?{c:FN[e.f][0](a.c)}:push({op:e.f,args:[a]});}
+    const a=rec(e.a),b=rec(e.b);if(e.o==='^'){if(isC(b))return isC(a)?{c:a.c**b.c}:push({op:'pow',k:b.c,args:[a]});const la=isC(a)?{c:Math.log(a.c)}:push({op:'ln',args:[a]});return push({op:'exp',args:[bin('*',b,la)]});}
+    return bin(e.o,a,b);};
+  const out=rec(ast);if(isC(out))push({op:'const',v:out.c,args:[]});else if(out.n<vars.length)push({op:'id',args:[out]});return L;}
+function run(L,inp,A){const v=[];L.forEach((nd,i)=>{const g=a=>a.c!==undefined?A.c(a.c):v[a.n],o=nd.op;
+  v.push(o==='in'?inp[i]:o==='const'?A.c(nd.v):o==='id'?g(nd.args[0]):o==='neg'?A.neg(g(nd.args[0])):o==='pow'?A.pow(g(nd.args[0]),nd.k):'+-*/'.includes(o)?A[o](g(nd.args[0]),g(nd.args[1])):A.fn(o,g(nd.args[0])));});return v;}
+/* local partials ∂v_i/∂v_j for each node argument (null for constants) */
+function partials(L,v,A){return L.map(nd=>{const g=a=>a.c!==undefined?A.c(a.c):v[a.n],a=nd.args[0]&&g(nd.args[0]),b=nd.args[1]&&g(nd.args[1]),o=nd.op;let p;
+  if(o==='+')p=[A.c(1),A.c(1)];else if(o==='-')p=[A.c(1),A.c(-1)];else if(o==='*')p=[b,a];else if(o==='/')p=[A['/'](A.c(1),b),A.neg(A['/'](a,A['*'](b,b)))];
+  else if(o==='neg')p=[A.c(-1)];else if(o==='id')p=[A.c(1)];else if(o==='pow')p=[A['*'](A.c(nd.k),A.pow(a,nd.k-1))];else if(o==='in'||o==='const')p=[];else p=[A.fd(o,a)];
+  return p.map((x,k)=>nd.args[k].c!==undefined?null:x);});}
+function forwardT(L,P,seed,A){const t=[];L.forEach((nd,i)=>{if(nd.op==='in'){t.push(seed[i]);return;}let s=A.c(0);nd.args.forEach((a,k)=>{if(P[i][k]!==null)s=A['+'](s,A['*'](P[i][k],t[a.n]));});t.push(s);});return t;}
+function reverseA(L,P,A,upto=Infinity){const n=L.length,bar=L.map(()=>A.c(0));bar[n-1]=A.c(1);for(let i=n-1,s=0;i>=0&&s<upto;i--,s++){L[i].args.forEach((a,k)=>{if(P[i][k]!==null)bar[a.n]=A['+'](bar[a.n],A['*'](bar[i],P[i][k]));});}return bar;}
+/* labels */
+const SUBM={'-':'₋','0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉'};const sub=s=>String(s).split('').map(c=>SUBM[c]||c).join('');
+const vl=(L,i,nv)=>'v'+sub(i-nv+1);
+const fmtN=x=>{if(!Number.isFinite(x))return String(x);const r=Math.abs(x)<5e-13?0:x;return (Math.abs(r-Math.round(r))<1e-12?String(Math.round(r)):(Math.abs(r)>=1e4||Math.abs(r)<1e-3)&&r!==0?r.toExponential(3):r.toFixed(4).replace(/0+$/,'')).replace('-','−');};
+function argL(L,a,nv){return a.c!==undefined?fmtN(a.c):vl(L,a.n,nv);}
+function opStr(L,i,nv){const nd=L[i],a=nd.args[0]&&argL(L,nd.args[0],nv),b=nd.args[1]&&argL(L,nd.args[1],nv),o=nd.op;
+  return o==='in'?nd.name:o==='const'?fmtN(nd.v):o==='id'?a:o==='neg'?`−${a}`:o==='pow'?`${a}^${fmtN(nd.k)}`:o==='*'?`${a} × ${b}`:o==='/'?`${a} / ${b}`:'+-'.includes(o)?`${a} ${o==='-'?'−':'+'} ${b}`:`${o}(${a})`;}
+function pStr(L,i,k,nv){const nd=L[i],a=nd.args[0]&&argL(L,nd.args[0],nv),b=nd.args[1]&&argL(L,nd.args[1],nv),o=nd.op;
+  return o==='+'||o==='id'?'1':o==='-'?(k?'−1':'1'):o==='*'?(k?a:b):o==='/'?(k?`−${a}/${b}²`:`1/${b}`):o==='neg'?'−1':o==='pow'?`${fmtN(nd.k)}·${a}^${fmtN(nd.k-1)}`:DSTR[o](a);}
+/* graph drawing */
+function layout(L){const lv=L.map(()=>0);L.forEach((nd,i)=>{nd.args.forEach(a=>{if(a.n!==undefined)lv[i]=Math.max(lv[i],lv[a.n]+1);});});const per={};lv.forEach((l,i)=>{(per[l]=per[l]||[]).push(i);});return{lv,per,maxL:Math.max(...lv)};}
+function drawGraph(cv,L,nv,st){const p=P(),{ctx,w,h}=fit(cv),{lv,per,maxL}=layout(L),pos=[];const X=l=>40+(w-120)*(maxL?l/maxL:0.5),r=Math.max(13,Math.min(20,w/(6*(maxL+2))));
+  Object.entries(per).forEach(([l,ids])=>ids.forEach((i,k)=>{pos[i]=[X(+l),h*(k+1)/(ids.length+1)];}));
+  ctx.font=`11px ${p.mono}`;
+  L.forEach((nd,i)=>nd.args.forEach((a,k)=>{if(a.n===undefined)return;const[x0,y0]=pos[a.n],[x1,y1]=pos[i],ang=Math.atan2(y1-y0,x1-x0),on=st.edge(i,k);
+    const sx=x0+r*Math.cos(ang),sy=y0+r*Math.sin(ang),ex=x1-r*Math.cos(ang),ey=y1-r*Math.sin(ang);
+    if(st.reverse){if(on){seg(ctx,ex,ey,sx,sy,p.neg,1.8,[5,3]);arrow(ctx,ex+(sx-ex)*0.9,ey+(sy-ey)*0.9,sx,sy,p.neg,1.8);}else seg(ctx,sx,sy,ex,ey,p.line,1.4);}
+    else arrow(ctx,sx,sy,ex,ey,on?p.acc:p.line,on?1.8:1.4);
+    if(st.lab){const t=st.lab(i,k),mx=(sx+ex)/2,my=(sy+ey)/2,tw=ctx.measureText(t).width;ctx.fillStyle=rgba(p.bg,0.9);ctx.fillRect(mx-tw/2-3,my-8,tw+6,14);ctx.fillStyle=on?(st.reverse?p.neg:p.acc):p.muted;ctx.textAlign='center';ctx.fillText(t,mx,my+3);}}));
+  L.forEach((nd,i)=>{const[x,y]=pos[i],on=st.node(i);ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=on?(i===L.length-1?rgba(p.neg,0.18):p.soft):p.bg;ctx.fill();ctx.strokeStyle=on?(st.reverse?p.neg:p.acc):p.line;ctx.lineWidth=1.6;ctx.stroke();
+    ctx.fillStyle=p.ink;ctx.font=`12px ${p.mono}`;ctx.textAlign='center';ctx.fillText(vl(L,i,nv),x,y+4);ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+    const top=nd.op==='in'?nd.name:nd.op==='pow'?'^'+fmtN(nd.k):'+-*/'.includes(nd.op)?{'*':'×','-':'−','+':'+','/':'÷'}[nd.op]:nd.op==='id'?'':nd.op;ctx.fillText(top,x,y-r-4);
+    const t=st.text(i);if(t){ctx.fillStyle=on?p.ink:p.muted;ctx.fillText(t,x,y+r+13);}});
+  const[xo,yo]=pos[L.length-1];label(ctx,'y',xo+r+6,yo+4,p.neg,p);}
+
+/* ---------- 1. finite differences ---------- */
+(function(){
+  const cv=$('cvF'),eps=2.220446049250313e-16,hs=[...Array(161)].map((_,i)=>-16+i/10);
+  function draw(){
+    const x=show('fX','oFX'),lh=+$('fH').value,p=P();$('oFH').textContent=lh.toFixed(1);let ast;
+    try{ast=parse($('fE').value);evalAST(ast,{x:1},R);}catch(e){$('fRead').innerHTML=`<span class="err">${e.message}</span> — use x, + − * / ^, sin cos tan exp ln sqrt tanh`;return;}
+    const f=t=>evalAST(ast,{x:t},R),ex=evalAST(ast,{x:[x,1]},D)[1];
+    const fw=h=>(f(x+h)-f(x))/h,ce=h=>(f(x+h)-f(x-h))/(2*h),cs=h=>evalAST(ast,{x:[x,h]},C)[1]/h,err=g=>h=>Math.abs(g(h)-ex)/Math.max(1,Math.abs(ex));
+    const {ctx,w,h}=fit(cv),X=lin(-16,0,44,w-10),Y=lin(-17,4,h-22,10),lg=v=>Number.isFinite(v)?Math.max(-17,Math.min(4,Math.log10(Math.max(v,1e-17)))):4;
+    axes(ctx,X,Y,-16,0,-17,4,p,{xt:[-16,-12,-8,-4,0],xf:v=>'1e'+v,yt:[-16,-12,-8,-4,0,4],yf:v=>'1e'+v});
+    [[Math.log10(Math.sqrt(eps)),p.muted],[Math.log10(Math.cbrt(eps)),p.muted]].forEach(([v,c])=>seg(ctx,X(v),Y(-17),X(v),Y(4),c,1,[4,3]));
+    [[fw,p.acc],[ce,p.warn],[cs,p.pos]].forEach(([g,c])=>{const e=err(g);ctx.strokeStyle=c;ctx.lineWidth=1.6;ctx.beginPath();hs.forEach((l,i)=>{const y=Y(lg(e(10**l)));i?ctx.lineTo(X(l),y):ctx.moveTo(X(l),y);});ctx.stroke();});
+    seg(ctx,X(lh),Y(-17),X(lh),Y(4),p.ink,1);label(ctx,'relative error vs step h',48,14,p.muted,p);
+    const hh=10**lh,f1=fw(hh),c1=ce(hh),s1=cs(hh);
+    $('fRead').innerHTML=`exact f′(${x.toFixed(2)}) = <b>${ex.toPrecision(16)}</b> (dual numbers)<br>h = ${hh.toExponential(1)}: forward ${f1.toPrecision(12)} (error ${err(fw)(hh).toExponential(1)}) &nbsp; central ${c1.toPrecision(12)} (${err(ce)(hh).toExponential(1)}) &nbsp; complex step ${s1.toPrecision(16)} (<b class="ok">${err(cs)(hh).toExponential(1)}</b>)`;
+  }
+  onAny(['fX','fH'],draw);$('fE').addEventListener('input',draw);redraws.push(draw);
+})();
+
+/* ---------- 2. gradient check and cost ---------- */
+(function(){
+  const cv=$('cvC'),n=200;let seed=1;
+  function draw(){
+    const kink=$('cK').checked,lh=+$('cH').value,ln=+$('cN').value,p=P();$('oCH').textContent=lh.toFixed(1);$('oCN').textContent=(10**ln).toExponential(1);
+    const r=RNG(seed),x=[...Array(n)].map((_,i)=>kink?1e-6*r.n():r.n()),v0=x.map(()=>r.n()),nv=Math.hypot(...v0),v=v0.map(t=>t/nv);
+    const f=z=>{let s=0,S=0;z.forEach(t=>{s+=Math.log1p(t*t);S+=t;if(kink)s+=Math.max(0,t);});return s+S*S/n;};
+    const S=x.reduce((a,b)=>a+b,0),g=x.map(t=>2*t/(1+t*t)+2*S/n+(kink?(t>0?1:0):0)),dad=g.reduce((s,gi,i)=>s+gi*v[i],0);
+    const rel=h=>{const dfd=(f(x.map((t,i)=>t+h*v[i]))-f(x.map((t,i)=>t-h*v[i])))/(2*h);return{dfd,e:Math.abs(dfd-dad)/Math.max(Math.abs(dfd),Math.abs(dad),1e-12)};};
+    const ls=[...Array(111)].map((_,i)=>-12+i/10),{ctx,w,h}=fit(cv),X=lin(-12,-1,44,w-10),Y=lin(-12,1,h-22,10);
+    axes(ctx,X,Y,-12,-1,-12,1,p,{xt:[-12,-10,-8,-6,-4,-2],xf:t=>'1e'+t,yt:[-12,-9,-6,-3,0],yf:t=>'1e'+t});
+    ctx.fillStyle=rgba(p.pos,0.12);ctx.fillRect(X(-6),Y(1),X(-5)-X(-6),Y(-12)-Y(1));seg(ctx,X(-12),Y(-7),X(-1),Y(-7),p.pos,1.2,[4,3]);
+    ctx.strokeStyle=p.acc;ctx.lineWidth=2;ctx.beginPath();ls.forEach((l,i)=>{const y=Y(Math.max(-12,Math.min(1,Math.log10(Math.max(rel(10**l).e,1e-13)))));i?ctx.lineTo(X(l),y):ctx.moveTo(X(l),y);});ctx.stroke();
+    seg(ctx,X(lh),Y(-12),X(lh),Y(1),p.ink,1);label(ctx,'relative error |d_FD − d_AD| / max(...)',48,14,p.muted,p);
+    const R_=rel(10**lh),N=10**ln,tf=0.01,fdT=(N+1)*tf,adT=3*tf,mx=Math.log10(fdT)+1,mn=Math.log10(adT)-1,fmtT=s=>s<1?(s*1000).toFixed(0)+' ms':s<3600?(s/60).toFixed(1)+' min':s<86400*2?(s/3600).toFixed(1)+' h':(s/86400).toFixed(0)+' days';
+    $('cBars').innerHTML=[['finite differences, n + 1 passes',fdT,'var(--neg)'],['reverse-mode AD, ≈ 3 passes',adT,'var(--pos)']].map(([t,s,c])=>`<div class="bar"><span>${t}</span><div class="tr"><div class="fill" style="width:${100*(Math.log10(s)-mn)/(mx-mn)}%;background:${c}"></div></div><span class="v">${fmtT(s)}</span></div>`).join('')+'<div class="cap" style="text-align:left">one gradient with a 10 ms forward pass, log scale</div>';
+    $('cRead').innerHTML=`h = ${(10**lh).toExponential(1)}: d<sub>FD</sub> = ${R_.dfd.toPrecision(12)}, d<sub>AD</sub> = ${dad.toPrecision(12)}, relative error <b class="${R_.e<1e-7?'ok':'bad'}">${R_.e.toExponential(2)}</b> ${R_.e<1e-7?'≤ 10⁻⁷: gradient passes':'&gt; 10⁻⁷'}${kink?' &nbsp; (near the kinks the two can legitimately disagree)':''}<br>a directional check costs 2 evaluations of f instead of 2n = ${2*n}`;
+  }
+  onAny(['cH','cK','cN'],draw);$('cNew').addEventListener('click',()=>{seed++;draw();});redraws.push(draw);
+})();
+
+/* ---------- 3. expression swell ---------- */
+(function(){
+  const cv=$('cvW'),K=12;
+  /* sizes without sharing: l_{k+1} = 4*l*(1 − l): ops(l_{k+1}) = 2·ops(l_k) + 3;
+     d(4*l*(1−l)) = 4*(l′*(1−l) + l*(−l′)) as written by the naive product rule */
+  const ops=[0],dops=[0];for(let k=1;k<=K;k++){ops.push(2*ops[k-1]+3);dops.push(2*dops[k-1]+4*ops[k-1]+7);}
+  const adops=k=>7*k;
+  const str=k=>k===0?'x':`4·${k===1?'x':'('+str(k-1)+')'}·(1 − ${k===1?'x':'('+str(k-1)+')'})`;
+  function draw(){
+    const n=show('wN','oWN',0),p=P(),{ctx,w,h}=fit(cv),X=lin(0.5,K+0.5,44,w-10),Y=lin(0,6,h-22,10);
+    axes(ctx,X,Y,0.5,K+0.5,0,6,p,{xt:[1,2,3,4,5,6,7,8,9,10,11,12],yt:[0,1,2,3,4,5,6],yf:v=>'1e'+v});
+    [[ops,p.acc],[dops,p.neg],[[0,...[...Array(K)].map((_,i)=>adops(i+1))],p.pos]].forEach(([arr,c])=>{ctx.strokeStyle=c;ctx.lineWidth=2.2;ctx.beginPath();for(let k=1;k<=K;k++){const y=Y(Math.log10(arr[k]));k>1?ctx.lineTo(X(k),y):ctx.moveTo(X(k),y);}ctx.stroke();for(let k=1;k<=K;k++)dot(ctx,X(k),Y(Math.log10(arr[k])),k===n?5:2.8,c);});
+    seg(ctx,X(n),Y(0),X(n),Y(6),p.ink,1);label(ctx,'number of operations (log scale)',48,14,p.muted,p);
+    $('wRead').innerHTML=`n = ${n}: symbolic l<sub>n</sub> has <b>${ops[n].toLocaleString('en-US')}</b> operations, its unsimplified derivative <b class="bad">${dops[n].toLocaleString('en-US')}</b>; AD needs <b class="ok">${adops(n)}</b> (value and derivative)${n<=2?`<br>l<sub>${n}</sub> = ${str(n)}`:''}`;
+  }
+  onAny(['wN'],draw);redraws.push(draw);
+})();
+
+/* ---------- 4 & 5. Wengert list, forward and reverse mode (shared state) ---------- */
+const GS={L:null,err:null,v:null,P:null};
+function buildG(){try{const ast=parse($('gE').value);GS.L=wengert(ast,['x1','x2']);GS.err=null;}catch(e){GS.err=e.message;GS.L=null;return;}
+  const x=[+$('gX1').value,+$('gX2').value];GS.v=run(GS.L,x,R);GS.P=partials(GS.L,GS.v,R);const m=GS.L.length-2;['gT','rT'].forEach(id=>{$(id).max=m;if(+$(id).value>m)$(id).value=m;});}
+(function(){
+  const cv=$('cvG');let iv=null;
+  function draw(){
+    show('gX1','oGX1',1);show('gX2','oGX2',1);if(GS.err){$('gRead').innerHTML=`<span class="err">${GS.err}</span> — use x1, x2, + − * / ^ and sin cos tan exp ln sqrt tanh sigmoid`;$('gTab').innerHTML='';fit(cv);return;}
+    const L=GS.L,nv=2,s=+$('gT').value,sd=$('gS').value,seed=sd==='1'?[1,0]:sd==='2'?[0,1]:[1,1];$('oGT').textContent=s;
+    const t=forwardT(L,GS.P,seed,R),last=nv+s-1;
+    drawGraph(cv,L,nv,{node:i=>i<=last,edge:i=>i<=last,lab:(i,k)=>fmtN(GS.P[i][k]),text:i=>i<=last?`${fmtN(GS.v[i])} | ${fmtN(t[i])}`:''});
+    $('gTab').innerHTML='<tr><th>primal trace</th><th class="num">value</th><th>tangent trace v̇<sub>i</sub></th><th class="num">v̇<sub>i</sub></th></tr>'+L.map((nd,i)=>{const lab=vl(L,i,nv);
+      const tf=nd.op==='in'?`ẋ${nd.name==='x1'?'₁':'₂'}`:nd.op==='const'?'0':nd.args.map((a,k)=>GS.P[i][k]===null?null:`${pStr(L,i,k,nv)}·v̇${sub(a.n-nv+1)}`).filter(Boolean).join(' + ')||'0';
+      return `<tr class="${i===last?'on':i>last?'dim':''}"><td class="f">${lab} = ${opStr(L,i,nv)}</td><td class="num">${i<=last?fmtN(GS.v[i]):''}</td><td class="f">v̇${sub(i-nv+1)} = ${tf}</td><td class="num">${i<=last?fmtN(t[i]):''}</td></tr>`;}).join('');
+    const done=last>=L.length-1,g=[forwardT(L,GS.P,[1,0],R),forwardT(L,GS.P,[0,1],R)].map(tt=>tt[L.length-1]);
+    $('gRead').innerHTML=`${L.length-nv} elementary operations; labels on nodes: value | tangent, on edges: local partial<br>${done?`ẏ = ∇f·ẋ = <b class="ok">${fmtN(t[L.length-1])}</b> for seed ẋ = (${seed.join(', ')}) &nbsp; ∇f(${fmtN(GS.v[0])}, ${fmtN(GS.v[1])}) = (${g.map(fmtN).join(', ')}) needs n = 2 forward passes`:'step through the trace: each value is followed immediately by its tangent, nothing is stored'}`;
+  }
+  function run_(){if(iv)clearInterval(iv);$('gT').value=0;draw();let k=0;iv=setInterval(()=>{k++;$('gT').value=k;draw();if(k>=+$('gT').max){clearInterval(iv);iv=null;}},RM?60:900);}
+  const rebuild=()=>{buildG();draw();window.drawRev&&window.drawRev();window.drawHvp&&window.drawHvp();};
+  $('gE').addEventListener('input',rebuild);onAny(['gX1','gX2'],rebuild);onAny(['gS','gT'],draw);$('gRun').addEventListener('click',run_);buildG();redraws.push(draw);window.drawFwd=draw;
+})();
+(function(){
+  const cv=$('cvR');let iv=null;
+  function draw(){
+    if(GS.err){$('rRead').innerHTML=`<span class="err">${GS.err}</span>`;$('rTab').innerHTML='';fit(cv);return;}
+    const L=GS.L,nv=2,n=L.length,s=+$('rT').value;$('oRT').textContent=s;const bar=reverseA(L,GS.P,R,s),first=n-s;
+    drawGraph(cv,L,nv,{reverse:true,node:i=>i>=first-0||i===n-1,edge:i=>i>=first,lab:(i,k)=>fmtN(GS.P[i][k]),text:i=>`v̄ = ${fmtN(bar[i])}`});
+    const rows=[];for(let i=n-1;i>=nv;i--){const st=n-1-i,txt=L[i].args.map((a,k)=>GS.P[i][k]===null?null:`v̄${sub(a.n-nv+1)} += v̄${sub(i-nv+1)}·${pStr(L,i,k,nv)} = ${fmtN(GS.v.length?R['*'](reverseA(L,GS.P,R,st)[i],GS.P[i][k]):0)}`).filter(Boolean).join(' &nbsp; ');
+      rows.push(`<tr class="${st===s-1?'on':st>=s?'dim':''}"><td class="f">${vl(L,i,nv)} = ${opStr(L,i,nv)}</td><td class="f">${txt}</td></tr>`);}
+    $('rTab').innerHTML='<tr><th>reverse step (tape read backwards)</th><th>adjoint updates</th></tr><tr><td class="f">initialise</td><td class="f">v̄'+sub(n-nv)+' = ȳ = 1, all other v̄ = 0</td></tr>'+rows.join('');
+    const done=s>=n-nv;
+    $('rRead').innerHTML=done?`∂f/∂x₁ = v̄₋₁ = <b class="ok">${fmtN(bar[0])}</b>, ∂f/∂x₂ = v̄₀ = <b class="ok">${fmtN(bar[1])}</b>: one forward and one reverse sweep gave the whole gradient`:`after ${s} reverse step${s===1?'':'s'}: dashed red edges have passed their adjoint back`;
+  }
+  function run_(){if(iv)clearInterval(iv);$('rT').value=0;draw();let k=0;iv=setInterval(()=>{k++;$('rT').value=k;draw();if(k>=+$('rT').max){clearInterval(iv);iv=null;}},RM?60:900);}
+  onAny(['rT'],draw);$('rRun').addEventListener('click',run_);redraws.push(draw);window.drawRev=draw;
+})();
+
+/* ---------- 6. dual numbers ---------- */
+(function(){
+  const cv=$('cvD');
+  function draw(){
+    const a=show('dX','oDX'),p=P();let ast,L;try{ast=parse($('dE').value);L=wengert(ast,['x']);}catch(e){$('dRead').innerHTML=`<span class="err">${e.message}</span>`;$('dTab').innerHTML='';fit(cv);return;}
+    const dv=run(L,[[a,1]],D),jv=run(L,[[a,1,0]],J),f=t=>evalAST(ast,{x:t},R),F=jv[jv.length-1],fd=(f(a+1e-5)-f(a-1e-5))/2e-5;
+    const xs=[...Array(301)].map((_,i)=>a-2+4*i/300),ys=xs.map(f).filter(Number.isFinite),lo0=Math.min(...ys),hi0=Math.max(...ys),pad=(hi0-lo0||2)*0.15,lo=Math.max(lo0-pad,F[0]-10),hi=Math.min(hi0+pad,F[0]+10);
+    const {ctx,w,h}=fit(cv),X=lin(a-2,a+2,44,w-10),Y=lin(lo,hi,h-22,10);axes(ctx,X,Y,a-2,a+2,lo,hi,p,{xt:[a-2,a-1,a,a+1,a+2].map(v=>+v.toFixed(2)),yt:[lo,(lo+hi)/2,hi].map(v=>+v.toPrecision(3))});
+    clipRect(ctx,44,10,w-54,h-32,()=>{curve(ctx,X,Y,t=>{const v=f(t);return Math.abs(v)<1e6?v:NaN;},a-2,a+2,p.acc,2.6);curve(ctx,X,Y,t=>F[0]+F[1]*(t-a),a-2,a+2,p.neg,1.8);curve(ctx,X,Y,t=>F[0]+F[1]*(t-a)+F[2]*(t-a)**2,a-2,a+2,p.warn,1.8,[6,4]);});
+    dot(ctx,X(a),Y(F[0]),5,p.ink,p.bg,2);
+    const nv=1,de=v=>`${fmtN(v[0])} ${v[1]<0?'−':'+'} ${fmtN(Math.abs(v[1]))}ε`;
+    $('dTab').innerHTML='<tr><th>trace</th><th>dual value a + bε</th><th>jet (a₀, a₁, a₂), ε³ = 0</th></tr>'+L.map((nd,i)=>`<tr><td class="f">${vl(L,i,nv)} = ${opStr(L,i,nv)}</td><td class="f">${de(dv[i])}</td><td class="f">(${jv[i].map(fmtN).join(', ')})</td></tr>`).join('');
+    const D_=dv[dv.length-1];
+    $('dRead').innerHTML=`f(${fmtN(a)} + ε) = <b>${de(D_)}</b> → f = ${fmtN(D_[0])}, f′ = <b class="ok">${fmtN(D_[1])}</b> &nbsp; Taylor mode: f″ = 2a₂ = <b>${fmtN(2*F[2])}</b> &nbsp; central difference check: f′ ≈ ${fmtN(fd)}<br>as a matrix: f([${fmtN(a)} 1; 0 ${fmtN(a)}]) = [${fmtN(D_[0])} ${fmtN(D_[1])}; 0 ${fmtN(D_[0])}]`;
+  }
+  onAny(['dX'],draw);$('dE').addEventListener('input',draw);$('dPi').addEventListener('click',()=>{$('dX').step='any';$('dX').value=Math.PI;draw();});redraws.push(draw);
+})();
+
+/* ---------- 7. cost and checkpointing ---------- */
+(function(){
+  const cv=$('cvK');
+  function draw(){
+    const ln=+$('kN').value,lm=+$('kM').value,n=Math.round(10**ln),m=Math.round(10**lm),L=show('kL','oKL',0);let k=+$('kC').value;if(k>L){k=L;$('kC').value=L;}$('oKC').textContent=k;$('oKN').textContent=n.toLocaleString('en-US');$('oKM').textContent=m.toLocaleString('en-US');
+    const fw=3*n,rv=3*m,mx=Math.log10(Math.max(fw,rv))+0.5,best=Math.min(fw,rv),p=P();
+    $('kBars').innerHTML=[['forward mode: n·c<sub>F</sub>',fw],['reverse mode: m·c<sub>R</sub>',rv]].map(([t,v])=>`<div class="bar"><span>${t}</span><div class="tr"><div class="fill" style="width:${100*Math.max(0.02,Math.log10(v)/mx)}%;background:${v===best?'var(--pos)':'var(--accent)'}"></div></div><span class="v">${v.toExponential(1)}</span></div>`).join('')+'<div class="cap" style="text-align:left">full Jacobian, in units of ops(f), log scale</div>';
+    $('kRead').innerHTML=`${n>m?'wide Jacobian (n &gt; m): <b class="ok">reverse mode</b>':n<m?'tall Jacobian (n &lt; m): <b class="ok">forward mode</b>':'square: either'} &nbsp; reverse mode stores the tape, O(ops(f)) memory`;
+    const {ctx,w,h}=fit(cv),top=L*1.05,X=lin(1,L,44,w-10),Y=lin(0,top,h-22,10);axes(ctx,X,Y,1,L,0,top,p,{xt:ticks(L),yt:ticks(top)});
+    curve(ctx,X,Y,kk=>kk+L/kk,1,L,p.acc,2.4);seg(ctx,X(1),Y(L),X(L),Y(L),p.neg,1.4,[5,4]);const s=Math.sqrt(L);seg(ctx,X(s),Y(0),X(s),Y(top),p.pos,1.2,[3,3]);dot(ctx,X(k),Y(k+L/k),5,p.acc,p.bg,2);
+    label(ctx,'stored states k + L/k vs checkpoints k; red: store all L',48,14,p.muted,p);
+    function ticks(v){const st=v>200?100:v>80?20:v>30?10:5,t=[];for(let x=0;x<=v;x+=st)t.push(x);return t;}
+    window.kExtra=`checkpointing with k = ${k}: about ${Math.round(k+L/k)} stored states instead of ${L} (optimum k = √L ≈ ${s.toFixed(1)} gives ${(2*s).toFixed(1)}), at the price of ≈ one extra forward pass`;
+    $('kRead').innerHTML+='<br>'+window.kExtra;
+  }
+  onAny(['kN','kM','kL','kC'],draw);redraws.push(draw);
+})();
+
+/* ---------- 8. backpropagation ---------- */
+(function(){
+  let seed=3;
+  const ff=v=>(Math.abs(v)<5e-13?0:v).toFixed(3).replace('-','−');
+  function heat(M,p,cap){const mx=Math.max(1e-9,...M.flat().map(Math.abs));return `<div class="t"><div class="mat" style="grid-template-columns:repeat(${M[0].length},auto)">${M.flat().map(v=>`<span style="background:${rgba(v<0?p.neg:p.acc,0.06+0.5*Math.abs(v)/mx)}">${ff(v)}</span>`).join('')}</div><div class="cap">${cap}</div></div>`;}
+  function net(W1,b1,W2,b2,x,y){const z1=W1.map((r,i)=>r[0]*x[0]+r[1]*x[1]+b1[i]),a1=z1.map(Math.tanh),z2=W2[0].reduce((s,w,j)=>s+w*a1[j],b2[0]),a2=z2,Lo=0.5*(a2-y)**2;return{z1,a1,z2,a2,Lo};}
+  function draw(){
+    const p=P(),r=RNG(seed),W1=[0,1,2].map(()=>[r.n(),r.n()]),b1=[r.n()*0.3,r.n()*0.3,r.n()*0.3],W2=[[r.n(),r.n(),r.n()]],b2=[0.1],x=[+$('bX1').value,+$('bX2').value],y=show('bY','oBY');
+    const F=net(W1,b1,W2,b2,x,y),a2b=F.a2-y,z2b=a2b,W2b=[F.a1.map(a=>z2b*a)],a1b=W2[0].map(w=>w*z2b),z1b=a1b.map((ab,i)=>ab*(1-F.a1[i]**2)),W1b=z1b.map(zb=>[zb*x[0],zb*x[1]]);
+    const col=v=>v.map(t=>[t]);
+    $('bMats').innerHTML=heat(col(x),p,'a⁰ = x')+'<span class="op">→</span>'+heat(col(F.z1),p,'z¹')+heat(col(F.a1),p,'a¹ = tanh z¹')+'<span class="op">→</span>'+heat([[F.a2]],p,'a² = z²')+'<span class="op">⇒</span>'+heat([[a2b]],p,'ā² = a² − y')+'<span class="op">←</span>'+heat(col(z1b),p,'z̄¹ = ā¹ ⊙ (1 − (a¹)²)')+heat(W1b,p,'W̄¹ = z̄¹ (a⁰)ᵀ')+heat(W2b,p,'W̄² = z̄² (a¹)ᵀ');
+    let worst=0;const h=1e-6;W1.forEach((row,i)=>row.forEach((_,j)=>{const Wp=W1.map(r_=>r_.slice()),Wm=W1.map(r_=>r_.slice());Wp[i][j]+=h;Wm[i][j]-=h;const fd=(net(Wp,b1,W2,b2,x,y).Lo-net(Wm,b1,W2,b2,x,y).Lo)/(2*h);worst=Math.max(worst,Math.abs(fd-W1b[i][j])/Math.max(Math.abs(fd),Math.abs(W1b[i][j]),1e-12));}));
+    W2[0].forEach((_,j)=>{const Wp=[W2[0].slice()],Wm=[W2[0].slice()];Wp[0][j]+=h;Wm[0][j]-=h;const fd=(net(W1,b1,Wp,b2,x,y).Lo-net(W1,b1,Wm,b2,x,y).Lo)/(2*h);worst=Math.max(worst,Math.abs(fd-W2b[0][j])/Math.max(Math.abs(fd),Math.abs(W2b[0][j]),1e-12));});
+    $('bTab').innerHTML='<tr><th>forward</th><th>reverse (VJP rule, Jacobian never formed)</th></tr>'+[['Y = AB','Ā = ȲBᵀ, B̄ = AᵀȲ'],['y = g(x) elementwise','x̄ = ȳ ⊙ g′(x)'],['y = x₁ + x₂','x̄₁ = ȳ, x̄₂ = ȳ'],['y = x + b (broadcast)','b̄ = Σ<sub>batch</sub> ȳ'],['s = Σᵢ xᵢ','x̄ = s̄ 1'],['ℒ = −Σ yᵢ log softmax(z)ᵢ','z̄ = ℒ̄ (softmax(z) − y)']].map(r_=>`<tr><td class="f">${r_[0]}</td><td class="f">${r_[1]}</td></tr>`).join('');
+    $('bRead').innerHTML=`loss ℒ = ½(ŷ − y)² with ŷ = a² (layer 2) = <b>${F.Lo.toFixed(5)}</b> &nbsp; the tape holds a⁰, z¹, a¹ (needed for W̄ and σ′)<br>largest relative difference between backprop and central differences over all 9 weights: <b class="ok">${worst.toExponential(1)}</b>`;
+  }
+  onAny(['bX1','bX2','bY'],draw);$('bNew').addEventListener('click',()=>{seed++;draw();});redraws.push(draw);
+})();
+
+/* ---------- 9. Hessian-vector products ---------- */
+(function(){
+  const cv=$('cvH');
+  function hvp(L,x,v){const vD=run(L,[[x[0],v[0]],[x[1],v[1]]],D),PD=partials(L,vD,D),bar=reverseA(L,PD,D);return{g:[bar[0][0],bar[1][0]],Hv:[bar[0][1],bar[1][1]]};}
+  function draw(){
+    const p=P();if(GS.err){$('hRead').innerHTML=`<span class="err">${GS.err}</span>`;fit(cv);return;}
+    const th=+$('hA').value*Math.PI/180;$('oHA').textContent=$('hA').value+'°';const L=GS.L,x=[GS.v[0],GS.v[1]],v=[Math.cos(th),Math.sin(th)],H1=hvp(L,x,[1,0]).Hv,H2=hvp(L,x,[0,1]).Hv,R_=hvp(L,x,v);
+    let q=[1,0.3];for(let i=0;i<100;i++){const w=hvp(L,x,q).Hv,nw=Math.hypot(...w);if(!nw)break;q=w.map(t=>t/nw);}const lam=hvp(L,x,q).Hv.reduce((s,t,i)=>s+t*q[i],0);
+    const S=1.6,{ctx,w,h}=fit(cv),G=square(w,h,-S,S,10),N=64,f=(a,b)=>run(L,[x[0]+a,x[1]+b],R).pop(),vals=[];
+    for(let i=0;i<N;i++){vals.push([]);for(let j=0;j<N;j++)vals[i].push(f(-S+2*S*(j+0.5)/N,S-2*S*(i+0.5)/N));}
+    const fl=vals.flat().filter(Number.isFinite),lo=Math.min(...fl),hi=Math.max(...fl),off=document.createElement('canvas');off.width=off.height=N;const g=off.getContext('2d'),im=g.createImageData(N,N),bg=hex(p.bg),ac=hex(p.acc),ik=hex(p.ink);
+    for(let i=0;i<N;i++)for(let j=0;j<N;j++){const val=vals[i][j],t=Number.isFinite(val)?(val-lo)/(hi-lo||1):0;let c=mix(bg,ac,0.08+0.45*t);if(Number.isFinite(val)&&((t*12)%1)<0.08)c=mix(c,ik,0.3);if(!Number.isFinite(val))c=mix(bg,hex(p.neg),0.25);const o=4*(i*N+j);im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;}
+    g.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,G.ox,G.oy,G.S,G.S);ctx.strokeStyle=p.line;ctx.strokeRect(G.ox,G.oy,G.S,G.S);
+    const sc=v_=>{const n_=Math.hypot(...v_)||1;return v_.map(t=>t/Math.max(n_,1)*1.2);},ar=(v_,c,t)=>{const e=sc(v_);arrow(ctx,G.X(0),G.Y(0),G.X(e[0]),G.Y(e[1]),c,2.6);label(ctx,t,G.X(e[0])+5,G.Y(e[1])-5,c,p);};
+    seg(ctx,G.X(-1.5*q[0]),G.Y(-1.5*q[1]),G.X(1.5*q[0]),G.Y(1.5*q[1]),p.pos,1.4,[5,4]);ar(R_.g,p.ink,'∇f');ar(v,p.acc,'v');ar(R_.Hv,p.neg,'Hv');dot(ctx,G.X(0),G.Y(0),4,p.ink);
+    label(ctx,`f near (${fmtN(x[0])}, ${fmtN(x[1])}); arrows of length > 1 are shortened`,G.ox+6,G.oy+16,p.muted,p);
+    const par=Math.abs(v[0]*R_.Hv[1]-v[1]*R_.Hv[0])<0.02*Math.hypot(...R_.Hv)+1e-12;
+    $('hRead').innerHTML=`H (two HVPs, with v = e₁ and e₂) = [${fmtN(H1[0])} ${fmtN(H2[0])}; ${fmtN(H1[1])} ${fmtN(H2[1])}] &nbsp; ∇f = (${R_.g.map(fmtN).join(', ')})<br>v = (${v.map(t=>t.toFixed(3)).join(', ')}): Hv = (<b>${R_.Hv.map(fmtN).join(', ')}</b>), vᵀHv = ${fmtN(R_.Hv[0]*v[0]+R_.Hv[1]*v[1])}${par?' &nbsp; <b class="ok">Hv ∥ v: eigenvector</b>':''} &nbsp; power iteration: dominant eigenvalue <b>${fmtN(lam)}</b>`;
+  }
+  window.drawHvp=draw;onAny(['hA'],draw);redraws.push(draw);
+})();
+
+/* ---------- 10. pitfalls ---------- */
+(function(){
+  const cv=$('cvP');
+  const CASES={sq:{f:x=>x===1?1:x*x,d:x=>2*x,ad:(x,s)=>s?2*x:(x===1?0:2*x),safe:'no branch: x·x'},
+    sqrt:{f:x=>x>0?Math.sqrt(x):0,d:x=>x>0?0.5/Math.sqrt(x):(x<0?0:NaN),ad:(x,s)=>{const m=x>0?1:0;return s?m*0.5/Math.sqrt(x>0?x:1):m*(0.5/Math.sqrt(x));},safe:'xs = where(x &gt; 0, x, 1); where(x &gt; 0, √xs, 0)'},
+    relu:{f:x=>Math.max(0,x),d:x=>x>0?1:x<0?0:NaN,ad:x=>x>0?1:0,safe:'(nothing to fix: 0 at x = 0 is a convention)'}};
+  function draw(){
+    const c=CASES[$('pC').value],s=$('pS').checked,x=show('pX','oPX'),p=P(),xs=[...Array(301)].map((_,i)=>-1+3*i/300);
+    const {ctx,w,h}=fit(cv),X=lin(-1,2,40,w-10),Y=lin(-1,4.2,h-22,10);axes(ctx,X,Y,-1,2,-1,4.2,p,{xt:[-1,0,1,2],yt:[-1,0,1,2,3,4]});
+    curve(ctx,X,Y,t=>{const v=c.d(t);return Number.isFinite(v)&&v<5?v:NaN;},-1,2,p.muted,3);curve(ctx,X,Y,c.f,-1,2,p.acc,2.4);
+    const pts=xs.concat([0,1]);pts.forEach(t=>{const a=c.ad(t,s);if(Number.isFinite(a))dot(ctx,X(t),Y(Math.min(4.1,a)),1.6,p.neg);else{ctx.fillStyle=p.neg;ctx.font=`11px ${p.mono}`;ctx.fillText('NaN',X(t)-10,Y(4.1)+10);}});
+    const a=c.ad(x,s),tr=c.d(x);dot(ctx,X(x),Y(Number.isFinite(a)?Math.min(4.1,a):4.1),6,null,p.neg,2.4);
+    $('pRead').innerHTML=`at x = ${x.toFixed(2)}: AD returns <b class="${Number.isFinite(a)&&(Math.abs(a-tr)<1e-12||!Number.isFinite(tr))?'ok':'bad'}">${Number.isNaN(a)?'NaN':fmtN(a)}</b>, the true derivative is ${Number.isFinite(tr)?fmtN(tr):'undefined (kink or boundary)'}<br>${s?'safe version: '+c.safe:$('pC').value==='sq'?'AD differentiates the branch that ran; at x = 1 it is the constant 1':$('pC').value==='sqrt'?'both branches are evaluated; the reverse sweep multiplies the masked adjoint 0 by 1/(2√x), which is ∞ or NaN for x ≤ 0':'ReLU′(0) = 0 by convention (any value in [0, 1] is a valid subgradient)'}`;
+  }
+  onAny(['pC','pS','pX'],draw);redraws.push(draw);
+})();
+
+/* ---------- 11. through a solver ---------- */
+(function(){
+  const cv=$('cvI');
+  function draw(){
+    const th=show('iT','oIT',1),x0=show('iX','oIX',1),K=show('iK','oIK',0),p=P();let x=[x0,0];const Tθ=[th,1],it=[];
+    for(let k=0;k<=K;k++){const Fv=D['-'](D['+'](D.pow(x,3),x),Tθ);it.push({x:x[0],dx:x[1],imp:1/(3*x[0]*x[0]+1),F:Math.abs(Fv[0])});if(k===K)break;const dF=D['+'](D['*'](D.c(3),D.pow(x,2)),D.c(1));x=D['-'](x,D['/'](Fv,dF));}
+    const {ctx,w,h}=fit(cv),X=lin(0,K,44,w-44),top=Math.max(1.05,...it.map(t=>Math.min(3,Math.abs(t.dx))))*1.05,Y=lin(Math.min(0,...it.map(t=>t.dx))*1.05,top,h-22,10),Y2=lin(-17,2,h-22,10);
+    axes(ctx,X,Y,0,K,Math.min(0,...it.map(t=>t.dx))*1.05,top,p,{xt:[0,Math.round(K/4),Math.round(K/2),Math.round(3*K/4),K],yt:[0,0.25,0.5,0.75,1]});
+    ctx.strokeStyle=p.neg;ctx.lineWidth=1.4;ctx.setLineDash([4,3]);ctx.beginPath();it.forEach((t,k)=>{const y=Y2(Math.max(-17,Math.log10(Math.max(t.F,1e-17))));k?ctx.lineTo(X(k),y):ctx.moveTo(X(k),y);});ctx.stroke();ctx.setLineDash([]);
+    [[t=>t.dx,p.acc],[t=>t.imp,p.pos]].forEach(([g,c])=>{ctx.strokeStyle=c;ctx.lineWidth=2.2;ctx.beginPath();it.forEach((t,k)=>{const y=Y(Math.max(-3,Math.min(3,g(t))));k?ctx.lineTo(X(k),y):ctx.moveTo(X(k),y);});ctx.stroke();it.forEach((t,k)=>dot(ctx,X(k),Y(Math.max(-3,Math.min(3,g(t)))),2.4,c));});
+    ctx.fillStyle=p.neg;ctx.font=`11px ${p.mono}`;ctx.textAlign='left';ctx.fillText('|F|: 1e2 … 1e−17',w-118,22);label(ctx,'Newton iteration k',X(K/2),h-2,p.muted,p,'center');
+    const lt=it[it.length-1];
+    $('iRead').innerHTML=`after K = ${K} Newton steps: x<sub>K</sub> = <b>${lt.x.toPrecision(10)}</b>, |F| = ${lt.F.toExponential(1)} &nbsp; unrolled AD dx<sub>K</sub>/dθ = <b>${lt.dx.toPrecision(10)}</b> &nbsp; implicit 1/(3x<sub>K</sub>² + 1) = <b class="ok">${lt.imp.toPrecision(10)}</b><br>memory: unrolling stores ${K} iterates (O(K)); the implicit formula needs only x* and one linear solve (O(1))`;
+  }
+  onAny(['iT','iX','iK'],draw);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

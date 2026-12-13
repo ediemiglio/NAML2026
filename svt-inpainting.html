@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVT Inpainting Lab</title>
+<meta name="claude:search" content="Interactive lab on singular value thresholding: remove pixels from a grayscale image and fill them back in by shrinking singular values, with a 3D view of the matrix and live error curves.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,500;1,400&display=swap">
+<style>
+/* Layout: a lab bench. Controls on the left, the three.js stage on the right, numbers under the stage. */
+:root {
+  --bg: #f4f5f9;
+  --panel: #ffffff;
+  --ink: #1b1d2e;
+  --muted: #5d6178;
+  --line: #d9dbe6;
+  --accent: #3333b3;        /* the lecture's Beamer blue */
+  --accent-soft: #e6e6f7;
+  --missing: #cc2929;       /* unobserved entries, as on the slides */
+  --good: #23855a;
+  --stage: #eceef5;
+  --font-display: "IBM Plex Serif", Georgia, serif;
+  --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12131c; --panel: #1b1d2a; --ink: #e8e9f2; --muted: #9a9db4; --line: #2e3144;
+    --accent: #8f8ff0; --accent-soft: #272a4a; --missing: #f0605a; --good: #4cc08a; --stage: #0d0e15;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12131c; --panel: #1b1d2a; --ink: #e8e9f2; --muted: #9a9db4; --line: #2e3144;
+  --accent: #8f8ff0; --accent-soft: #272a4a; --missing: #f0605a; --good: #4cc08a; --stage: #0d0e15;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 32px;
+}
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: grid; gap: 6px; }
+h1 { font-family: var(--font-display); font-weight: 500; font-size: 1.9rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 70ch; }
+.formula {
+  display: flex; flex-wrap: wrap; gap: 6px 22px; font-family: var(--font-mono); font-size: 0.86rem;
+  padding: 8px 12px; background: var(--accent-soft); border-radius: 6px; width: fit-content; max-width: 100%;
+}
+.formula b { color: var(--accent); font-weight: 500; }
+.formula span { white-space: nowrap; }
+
+.bench { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .bench { grid-template-columns: minmax(0, 1fr); } .stage-col { order: -1; } }
+
+.controls { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 14px; }
+.group { display: grid; gap: 8px; }
+.group + .group { border-top: 1px solid var(--line); padding-top: 12px; }
+.group-title { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+label { display: grid; gap: 4px; font-size: 0.86rem; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.val { font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+select, input[type="number"] {
+  font: inherit; font-size: 0.86rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--ink); width: 100%;
+}
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.hint { font-size: 0.76rem; color: var(--muted); margin: 0; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+button, .filebtn {
+  font: inherit; font-size: 0.86rem; font-weight: 500; padding: 7px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-align: center;
+}
+button:hover, .filebtn:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+button:focus-visible, .filebtn:focus-within, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.filebtn { display: block; position: relative; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.stage-col { display: grid; gap: 12px; min-width: 0; }
+.stage { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 8px; position: relative; }
+.stage.drag { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.viewbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 12px; background: transparent; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+.status { font-family: var(--font-mono); font-size: 0.78rem; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.status.done { color: var(--good); }
+#view { width: 100%; border-radius: 6px; overflow: hidden; background: var(--stage); }
+#view canvas { display: block; width: 100%; }
+.captions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; font-size: 0.8rem; color: var(--muted); }
+.captions b { color: var(--ink); font-weight: 600; display: block; }
+.surface-pick { display: flex; gap: 8px; align-items: center; font-size: 0.84rem; }
+.surface-pick select { width: auto; }
+.drop-note { font-size: 0.76rem; color: var(--muted); }
+
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 640px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.stat .k { font-size: 0.72rem; color: var(--muted); }
+.stat .v { font-family: var(--font-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; }
+figure canvas { width: 100%; height: 190px; display: block; }
+figcaption { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+.notes { font-size: 0.84rem; color: var(--muted); max-width: 80ch; display: grid; gap: 4px; }
+.notes p { margin: 0; }
+.notes b { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+:root{--bg:#f4f5fa;--panel:#ffffff;--ink:#1b1c2e;--muted:#5b5e78;--line:#dadced;--accent:#3333b2;--accent-soft:#e7e7f8;--missing:#c23b3b;--good:#11847a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11121c;--panel:#1a1b29;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--missing:#ff7b72;--good:#3cc9b6}}
+:root[data-theme="dark"]{--bg:#11121c;--panel:#1a1b29;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--missing:#ff7b72;--good:#3cc9b6}
+
+body{font-size:15px}
+h1{font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12}
+</style>
+<header>
+  <a class="hub-back" href="index.html">← All demos</a>
+    <h1>SVT Inpainting Lab</h1>
+    <p class="lede">Remove a fraction of the pixels of a grayscale image and fill them back in with Singular Value Thresholding.
+      The image is treated as a matrix <i>X</i>; only the entries in <i>&Omega;</i> are given to the algorithm.</p>
+    <div class="formula" aria-label="SVT iteration">
+      <span><b>shrink</b> M<sub>k</sub> = D<sub>&tau;</sub>(Y<sub>k</sub>) = &Sigma; max(&sigma;<sub>i</sub>&minus;&tau;, 0) u<sub>i</sub>v<sub>i</sub><sup>T</sup></span>
+      <span><b>correct</b> Y<sub>k+1</sub> = Y<sub>k</sub> + &delta; P<sub>&Omega;</sub>(X &minus; M<sub>k</sub>)</span>
+      <span>&tau; = &gamma;&radic;(nd), &nbsp;&delta; = c/p</span>
+    </div>
+  </header>
+
+  <div class="bench">
+    <aside class="controls" aria-label="Controls">
+      <div class="group">
+        <div class="group-title">Image</div>
+        <label for="sample">Sample
+          <select id="sample">
+            <option value="cat">Photo (approximately low rank)</option>
+            <option value="synth">Synthetic pattern (exactly rank 5)</option>
+            <option value="upload" disabled>Your image</option>
+          </select>
+        </label>
+        <label class="filebtn" for="file">Load your image&hellip;
+          <input id="file" type="file" accept="image/*">
+        </label>
+        <p class="hint" id="imginfo">Colour images are converted to grayscale. You can also drop a file on the stage.</p>
+        <label for="res">Resolution (longest side)
+          <select id="res">
+            <option value="96">96 px</option>
+            <option value="128">128 px</option>
+            <option value="192" selected>192 px</option>
+            <option value="256">256 px (slower)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Missing pixels</div>
+        <label for="missing"><span class="row">Fraction removed <span class="val" id="missingVal">50%</span></span>
+          <input id="missing" type="range" min="0" max="95" step="5" value="50">
+        </label>
+        <label for="pattern">Pattern
+          <select id="pattern">
+            <option value="pixels">Random pixels</option>
+            <option value="rows">Random whole rows</option>
+            <option value="blocks">Random 8&times;8 blocks</option>
+          </select>
+        </label>
+        <button id="newmask" type="button">New random mask</button>
+      </div>
+
+      <div class="group">
+        <div class="group-title">SVT parameters</div>
+        <label for="gamma"><span class="row">Threshold &gamma; <span class="val" id="gammaVal">1.0</span></span>
+          <input id="gamma" type="range" min="0.2" max="5" step="0.1" value="1">
+        </label>
+        <p class="hint" id="tauInfo">&tau; = &gamma;&radic;(nd)</p>
+        <label for="cdelta"><span class="row">Step factor c <span class="val" id="cVal">1.2</span></span>
+          <input id="cdelta" type="range" min="0.2" max="1.9" step="0.1" value="1.2">
+        </label>
+        <p class="hint" id="deltaInfo">&delta; = c/p</p>
+        <label for="maxit">Maximum iterations
+          <input id="maxit" type="number" min="10" max="3000" step="10" value="300">
+        </label>
+      </div>
+
+      <div class="buttons">
+        <button id="run" class="primary" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </aside>
+
+    <section class="stage-col">
+      <div class="stage" id="stage">
+        <div class="viewbar">
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" id="mode2d" aria-pressed="true">Images</button>
+            <button type="button" id="mode3d" aria-pressed="false">3D surface</button>
+          </div>
+          <div class="surface-pick" id="surfacePick" hidden>
+            <label for="surface" style="display:flex;gap:6px;align-items:center">Show
+              <select id="surface">
+                <option value="rec">Reconstruction</option>
+                <option value="orig">Original</option>
+                <option value="err">Error |X &minus; M|</option>
+              </select>
+            </label>
+          </div>
+          <span class="status" id="status">Starting</span>
+        </div>
+        <div id="view"></div>
+        <div class="captions" id="captions">
+          <div><b>Original X</b>ground truth</div>
+          <div><b>Observed P<sub>&Omega;</sub>(X)</b><span id="obsCap">missing in red</span></div>
+          <div><b>Reconstruction M<sub>k</sub></b><span id="recCap">iteration 0</span></div>
+        </div>
+        <div class="drop-note" id="dragNote" hidden>Drag to rotate, scroll to zoom. Height and shade = gray level.</div>
+      </div>
+
+      <div class="stats" aria-live="polite">
+        <div class="stat"><div class="k">Iteration k</div><div class="v" id="sIter">0</div></div>
+        <div class="stat"><div class="k">rank(M<sub>k</sub>)</div><div class="v" id="sRank">0</div></div>
+        <div class="stat"><div class="k">Residual on &Omega;</div><div class="v" id="sRes">&ndash;</div></div>
+        <div class="stat"><div class="k">PSNR vs. original</div><div class="v" id="sPsnr">&ndash;</div></div>
+        <div class="stat"><div class="k">RMSE, missing pixels</div><div class="v" id="sRmse">&ndash;</div></div>
+      </div>
+
+      <div class="charts">
+        <figure>
+          <canvas id="svChart" aria-label="Singular values of Y_k and threshold tau"></canvas>
+          <figcaption>Singular values of Y<sub>k</sub>. Bars above &tau; survive the shrink and give rank(M<sub>k</sub>); the rest are set to zero.</figcaption>
+        </figure>
+        <figure>
+          <canvas id="histChart" aria-label="PSNR and rank versus iteration"></canvas>
+          <figcaption>PSNR of M<sub>k</sub> against the original (line, left axis) and rank(M<sub>k</sub>) (steps, right axis).</figcaption>
+        </figure>
+      </div>
+
+      <div class="notes">
+        <p><b>Things to try.</b> The synthetic rank-5 pattern is recovered almost exactly; the photo is only approximately low rank, so recovery is good but not exact.</p>
+        <p>Switch the pattern to <b>random whole rows</b>: a row that is never observed cannot be recovered by any method (the coupon-collector obstruction), and SVT leaves those rows near zero.</p>
+        <p>Lower c below 1 to see the slow convergence of the &ldquo;safe&rdquo; step &delta; &lt; 2; raise &gamma; to move closer to the true nuclear-norm minimizer at the price of more iterations.</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script id="svt-worker" type="text/plain">// ---------------------------------------------------------------------------
+// SVT worker: Singular Value Thresholding for matrix completion (Cai-Candes-Shen)
+//   M_k     = D_tau(Y_k)                      (soft-threshold the singular values)
+//   Y_{k+1} = Y_k + delta * P_Omega(X - M_k)  (correct on the observed entries)
+// Singular triplets above tau are computed by a warm-started block subspace
+// iteration (Rayleigh-Ritz), enlarging the block until the smallest computed
+// singular value falls below tau.
+// ---------------------------------------------------------------------------
+"use strict";
+
+let n, d, X, mask, Y, tau, delta, maxIter, tol;
+let Vprev = null, lBlock = 10, k = 0, normB = 1, running = false, finished = false;
+let seed = 12345, gen = 0;
+
+function rnd() {                       // deterministic Gaussian (Box-Muller on mulberry32)
+  const u = () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return Math.sqrt(-2 * Math.log(u() + 1e-12)) * Math.cos(2 * Math.PI * u());
+}
+
+// out(n x l) = A(n x d) * B(d x l), all row-major
+function mulAB(A, B, l) {
+  const out = new Float64Array(n * l);
+  for (let i = 0; i < n; i++) {
+    const oi = i * l, ai = i * d;
+    for (let j = 0; j < d; j++) {
+      const a = A[ai + j];
+      if (a === 0) continue;
+      const bj = j * l;
+      for (let c = 0; c < l; c++) out[oi + c] += a * B[bj + c];
+    }
+  }
+  return out;
+}
+// out(d x l) = A^T (d x n) * Q(n x l)
+function mulAtB(A, Q, l) {
+  const out = new Float64Array(d * l);
+  for (let i = 0; i < n; i++) {
+    const qi = i * l, ai = i * d;
+    for (let j = 0; j < d; j++) {
+      const a = A[ai + j];
+      if (a === 0) continue;
+      const oj = j * l;
+      for (let c = 0; c < l; c++) out[oj + c] += a * Q[qi + c];
+    }
+  }
+  return out;
+}
+// orthonormalize the l columns of a (rows x l) row-major matrix, in place (MGS, twice)
+function orth(A, rows, l) {
+  for (let pass = 0; pass < 2; pass++) {
+    for (let c = 0; c < l; c++) {
+      for (let p = 0; p < c; p++) {
+        let dot = 0;
+        for (let i = 0; i < rows; i++) dot += A[i * l + c] * A[i * l + p];
+        for (let i = 0; i < rows; i++) A[i * l + c] -= dot * A[i * l + p];
+      }
+      let nr = 0;
+      for (let i = 0; i < rows; i++) nr += A[i * l + c] ** 2;
+      nr = Math.sqrt(nr);
+      if (nr < 1e-12) {                  // rank-deficient column: replace with noise
+        for (let i = 0; i < rows; i++) A[i * l + c] = rnd();
+        c--; continue;
+      }
+      for (let i = 0; i < rows; i++) A[i * l + c] /= nr;
+    }
+  }
+  return A;
+}
+// symmetric eigen-decomposition by cyclic Jacobi; returns {w, V} with V column-major-in-row-major (V[i*m+c])
+function jacobiEig(G, m) {
+  const A = Float64Array.from(G), V = new Float64Array(m * m);
+  for (let i = 0; i < m; i++) V[i * m + i] = 1;
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0, diag = 0;
+    for (let p = 0; p < m; p++) { diag += A[p * m + p] ** 2; for (let q = p + 1; q < m; q++) off += A[p * m + q] ** 2; }
+    if (off <= 1e-26 * diag || off === 0) break;
+    for (let p = 0; p < m - 1; p++) for (let q = p + 1; q < m; q++) {
+      const apq = A[p * m + q];
+      if (Math.abs(apq) < 1e-300) continue;
+      const app = A[p * m + p], aqq = A[q * m + q];
+      const theta = (aqq - app) / (2 * apq);
+      const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+      const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let r = 0; r < m; r++) {                 // columns p,q
+        const arp = A[r * m + p], arq = A[r * m + q];
+        A[r * m + p] = c * arp - s * arq; A[r * m + q] = s * arp + c * arq;
+      }
+      for (let r = 0; r < m; r++) {                 // rows p,q
+        const apr = A[p * m + r], aqr = A[q * m + r];
+        A[p * m + r] = c * apr - s * aqr; A[q * m + r] = s * apr + c * aqr;
+      }
+      for (let r = 0; r < m; r++) {
+        const vrp = V[r * m + p], vrq = V[r * m + q];
+        V[r * m + p] = c * vrp - s * vrq; V[r * m + q] = s * vrp + c * vrq;
+      }
+    }
+  }
+  const w = new Float64Array(m);
+  for (let i = 0; i < m; i++) w[i] = A[i * m + i];
+  return { w, V };
+}
+
+// top-l singular triplets of Y (approximately), warm-started from Vprev
+function partialSVD(l) {
+  let V0 = new Float64Array(d * l);
+  const lp = Vprev ? Math.min(Vprev.l, l) : 0;
+  for (let j = 0; j < d; j++) {
+    for (let c = 0; c < lp; c++) V0[j * l + c] = Vprev.V[j * Vprev.l + c];
+    for (let c = lp; c < l; c++) V0[j * l + c] = rnd();
+  }
+  orth(V0, d, l);
+  let Q = orth(mulAB(Y, V0, l), n, l);
+  const q = Vprev ? 1 : 3;                          // power steps
+  for (let it = 0; it < q; it++) {
+    const W = orth(mulAtB(Y, Q, l), d, l);
+    Q = orth(mulAB(Y, W, l), n, l);
+  }
+  const Bt = mulAtB(Y, Q, l);                       // d x l  ( = (Q^T Y)^T )
+  const G = new Float64Array(l * l);               // Bt^T Bt
+  for (let j = 0; j < d; j++) for (let a = 0; a < l; a++) {
+    const x = Bt[j * l + a]; if (x === 0) continue;
+    for (let b = a; b < l; b++) G[a * l + b] += x * Bt[j * l + b];
+  }
+  for (let a = 0; a < l; a++) for (let b = 0; b < a; b++) G[a * l + b] = G[b * l + a];
+  const { w, V: E } = jacobiEig(G, l);
+  const order = Array.from({ length: l }, (_, i) => i).sort((a, b) => w[b] - w[a]);
+  const s = new Float64Array(l), U = new Float64Array(n * l), Vn = new Float64Array(d * l);
+  order.forEach((src, c) => {
+    const sig = Math.sqrt(Math.max(w[src], 0)); s[c] = sig;
+    for (let i = 0; i < n; i++) { let acc = 0; for (let a = 0; a < l; a++) acc += Q[i * l + a] * E[a * l + src]; U[i * l + c] = acc; }
+    for (let j = 0; j < d; j++) { let acc = 0; for (let a = 0; a < l; a++) acc += Bt[j * l + a] * E[a * l + src]; Vn[j * l + c] = sig > 1e-14 ? acc / sig : 0; }
+  });
+  Vprev = { V: Vn, l };
+  return { U, s, V: Vn, l };
+}
+
+function setup(msg) {
+  ({ n, d, tau, delta, maxIter, tol } = msg);
+  X = new Float64Array(msg.X); mask = new Uint8Array(msg.mask);
+  seed = msg.seed || 12345; gen = msg.gen || 0;
+  const P = new Float64Array(n * d);
+  let nb = 0;
+  for (let i = 0; i < n * d; i++) if (mask[i]) { P[i] = X[i]; nb += X[i] * X[i]; }
+  normB = Math.sqrt(nb) || 1;
+  // spectral norm of P_Omega(X) by power iteration
+  let v = new Float64Array(d).map(() => rnd()), sn = 0;
+  for (let it = 0; it < 40; it++) {
+    const u = new Float64Array(n);
+    for (let i = 0; i < n; i++) { let a = 0; for (let j = 0; j < d; j++) a += P[i * d + j] * v[j]; u[i] = a; }
+    const w = new Float64Array(d);
+    for (let i = 0; i < n; i++) { const ui = u[i]; if (ui) for (let j = 0; j < d; j++) w[j] += P[i * d + j] * ui; }
+    let nw = 0; for (let j = 0; j < d; j++) nw += w[j] * w[j]; nw = Math.sqrt(nw) || 1;
+    sn = Math.sqrt(nw); for (let j = 0; j < d; j++) v[j] = w[j] / nw;
+  }
+  const k0 = Math.max(1, Math.ceil(tau / (delta * (sn || 1))));
+  Y = new Float64Array(n * d);
+  for (let i = 0; i < n * d; i++) Y[i] = k0 * delta * P[i];
+  Vprev = null; lBlock = Math.min(10, Math.min(n, d)); k = 0; finished = false;
+  return { k0, specNorm: sn };
+}
+
+function iterate() {
+  const minDim = Math.min(n, d);
+  let l = lBlock, svd;
+  for (;;) {
+    svd = partialSVD(l);
+    let r = 0; while (r < l && svd.s[r] > tau) r++;
+    if (r < l || l >= minDim) break;
+    l = Math.min(l + Math.max(10, Math.ceil(0.25 * l)), minDim);
+  }
+  const { U, s, V } = svd;
+  let r = 0; while (r < svd.l && s[r] > tau) r++;
+  lBlock = Math.min(Math.max(r + 8, 10), minDim);
+
+  // M_k = sum_{c<r} (s_c - tau) u_c v_c^T
+  const M = new Float32Array(n * d);
+  for (let i = 0; i < n; i++) for (let c = 0; c < r; c++) {
+    const a = (s[c] - tau) * U[i * svd.l + c];
+    if (a === 0) continue;
+    for (let j = 0; j < d; j++) M[i * d + j] += a * V[j * svd.l + c];
+  }
+  // residual on Omega, update Y, statistics
+  let res = 0, se = 0, seMiss = 0, nMiss = 0;
+  for (let t = 0; t < n * d; t++) {
+    const m = M[t];
+    if (mask[t]) { const rr = X[t] - m; res += rr * rr; Y[t] += delta * rr; }
+    else { const e = X[t] - Math.min(1, Math.max(0, m)); seMiss += e * e; nMiss++; }
+    const e = X[t] - Math.min(1, Math.max(0, m)); se += e * e;
+  }
+  k++;
+  const out = {
+    type: "iter", gen, k, rank: r,
+    res: Math.sqrt(res) / normB,
+    psnr: 10 * Math.log10(1 / Math.max(se / (n * d), 1e-20)),
+    rmseMiss: nMiss ? Math.sqrt(seMiss / nMiss) : 0,
+    sv: Float32Array.from(s.slice(0, Math.min(svd.l, 80))),
+    M,
+  };
+  if (out.res < tol || k >= maxIter) { finished = true; out.done = true; }
+  return out;
+}
+
+function loop() {
+  if (!running || finished) return;
+  const out = iterate();
+  postMessage(out, [out.M.buffer]);
+  if (finished) { running = false; return; }
+  setTimeout(loop, 0);
+}
+
+if (typeof self !== "undefined" && typeof window === "undefined" && typeof module === "undefined") {
+  self.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "init") { running = false; const info = setup(m); postMessage({ type: "ready", gen, ...info }); }
+    else if (m.type === "run") { if (!running && !finished) { running = true; loop(); } }
+    else if (m.type === "pause") { running = false; }
+    else if (m.type === "step") { running = false; if (!finished) { const out = iterate(); postMessage(out, [out.M.buffer]); } }
+  };
+}
+if (typeof module !== "undefined") module.exports = { setup, iterate };
+</script>
+
+<script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const CAT = "data:image/jpeg;base64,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";
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// ------------------------------------------------------------------ state
+const S = {
+  n: 0, d: 0, X: null,               // image (Float64Array, values in [0,1])
+  mask: null, p: 1,                  // observed entries
+  M: null,                           // current reconstruction (Float32Array)
+  gen: 0, running: false, done: false,
+  k: 0, sv: null, tau: 0,
+  hist: [],                          // {k, psnr, rank}
+  srcImage: null, srcKind: "cat", seed: 1,
+  mode: "2d", surface: "rec",
+};
+
+// ------------------------------------------------------------------ worker
+const workerURL = URL.createObjectURL(new Blob([$("svt-worker").textContent], { type: "text/javascript" }));
+const worker = new Worker(workerURL);
+worker.onmessage = (e) => {
+  const m = e.data;
+  if (m.gen !== S.gen) return;                       // message from an older run
+  if (m.type === "ready") {
+    setStatus(S.running ? "Running" : "Paused");
+    if (S.running) worker.postMessage({ type: "run" });
+    return;
+  }
+  if (m.type === "iter") {
+    S.M = m.M; S.k = m.k; S.sv = m.sv;
+    S.hist.push({ k: m.k, psnr: m.psnr, rank: m.rank });
+    $("sIter").textContent = m.k;
+    $("sRank").textContent = m.rank;
+    $("sRes").textContent = m.res.toExponential(2);
+    $("sPsnr").textContent = m.psnr.toFixed(1) + " dB";
+    $("sRmse").textContent = S.p < 1 ? m.rmseMiss.toFixed(4) : "none missing";
+    $("recCap").textContent = "iteration " + m.k + ", rank " + m.rank;
+    if (m.done) {
+      S.running = false; S.done = true;
+      $("run").textContent = "Run";
+      setStatus(m.res < 1e-4 ? "Converged" : "Max iterations", true);
+    }
+    dirty.rec = true; dirty.charts = true;
+  }
+};
+
+function setStatus(text, done = false) {
+  const el = $("status"); el.textContent = text; el.classList.toggle("done", done);
+}
+
+// ------------------------------------------------------------------ images
+function rng(seed) {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function imageToGray(img, maxSide) {
+  const sc = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const d = Math.max(8, Math.round(img.naturalWidth * sc)), n = Math.max(8, Math.round(img.naturalHeight * sc));
+  const cv = document.createElement("canvas"); cv.width = d; cv.height = n;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, d, n);
+  ctx.drawImage(img, 0, 0, d, n);
+  const px = ctx.getImageData(0, 0, d, n).data;
+  const X = new Float64Array(n * d);
+  let colour = false;
+  for (let t = 0; t < n * d; t++) {
+    const r = px[4 * t], g = px[4 * t + 1], b = px[4 * t + 2];
+    if (Math.abs(r - g) > 6 || Math.abs(g - b) > 6) colour = true;
+    X[t] = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+  return { n, d, X, colour };
+}
+
+function synthetic(maxSide) {
+  const d = maxSide, n = Math.round(maxSide * 0.75), P2 = 2 * Math.PI;
+  const fa = [(i) => Math.sin(P2 * 1.5 * i / n), (i) => Math.cos(P2 * 2.5 * i / n + 0.3), (i) => Math.sin(P2 * 4 * i / n + 1), (i) => Math.cos(P2 * 6 * i / n)];
+  const fb = [(j) => Math.cos(P2 * 2 * j / d), (j) => Math.sin(P2 * 3 * j / d + 0.5), (j) => Math.cos(P2 * 5 * j / d + 0.2), (j) => Math.sin(P2 * 7 * j / d)];
+  const X = new Float64Array(n * d);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) for (let j = 0; j < d; j++) {
+    let v = 0; for (let q = 0; q < 4; q++) v += fa[q](i) * fb[q](j);
+    X[i * d + j] = v; lo = Math.min(lo, v); hi = Math.max(hi, v);
+  }
+  for (let t = 0; t < X.length; t++) X[t] = (X[t] - lo) / (hi - lo);   // affine map keeps rank <= 5
+  return { n, d, X, colour: false };
+}
+
+function makeMask() {
+  const { n, d } = S, q = +$("missing").value / 100, R = rng(S.seed * 7919 + 13);
+  const mask = new Uint8Array(n * d).fill(1);
+  const pat = $("pattern").value;
+  if (pat === "pixels") for (let t = 0; t < n * d; t++) mask[t] = R() < q ? 0 : 1;
+  else if (pat === "rows") for (let i = 0; i < n; i++) { if (R() < q) mask.fill(0, i * d, (i + 1) * d); }
+  else {
+    const B = 8;
+    for (let bi = 0; bi < n; bi += B) for (let bj = 0; bj < d; bj += B) if (R() < q)
+      for (let i = bi; i < Math.min(n, bi + B); i++) mask.fill(0, i * d + bj, i * d + Math.min(d, bj + B));
+  }
+  let obs = 0; for (let t = 0; t < n * d; t++) obs += mask[t];
+  if (obs === 0) mask[0] = 1, obs = 1;
+  S.mask = mask; S.p = obs / (n * d);
+}
+
+function loadCurrentImage() {
+  const side = +$("res").value;
+  let r;
+  if (S.srcKind === "synth") r = synthetic(side);
+  else r = imageToGray(S.srcImage, side);
+  S.n = r.n; S.d = r.d; S.X = r.X;
+  return r.colour;
+}
+
+// ------------------------------------------------------------------ start / reset
+function restart(autoRun = true) {
+  S.gen++; S.k = 0; S.hist = []; S.sv = null; S.done = false;
+  makeMask();
+  const g = +$("gamma").value, c = +$("cdelta").value;
+  S.tau = g * Math.sqrt(S.n * S.d);
+  const delta = c / S.p;
+  $("tauInfo").textContent = `τ = γ√(nd) = ${S.tau.toFixed(1)}   (n×d = ${S.n}×${S.d})`;
+  $("deltaInfo").textContent = `δ = c/p = ${delta.toFixed(2)}   (observed p = ${(100 * S.p).toFixed(1)}%)`;
+  $("obsCap").textContent = `${(100 * (1 - S.p)).toFixed(0)}% missing (red)`;
+  $("recCap").textContent = "iteration 0";
+  ["sIter", "sRank"].forEach((id) => ($(id).textContent = "0"));
+  ["sRes", "sPsnr", "sRmse"].forEach((id) => ($(id).textContent = "–"));
+  S.M = new Float32Array(S.n * S.d);
+  S.running = autoRun;
+  $("run").textContent = autoRun ? "Pause" : "Run";
+  setStatus("Preparing");
+  worker.postMessage({
+    type: "init", gen: S.gen, n: S.n, d: S.d, X: S.X.slice().buffer, mask: S.mask.slice().buffer,
+    tau: S.tau, delta, maxIter: Math.max(1, +$("maxit").value || 300), tol: 1e-4, seed: S.seed,
+  });
+  rebuildScene();
+  dirty.charts = true;
+}
+
+// ------------------------------------------------------------------ three.js
+const view = $("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+
+const scene2 = new THREE.Scene();
+const cam2 = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10);
+const scene3 = new THREE.Scene();
+const cam3 = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+cam3.position.set(0, -1.9, 1.6);
+const controls = new OrbitControls(cam3, renderer.domElement);
+controls.enableDamping = true; controls.target.set(0, 0, 0.1);
+scene3.add(new THREE.HemisphereLight(0xffffff, 0x444466, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, -1.5, 2.5); scene3.add(sun);
+
+let panels = [], texData = [], surface = null;
+const dirty = { rec: true, charts: true, layout: true };
+
+function makePanel() {
+  const data = new Uint8Array(S.n * S.d * 4);
+  const tex = new THREE.DataTexture(data, S.d, S.n, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex }));
+  scene2.add(mesh);
+  return { mesh, tex, data };
+}
+
+function fillTexture(panel, f) {                // f(t) -> [r,g,b] in 0..255; rows flipped for GL
+  const { n, d } = S, D = panel.data;
+  for (let i = 0; i < n; i++) {
+    const row = (n - 1 - i) * d;
+    for (let j = 0; j < d; j++) {
+      const [r, g, b] = f(i * d + j), o = 4 * (row + j);
+      D[o] = r; D[o + 1] = g; D[o + 2] = b; D[o + 3] = 255;
+    }
+  }
+  panel.tex.needsUpdate = true;
+}
+const g255 = (v) => { const x = Math.round(255 * Math.min(1, Math.max(0, v))); return [x, x, x]; };
+
+function rebuildScene() {
+  panels.forEach((p) => { p.mesh.geometry.dispose(); p.mesh.material.dispose(); p.tex.dispose(); scene2.remove(p.mesh); });
+  panels = [makePanel(), makePanel(), makePanel()];
+  const miss = new THREE.Color(css("--missing")).getRGB(new THREE.Color(), THREE.SRGBColorSpace);
+  const mr = [Math.round(255 * miss.r), Math.round(255 * miss.g), Math.round(255 * miss.b)];
+  fillTexture(panels[0], (t) => g255(S.X[t]));
+  fillTexture(panels[1], (t) => (S.mask[t] ? g255(S.X[t]) : mr));
+  fillTexture(panels[2], () => [0, 0, 0]);
+
+  if (surface) { surface.geometry.dispose(); surface.material.dispose(); scene3.remove(surface); }
+  const W = 2, H = 2 * S.n / S.d;
+  const geo = new THREE.PlaneGeometry(W, H, S.d - 1, S.n - 1);
+  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(S.n * S.d * 3), 3));
+  surface = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }));
+  scene3.add(surface);
+  dirty.rec = true; dirty.layout = true;
+}
+
+function updateSurface() {
+  if (!surface) return;
+  const pos = surface.geometry.attributes.position, col = surface.geometry.attributes.color;
+  const N = S.n * S.d, hS = 0.32, c = new THREE.Color();
+  const errCol = new THREE.Color(css("--missing"));
+  for (let t = 0; t < N; t++) {        // PlaneGeometry vertex t = (row i, col j) from the top-left
+    let z, r, g, b;
+    if (S.surface === "orig") { z = S.X[t]; c.setRGB(z, z, z, THREE.SRGBColorSpace); r = c.r; g = c.g; b = c.b; }
+    else if (S.surface === "rec") { const v = Math.min(1, Math.max(0, S.M[t])); z = v; c.setRGB(v, v, v, THREE.SRGBColorSpace); r = c.r; g = c.g; b = c.b; }
+    else {
+      const e = Math.min(1, Math.abs(S.X[t] - Math.min(1, Math.max(0, S.M[t]))) * 3); z = e / 3 * 2;
+      r = 0.08 + e * (errCol.r - 0.08); g = 0.08 + e * (errCol.g - 0.08); b = 0.1 + e * (errCol.b - 0.1);
+    }
+    pos.array[3 * t + 2] = z * hS;
+    col.array[3 * t] = r; col.array[3 * t + 1] = g; col.array[3 * t + 2] = b;
+  }
+  pos.needsUpdate = true; col.needsUpdate = true;
+  surface.geometry.computeVertexNormals();
+}
+
+function layout() {
+  const W = view.clientWidth || 600;
+  let H;
+  if (S.mode === "2d") {
+    const gap = Math.max(6, W * 0.012), w = (W - 2 * gap) / 3, h = w * S.n / S.d;
+    H = Math.round(h + 2);
+    cam2.left = 0; cam2.right = W; cam2.top = H; cam2.bottom = 0; cam2.updateProjectionMatrix();
+    panels.forEach((p, q) => {
+      p.mesh.scale.set(w, h, 1);
+      p.mesh.position.set(q * (w + gap) + w / 2, H / 2, 0);
+    });
+  } else {
+    H = Math.round(Math.min(Math.max(W * 0.6, 300), 560));
+    cam3.aspect = W / H; cam3.updateProjectionMatrix();
+  }
+  renderer.setSize(W, H);
+  renderer.setClearColor(new THREE.Color(css("--stage")));
+  dirty.layout = false;
+}
+new ResizeObserver(() => { dirty.layout = true; dirty.charts = true; }).observe(view);
+
+renderer.setAnimationLoop(() => {
+  if (!S.X) return;
+  if (dirty.layout) layout();
+  if (dirty.rec) {
+    fillTexture(panels[2], (t) => g255(S.M[t]));
+    if (S.mode === "3d") updateSurface();
+    dirty.rec = false;
+  }
+  if (dirty.charts) { drawCharts(); dirty.charts = false; }
+  if (S.mode === "2d") renderer.render(scene2, cam2);
+  else { controls.update(); renderer.render(scene3, cam3); }
+});
+
+// ------------------------------------------------------------------ charts (canvas 2D)
+function setupCanvas(cv) {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+function niceTicks(lo, hi, count) {
+  const span = hi - lo || 1, raw = span / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => span / s <= count) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+function drawCharts() {
+  const ink = css("--ink"), muted = css("--muted"), line = css("--line"), acc = css("--accent"), miss = css("--missing");
+  const font = `11px ${css("--font-mono")}`;
+
+  // singular values of Y_k
+  {
+    const { ctx, w, h } = setupCanvas($("svChart"));
+    ctx.clearRect(0, 0, w, h); ctx.font = font;
+    const L = 46, Rm = 10, T = 12, B = 22, pw = w - L - Rm, ph = h - T - B;
+    if (!S.sv || !S.sv.length) {
+      ctx.fillStyle = muted; ctx.fillText("waiting for the first iteration…", L, T + ph / 2);
+    } else {
+      const sv = Array.from(S.sv).slice(0, 60), ymax = Math.max(sv[0], S.tau) * 1.08;
+      const y = (v) => T + ph * (1 - v / ymax);
+      ctx.strokeStyle = line; ctx.fillStyle = muted; ctx.lineWidth = 1;
+      niceTicks(0, ymax, 4).forEach((v) => {
+        ctx.beginPath(); ctx.moveTo(L, y(v) + 0.5); ctx.lineTo(L + pw, y(v) + 0.5); ctx.stroke();
+        ctx.textAlign = "right"; ctx.fillText(v >= 1000 ? (v / 1000).toFixed(1) + "k" : String(v), L - 6, y(v) + 4);
+      });
+      const bw = pw / sv.length;
+      sv.forEach((v, i) => {
+        ctx.fillStyle = v > S.tau ? acc : line;
+        ctx.fillRect(L + i * bw + bw * 0.15, y(v), Math.max(1, bw * 0.7), T + ph - y(v));
+      });
+      ctx.strokeStyle = miss; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(L, y(S.tau)); ctx.lineTo(L + pw, y(S.tau)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = miss; ctx.textAlign = "right"; ctx.fillText("τ", L + pw - 2, y(S.tau) - 5);
+      ctx.fillStyle = muted; ctx.textAlign = "left"; ctx.fillText("i = 1", L, h - 6);
+      ctx.textAlign = "right"; ctx.fillText(`i = ${sv.length}`, L + pw, h - 6);
+    }
+  }
+  // PSNR and rank vs iteration
+  {
+    const { ctx, w, h } = setupCanvas($("histChart"));
+    ctx.clearRect(0, 0, w, h); ctx.font = font;
+    const L = 40, Rm = 34, T = 24, B = 22, pw = w - L - Rm, ph = h - T - B;
+    const H = S.hist;
+    if (!H.length) {
+      ctx.fillStyle = muted; ctx.fillText("waiting for the first iteration…", L, T + ph / 2);
+    } else {
+      const kmax = Math.max(10, H[H.length - 1].k);
+      const pmin = Math.max(0, Math.floor(Math.min(...H.map((e) => e.psnr)) / 5) * 5);
+      const pmax = Math.ceil(Math.max(...H.map((e) => e.psnr), pmin + 5) / 5) * 5;
+      const rmax = Math.max(5, ...H.map((e) => e.rank)) * 1.1;
+      const x = (k) => L + pw * (k / kmax), yp = (v) => T + ph * (1 - (v - pmin) / (pmax - pmin)), yr = (v) => T + ph * (1 - v / rmax);
+      ctx.strokeStyle = line; ctx.fillStyle = muted; ctx.lineWidth = 1;
+      niceTicks(pmin, pmax, 4).forEach((v) => {
+        ctx.beginPath(); ctx.moveTo(L, yp(v) + 0.5); ctx.lineTo(L + pw, yp(v) + 0.5); ctx.stroke();
+        ctx.textAlign = "right"; ctx.fillText(String(v), L - 6, yp(v) + 4);
+      });
+      niceTicks(0, rmax, 4).forEach((v) => { ctx.textAlign = "left"; ctx.fillText(String(v), L + pw + 6, yr(v) + 4); });
+      ctx.textAlign = "left"; ctx.fillText("k = 0", L, h - 6);
+      ctx.textAlign = "right"; ctx.fillText(`k = ${kmax}`, L + pw, h - 6);
+      // rank (steps)
+      ctx.strokeStyle = muted; ctx.lineWidth = 1.2; ctx.beginPath();
+      H.forEach((e, i) => { const X0 = x(i ? H[i - 1].k : 0); if (!i) ctx.moveTo(X0, yr(e.rank)); ctx.lineTo(X0, yr(e.rank)); ctx.lineTo(x(e.k), yr(e.rank)); });
+      ctx.stroke();
+      // PSNR line
+      ctx.strokeStyle = acc; ctx.lineWidth = 2; ctx.beginPath();
+      H.forEach((e, i) => (i ? ctx.lineTo(x(e.k), yp(e.psnr)) : ctx.moveTo(x(e.k), yp(e.psnr))));
+      ctx.stroke();
+      const last = H[H.length - 1];
+      ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(x(last.k), yp(last.psnr), 3.5, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = ink; ctx.textAlign = "left";
+      ctx.fillText("PSNR (dB)", 4, 12); ctx.textAlign = "right"; ctx.fillText("rank", w - 2, 12);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ UI wiring
+function setMode(mode) {
+  S.mode = mode;
+  $("mode2d").setAttribute("aria-pressed", mode === "2d");
+  $("mode3d").setAttribute("aria-pressed", mode === "3d");
+  $("captions").hidden = mode !== "2d";
+  $("surfacePick").hidden = mode !== "3d";
+  $("dragNote").hidden = mode !== "3d";
+  dirty.layout = true; dirty.rec = true;
+}
+$("mode2d").onclick = () => setMode("2d");
+$("mode3d").onclick = () => setMode("3d");
+$("surface").onchange = (e) => { S.surface = e.target.value; dirty.rec = true; };
+
+$("missing").oninput = (e) => ($("missingVal").textContent = e.target.value + "%");
+$("gamma").oninput = (e) => ($("gammaVal").textContent = (+e.target.value).toFixed(1));
+$("cdelta").oninput = (e) => ($("cVal").textContent = (+e.target.value).toFixed(1));
+["missing", "pattern", "gamma", "cdelta", "maxit"].forEach((id) => $(id).addEventListener("change", () => restart(true)));
+$("res").onchange = () => { loadCurrentImage(); restart(true); };
+$("newmask").onclick = () => { S.seed++; restart(true); };
+$("reset").onclick = () => restart(false);
+$("run").onclick = () => {
+  if (S.done) { restart(true); return; }
+  S.running = !S.running;
+  $("run").textContent = S.running ? "Pause" : "Run";
+  worker.postMessage({ type: S.running ? "run" : "pause" });
+  setStatus(S.running ? "Running" : "Paused");
+};
+$("step").onclick = () => {
+  if (S.done) return;
+  S.running = false; $("run").textContent = "Run"; setStatus("Paused");
+  worker.postMessage({ type: "step" });
+};
+
+$("sample").onchange = (e) => {
+  const v = e.target.value;
+  if (v === "upload") return;
+  S.srcKind = v;
+  if (v === "cat") S.srcImage = catImg;
+  $("gamma").value = 1; $("gammaVal").textContent = "1.0";
+  $("imginfo").textContent = v === "synth"
+    ? "Sum of four separable waves: rank exactly 5 after rescaling to [0, 1]."
+    : "Colour images are converted to grayscale. You can also drop a file on the stage.";
+  loadCurrentImage(); restart(true);
+};
+
+function useFile(file) {
+  if (!file || !file.type.startsWith("image/")) { $("imginfo").textContent = "That file is not an image. Choose a PNG, JPEG or WebP file."; return; }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    S.srcImage = img; S.srcKind = "upload";
+    const opt = $("sample").querySelector('option[value="upload"]'); opt.disabled = false; $("sample").value = "upload";
+    const colour = loadCurrentImage();
+    $("imginfo").textContent = `${file.name}: ${img.naturalWidth}×${img.naturalHeight}, resized to ${S.d}×${S.n}` + (colour ? ", converted to grayscale." : ".");
+    restart(true);
+  };
+  img.onerror = () => { $("imginfo").textContent = "This image could not be read. Try a PNG or JPEG file."; };
+  img.src = url;
+}
+$("file").onchange = (e) => useFile(e.target.files[0]);
+const stage = $("stage");
+stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("drag"); });
+stage.addEventListener("dragleave", () => stage.classList.remove("drag"));
+stage.addEventListener("drop", (e) => { e.preventDefault(); stage.classList.remove("drag"); useFile(e.dataTransfer.files[0]); });
+
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (S.X) { rebuildScene(); dirty.charts = true; } });
+new MutationObserver(() => { if (S.X) { rebuildScene(); dirty.charts = true; } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+// ------------------------------------------------------------------ boot
+const catImg = new Image();
+catImg.onload = () => { S.srcImage = catImg; S.srcKind = "cat"; loadCurrentImage(); restart(true); };
+catImg.src = CAT;
+</script>

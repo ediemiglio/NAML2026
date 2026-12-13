@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Principal component analysis, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on principal component analysis. Rotate a 3D cloud of weather-station temperatures, sweep a projection direction, rotate to principal axes, compare SVD and normal equations on the Läuchli matrix, read a scree plot, compare PCA with regression, and align shapes with Procrustes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Principal Component Analysis</div>
+  <h1>Principal component analysis, visualized</h1>
+  <p>Seven live experiments that follow the lecture: the weather-station example, variance along a direction, the covariance ellipse, why the SVD beats XᵀX, choosing k, PCA against regression and aligning shapes. Notation follows the slides: centered data X ∈ ℝ<sup>n×p</sup>, covariance C = XᵀX/(n − 1) = VΛVᵀ, scores T = XV = UΣ, λ<sub>j</sub> = σ<sub>j</sub>²/(n − 1).</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#weather">Weather stations</a><a href="#direction">Variance along w</a><a href="#ellipse">Covariance ellipse</a>
+  <a href="#svd">SVD vs XᵀX</a><a href="#scree">Choosing k</a><a href="#regression">PCA vs regression</a><a href="#align">Alignment</a>
+</div></nav>
+<main>
+
+<section class="demo" id="weather">
+  <div class="txt">
+    <span class="tag">Motivating example · Three weather stations</span>
+    <h2>Three temperatures, one number per day</h2>
+    <p>Each day is a point in ℝ³ (T<sub>A</sub>, T<sub>B</sub>, T<sub>C</sub>). Stations A and B share a plain; C is on the coast, where the sea damps and delays the seasonal cycle. The cloud lies close to a line: PC1 is the regional temperature, PC2 the coast-minus-inland sea effect, PC3 mostly noise.</p>
+    <p>Drag the 3D view to rotate it. The arrows are ±2√λ<sub>j</sub> v<sub>j</sub>. The right panel shows the scores t<sub>j</sub> = Xv<sub>j</sub> over the year, or one station rebuilt from k components, x<sub>i</sub> ≈ µ + Σ<sub>j≤k</sub> t<sub>ij</sub> v<sub>j</sub>.</p>
+    <p class="try">Try: set the sea lag to 0 and PC2 almost vanishes, since C becomes a rescaled copy of the regional signal. Then look at station C with k = 1 and k = 2.</p>
+    <p class="cap" style="text-align:left">Synthetic data generated in your browser, so the numbers differ slightly from the slides.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvW3" style="height:300px" aria-label="Three-dimensional scatter of the temperatures with principal axes"></canvas>
+      <canvas id="cvWs" style="height:300px" aria-label="Scores or reconstruction over the year"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>PC1</span><span><i style="background:var(--warn)"></i>PC2</span><span><i style="background:var(--ink)"></i>PC3</span><span><i style="background:linear-gradient(90deg,var(--accent),var(--neg))"></i>days, cold to warm</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="wLag">sea lag (days)</label><input id="wLag" type="range" min="0" max="60" step="1" value="25"><output id="oWLag"></output></div>
+      <div class="ctl"><label for="wN">noise σ (°C)</label><input id="wN" type="range" min="0" max="1.5" step="0.05" value="0.3"><output id="oWN"></output></div>
+      <div class="ctl"><label for="wK">k</label><select id="wK"><option>1</option><option>2</option><option>3</option></select></div>
+      <div class="ctl"><label for="wV">right panel</label><select id="wV"><option value="s">PC scores</option><option value="0">station A</option><option value="1">station B</option><option value="2" selected>station C (coast)</option></select></div>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="wTab"></table></div>
+    <div class="readout" id="wRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="direction">
+  <div class="txt">
+    <span class="tag">Maximizing variance · Geometry II</span>
+    <h2>Most variance means least distance</h2>
+    <p>Project the centered samples on a unit direction w: z = Xw has variance wᵀCw. As w turns, this traces a curve between λ<sub>2</sub> and λ<sub>1</sub>, reaching the extremes along the eigenvectors of C.</p>
+    <p>By Pythagoras, ‖x<sub>i</sub>‖² = (x<sub>i</sub>ᵀw)² + dist<sub>i</sub>². Summed over the samples the left side is fixed, so the two curves on the right always add up to tr C: maximizing the projected variance is the same as minimizing the squared orthogonal distances.</p>
+    <p class="try">Try: sweep θ and watch the red segments shrink exactly where the blue curve peaks.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvD" style="height:300px" aria-label="Point cloud projected on a direction"></canvas>
+      <canvas id="cvDc" style="height:300px" aria-label="Projected variance versus angle"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>wᵀCw (projected variance)</span><span><i style="background:var(--neg)"></i>Σ dist² / (n − 1)</span><span><i style="background:var(--muted)"></i>tr C</span><span><i style="background:var(--pos)"></i>v₁</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="dT">angle θ of w</label><input id="dT" type="range" min="0" max="180" step="1" value="100"><output id="oDT"></output></div>
+      <div class="ctl"><label><input type="checkbox" id="dDist" checked> orthogonal distances</label></div>
+      <button id="dPC">w = v₁</button><button id="dNew">New sample</button>
+    </div>
+    <div class="readout" id="dRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="ellipse">
+  <div class="txt">
+    <span class="tag">Geometry I and III · Rotation and ellipse</span>
+    <h2>The cloud's own axes</h2>
+    <p>The level sets xᵀC⁻¹x = c² are ellipses with axes along v<sub>j</sub> and semi-axes c√λ<sub>j</sub> (solid c = 1, dashed c = 2). √λ<sub>j</sub> is the standard deviation along axis j.</p>
+    <p>Because V is orthogonal, the scores T = XV are the same points in rotated axes. In the new coordinates the features are uncorrelated: TᵀT/(n − 1) = Λ.</p>
+    <p class="try">Try: press "Rotate to principal axes" and watch the off-diagonal covariance go to zero. Make σ₁ = σ₂: the ellipse becomes a circle and the principal directions are no longer well defined.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvE" style="height:320px" aria-label="Point cloud with covariance ellipses"></canvas>
+    <div class="controls">
+      <div class="ctl"><label for="eS1">σ₁</label><input id="eS1" type="range" min="0.3" max="3" step="0.05" value="2.3"><output id="oES1"></output></div>
+      <div class="ctl"><label for="eS2">σ₂</label><input id="eS2" type="range" min="0.2" max="3" step="0.05" value="0.7"><output id="oES2"></output></div>
+      <div class="ctl"><label for="eA">orientation</label><input id="eA" type="range" min="0" max="180" step="1" value="36"><output id="oEA"></output></div>
+      <button id="eRot" class="primary">Rotate to principal axes</button>
+    </div>
+    <div class="readout" id="eRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="svd">
+  <div class="txt">
+    <span class="tag">PCA via the SVD · Stability</span>
+    <h2>Never form XᵀX</h2>
+    <p>Forming XᵀX squares the condition number, κ(XᵀX) = κ(X)². On the Läuchli matrix X = [1 1; ε 0; 0 ε] the exact singular values are √(2 + ε²) and ε.</p>
+    <p>Below ε ≈ 10⁻⁸ the entry 1 + ε² rounds to 1 in double precision: the computed XᵀX is singular and σ₂ is lost completely. A one-sided Jacobi SVD of X itself, run here in your browser, keeps σ₂ to full accuracy.</p>
+    <p class="try">Try: move ε from 10⁻³ to 10⁻⁹. The XᵀX error follows u/ε², with u ≈ 1.1·10⁻¹⁶ the unit roundoff, until it saturates at 100 %.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvL" style="height:300px" aria-label="Relative error of the smallest singular value versus epsilon"></canvas>
+    <div class="legend"><span><i style="background:var(--neg)"></i>eigenvalues of computed XᵀX</span><span><i style="background:var(--pos)"></i>SVD of X</span><span><i style="background:var(--muted)"></i>u/ε², dashed</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="lE">ε = 10^</label><input id="lE" type="range" min="-12" max="-1" step="0.1" value="-8"><output id="oLE"></output></div>
+    </div>
+    <div class="readout" id="lRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="scree">
+  <div class="txt">
+    <span class="tag">How many components? · Scree plot</span>
+    <h2>Where the elbow is</h2>
+    <p>The explained variance ratio of component j is r<sub>j</sub> = λ<sub>j</sub>/Σλ<sub>i</sub> = σ<sub>j</sub>²/Σσ<sub>i</sub>². Here p = 10 features are generated from a few hidden factors plus noise.</p>
+    <p>By Eckart–Young–Mirsky, the relative reconstruction error equals the variance left out: ‖X − X<sub>k</sub>‖²<sub>F</sub>/‖X‖²<sub>F</sub> = Σ<sub>j&gt;k</sub>λ<sub>j</sub>/Σλ<sub>j</sub>. The readout checks this on the actual reconstruction.</p>
+    <p class="try">Try: with 3 factors the elbow sits at k = 3. Raise the noise until the elbow disappears and the target rule asks for many more components.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvS" style="height:300px" aria-label="Scree plot with cumulative explained variance"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>explained variance, kept</span><span><i style="background:var(--accent-soft)"></i>discarded</span><span><i style="background:var(--pos)"></i>cumulative</span><span><i style="background:var(--muted)"></i>target</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="sR">hidden factors</label><input id="sR" type="range" min="1" max="6" step="1" value="3"><output id="oSR"></output></div>
+      <div class="ctl"><label for="sN">noise</label><input id="sN" type="range" min="0.05" max="2" step="0.05" value="0.4"><output id="oSN"></output></div>
+      <div class="ctl"><label for="sT">target %</label><input id="sT" type="range" min="70" max="99" step="1" value="90"><output id="oST"></output></div>
+    </div>
+    <div class="readout" id="sRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="regression">
+  <div class="txt">
+    <span class="tag">PCA vs linear regression</span>
+    <h2>What is being minimized?</h2>
+    <p>Regression of y on x minimizes vertical distances and treats y as a response; regressing x on y minimizes horizontal ones. PCA treats both variables alike and minimizes orthogonal distances.</p>
+    <p>All three lines pass through the mean. With positive correlation the PCA slope always lies between the two regression slopes, S<sub>xy</sub>/S<sub>xx</sub> and S<sub>yy</sub>/S<sub>xy</sub>.</p>
+    <p class="try">Try: click the plot to add outliers. Squared errors make every line chase them, which is why robust PCA exists. Lower the correlation and the three lines fan apart.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvR" style="height:320px" aria-label="Scatter with regression and PCA lines; click to add a point"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>regression of y on x</span><span><i style="background:var(--pos)"></i>first principal component</span><span><i style="background:var(--warn)"></i>regression of x on y</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="rRho">correlation</label><input id="rRho" type="range" min="0.05" max="0.98" step="0.01" value="0.7"><output id="oRRho"></output></div>
+      <div class="ctl"><label for="rS">σ<sub>y</sub>/σ<sub>x</sub></label><input id="rS" type="range" min="0.4" max="2.5" step="0.05" value="1"><output id="oRS"></output></div>
+      <div class="ctl"><label for="rRes">residuals</label><select id="rRes"><option value="v">vertical (y on x)</option><option value="o" selected>orthogonal (PCA)</option><option value="h">horizontal (x on y)</option><option value="n">none</option></select></div>
+      <button id="rNew">New sample</button><button id="rClr">Remove added points</button>
+    </div>
+    <div class="readout" id="rRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="align">
+  <div class="txt">
+    <span class="tag">Data alignment · Procrustes</span>
+    <h2>Same house, different pose</h2>
+    <p>When each sample is a set of landmarks, differences in position, orientation and size dominate any comparison of raw coordinates. They must be removed before PCA.</p>
+    <p>Orthogonal Procrustes does it with one small SVD: center both shapes, take M = B₀ᵀA₀ = UΣVᵀ, rotate with R = UVᵀ and scale by s = tr Σ / ‖B₀‖²<sub>F</sub>. What remains is the genuine shape difference, here the landmark noise.</p>
+    <p class="try">Try: set a large rotation and scale, add noise, then press Align. The RMS distance falls to the noise level.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvA" style="height:320px" aria-label="Two house shapes and their alignment"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>shape A (reference)</span><span><i style="background:var(--warn)"></i>shape B</span><span><i style="background:var(--muted)"></i>corresponding landmarks</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="aR">rotation of B</label><input id="aR" type="range" min="-180" max="180" step="1" value="40"><output id="oAR"></output></div>
+      <div class="ctl"><label for="aS">scale</label><input id="aS" type="range" min="0.5" max="1.8" step="0.01" value="1.3"><output id="oAS"></output></div>
+      <div class="ctl"><label for="aX">shift</label><input id="aX" type="range" min="-1" max="3" step="0.05" value="1.6"><output id="oAX"></output></div>
+      <div class="ctl"><label for="aN">noise</label><input id="aN" type="range" min="0" max="0.25" step="0.01" value="0.05"><output id="oAN"></output></div>
+      <button id="aGo" class="primary">Align B to A</button>
+    </div>
+    <div class="readout" id="aRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "Principal Component Analysis (PCA): Algebra, SVD, and Geometric Interpretation" (Numerical Analysis for Machine Learning). All computations, including the SVDs, run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- 1. weather stations ---------- */
+(function(){
+  const c3=$('cvW3'),cs=$('cvWs'),st={yaw:-0.8,pitch:0.42};let D=null;
+  const N=122,days=[...Array(N)].map((_,i)=>1+3*i),names=['TA','TB','TC'],pcCol=p=>[p.pos,p.warn,p.ink];
+  const season=d=>-7.5*Math.cos(2*Math.PI*(d-15)/365);
+  function gen(){
+    const lag=show('wLag','oWLag',0),sg=show('wN','oWN',2);const r=RNG(7);let w=0;
+    const X=days.map(d=>{w=0.6*w+1.4*r.n();const e=[r.n(),r.n(),r.n()];
+      return[15.5+season(d)+w+sg*e[0],13.8+season(d)+0.95*w+sg*e[1],15.5+0.8*season(d-lag)+0.6*w+sg*e[2]];});
+    const mu=[0,1,2].map(j=>X.reduce((s,x)=>s+x[j],0)/N),Xc=X.map(x=>x.map((v,j)=>v-mu[j]));
+    const S=svdJ(Xc),V=S.V.map(v=>v.slice());
+    if(V[0][0]+V[0][1]+V[0][2]<0)V[0]=V[0].map(v=>-v);
+    if(V[1][2]<0)V[1]=V[1].map(v=>-v);
+    if(V[2][1]<0)V[2]=V[2].map(v=>-v);
+    const lam=S.S.map(s=>s*s/(N-1)),tot=lam.reduce((a,b)=>a+b,0);
+    const Sc=Xc.map(x=>V.map(v=>x[0]*v[0]+x[1]*v[1]+x[2]*v[2]));
+    D={X,mu,Xc,V,lam,tot,Sc};}
+  const rec=(i,k)=>[0,1,2].map(s=>D.mu[s]+D.Sc[i].slice(0,k).reduce((a,t,j)=>a+t*D.V[j][s],0));
+  function draw(){
+    const p=P(),k=+$('wK').value,view=$('wV').value;
+    {const {ctx,w,h}=fit(c3),pr=proj3(st.yaw,st.pitch),sc=Math.min(w,h)/36,cx=w/2,cy=h/2;
+     const S=q=>{const r=pr(q);return[cx+r[0]*sc,cy-r[1]*sc,r[2]];};
+     ctx.font=`12px ${p.mono}`;
+     [[1,0,0],[0,1,0],[0,0,1]].forEach((e,j)=>{const a=S(e.map(v=>-13*v)),b=S(e.map(v=>13*v));seg(ctx,a[0],a[1],b[0],b[1],p.line,1.2);label(ctx,names[j],b[0]+4,b[1],p.muted,p);});
+     const tA=D.X.map(x=>x[0]),lo=Math.min(...tA),hi=Math.max(...tA);
+     D.Xc.map((x,i)=>[S(x),i]).sort((a,b)=>a[0][2]-b[0][2]).forEach(([q,i])=>dot(ctx,q[0],q[1],2.8,mixc(p.acc,p.neg,(tA[i]-lo)/(hi-lo))));
+     const cols=pcCol(p);
+     D.V.forEach((v,j)=>{const L=2*Math.sqrt(D.lam[j]),a=S(v.map(t=>-L*t)),b=S(v.map(t=>L*t));arrow(ctx,a[0],a[1],b[0],b[1],cols[j],j<k?3:1.6);if(j<2)label(ctx,'PC'+(j+1),b[0]+5,b[1]-4,cols[j],p);});
+     label(ctx,'drag to rotate',8,h-8,p.muted,p);}
+    {const {ctx,w,h}=fit(cs),X=lin(0,366,40,w-8);
+     if(view==='s'){const Y=lin(-22,22,h-22,12);axes(ctx,X,Y,0,366,-22,22,p,{xt:[0,100,200,300],yt:[-20,-10,0,10,20]});
+       const cols=pcCol(p);[2,1,0].forEach(j=>{ctx.strokeStyle=cols[j];ctx.lineWidth=j<k?2.2:1;ctx.beginPath();days.forEach((d,i)=>{const y=Y(D.Sc[i][j]);i?ctx.lineTo(X(d),y):ctx.moveTo(X(d),y);});ctx.stroke();});
+       label(ctx,'scores t_j = X v_j',44,12,p.muted,p);}
+     else{const s=+view,vals=D.X.map(x=>x[s]),lo=Math.floor(Math.min(...vals))-1,hi=Math.ceil(Math.max(...vals))+1,Y=lin(lo,hi,h-22,12);
+       const yt=[];for(let v=Math.ceil(lo/5)*5;v<=hi;v+=5)yt.push(v);
+       axes(ctx,X,Y,0,366,lo,hi,p,{xt:[0,100,200,300],yt});
+       days.forEach((d,i)=>{const r=rec(i,k)[s];seg(ctx,X(d),Y(vals[i]),X(d),Y(r),rgba(p.neg,0.7),1.2);});
+       days.forEach((d,i)=>dot(ctx,X(d),Y(vals[i]),2.2,p.muted));
+       ctx.strokeStyle=p.acc;ctx.lineWidth=2.2;ctx.beginPath();days.forEach((d,i)=>{const y=Y(rec(i,k)[s]);i?ctx.lineTo(X(d),y):ctx.moveTo(X(d),y);});ctx.stroke();
+       label(ctx,names[s]+' (°C): data, rank-'+k+' rebuild, residual',44,12,p.muted,p);}
+     ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.fillText('day of the year',X(183),h-2);}
+    const pct=D.lam.map(l=>100*l/D.tot);
+    $('wTab').innerHTML='<tr><th></th>'+[0,1,2].map(j=>`<th class="num">PC${j+1}</th>`).join('')+'</tr>'+
+      names.map((n,s)=>`<tr><td>${n}</td>${D.V.map((v,j)=>`<td class="num"${j<k?' style="color:var(--ink);font-weight:600"':''}>${v[s].toFixed(2)}</td>`).join('')}</tr>`).join('')+
+      `<tr class="best"><td>variance</td>${pct.map(v=>`<td class="num">${v.toFixed(1)} %</td>`).join('')}</tr>`;
+    let se=0;D.X.forEach((x,i)=>{const r=rec(i,k);x.forEach((v,s)=>se+=(v-r[s])**2);});
+    const rms=Math.sqrt(se/(3*N)),cum=pct.slice(0,k).reduce((a,b)=>a+b,0);
+    $('wRead').innerHTML=`k = ${k}: keeps <b class="ok">${cum.toFixed(1)} %</b> of the variance with ${k} number${k>1?'s':''} per day instead of 3 &nbsp; RMS error over all stations <b>${rms.toFixed(2)} °C</b><br>signs of v<sub>j</sub> are arbitrary; here PC1 has positive loadings and PC2 a positive coast loading`;
+  }
+  dragRotate(c3,st,draw);
+  onAny(['wLag','wN'],()=>{gen();draw();});onAny(['wK','wV'],draw);
+  gen();redraws.push(draw);
+})();
+
+/* ---------- 2. variance along a direction ---------- */
+(function(){
+  const cl=$('cvD'),cr=$('cvDc');let seed=11,pts,C,E,tot,a1;
+  function gen(){const r=RNG(seed),th=36*Math.PI/180,s1=Math.sqrt(5.38),s2=Math.sqrt(0.43);
+    const raw=[...Array(150)].map(()=>{const a=s1*r.n(),b=s2*r.n();return[a*Math.cos(th)-b*Math.sin(th),a*Math.sin(th)+b*Math.cos(th)];});
+    const m=[0,1].map(j=>raw.reduce((s,x)=>s+x[j],0)/raw.length);pts=raw.map(x=>[x[0]-m[0],x[1]-m[1]]);const n=pts.length;
+    const c=(i,j)=>pts.reduce((s,x)=>s+x[i]*x[j],0)/(n-1);C=[[c(0,0),c(0,1)],[c(0,1),c(1,1)]];E=symEig(C);tot=C[0][0]+C[1][1];
+    a1=((Math.atan2(E.vecs[0][1],E.vecs[0][0])*180/Math.PI)%180+180)%180;}
+  const vq=t=>{const c=Math.cos(t),s=Math.sin(t);return C[0][0]*c*c+2*C[0][1]*c*s+C[1][1]*s*s;};
+  function draw(){
+    const thd=+$('dT').value;$('oDT').textContent=thd+'°';const t=thd*Math.PI/180,wv=[Math.cos(t),Math.sin(t)],p=P(),n=pts.length;let sd=0;
+    {const {ctx,w,h}=fit(cl),G=square(w,h,-6,6,10);
+     clipRect(ctx,G.ox,G.oy,G.S,G.S,()=>{
+       seg(ctx,G.X(-6),G.Y(0),G.X(6),G.Y(0),p.line,1);seg(ctx,G.X(0),G.Y(-6),G.X(0),G.Y(6),p.line,1);
+       const v=E.vecs[0];seg(ctx,G.X(-9*v[0]),G.Y(-9*v[1]),G.X(9*v[0]),G.Y(9*v[1]),p.pos,1.4,[5,4]);
+       seg(ctx,G.X(-9*wv[0]),G.Y(-9*wv[1]),G.X(9*wv[0]),G.Y(9*wv[1]),p.acc,2);
+       pts.forEach(x=>{const z=x[0]*wv[0]+x[1]*wv[1],q=[z*wv[0],z*wv[1]];sd+=(x[0]-q[0])**2+(x[1]-q[1])**2;
+         if($('dDist').checked)seg(ctx,G.X(x[0]),G.Y(x[1]),G.X(q[0]),G.Y(q[1]),rgba(p.neg,0.55),1.1);});
+       pts.forEach(x=>{const z=x[0]*wv[0]+x[1]*wv[1];dot(ctx,G.X(z*wv[0]),G.Y(z*wv[1]),2,p.acc);});
+       pts.forEach(x=>dot(ctx,G.X(x[0]),G.Y(x[1]),2.6,p.muted));});
+     ctx.strokeStyle=p.line;ctx.strokeRect(G.ox,G.oy,G.S,G.S);label(ctx,'w',G.X(5.2*wv[0])+6,G.Y(5.2*wv[1]),p.acc,p);}
+    {const {ctx,w,h}=fit(cr),ym=Math.ceil(tot+0.6),X=lin(0,180,36,w-10),Y=lin(0,ym,h-22,12);
+     axes(ctx,X,Y,0,180,0,ym,p,{xt:[0,45,90,135,180],yt:[0,2,4,6].filter(v=>v<=ym),xf:v=>v+'°'});
+     curve(ctx,X,Y,()=>tot,0,180,p.muted,1.4);
+     curve(ctx,X,Y,d=>tot-vq(d*Math.PI/180),0,180,p.neg,2,[6,4]);
+     curve(ctx,X,Y,d=>vq(d*Math.PI/180),0,180,p.acc,2.6);
+     seg(ctx,X(a1),Y(0),X(a1),Y(ym),p.pos,1.2,[3,3]);
+     seg(ctx,X(thd),Y(0),X(thd),Y(ym),p.ink,1);
+     dot(ctx,X(thd),Y(vq(t)),5,p.acc,p.bg,2);dot(ctx,X(thd),Y(tot-vq(t)),5,p.neg,p.bg,2);
+     label(ctx,'λ₁',X(a1)+4,Y(E.vals[0])-6,p.pos,p);label(ctx,'variance vs θ',40,12,p.muted,p);}
+    const at=Math.abs(((thd-a1)%180+270)%180-90)<0.75;
+    $('dRead').innerHTML=`wᵀCw = <b>${vq(t).toFixed(3)}</b> &nbsp;+&nbsp; Σ dist²/(n−1) = <b>${(sd/(n-1)).toFixed(3)}</b> &nbsp;=&nbsp; tr C = <b>${tot.toFixed(3)}</b><br>eigenvalues λ₁ = ${E.vals[0].toFixed(3)}, λ₂ = ${E.vals[1].toFixed(3)} &nbsp; v₁ at ${a1.toFixed(1)}° &nbsp; ${at?'<b class="ok">w is the first principal component</b>':'w is not v₁'}`;
+  }
+  onAny(['dT','dDist'],draw);
+  $('dPC').addEventListener('click',()=>{$('dT').value=Math.round(a1);draw();});
+  $('dNew').addEventListener('click',()=>{seed++;gen();draw();});
+  gen();redraws.push(draw);
+})();
+
+/* ---------- 3. covariance ellipse and rotation ---------- */
+(function(){
+  const cv=$('cvE');let Z=null,t=0,target=0,raf=null;
+  {const r=RNG(3);Z=[...Array(300)].map(()=>[r.n(),r.n()]);}
+  function data(){const s1=show('eS1','oES1'),s2=show('eS2','oES2'),a=+$('eA').value*Math.PI/180;$('oEA').textContent=$('eA').value+'°';
+    const raw=Z.map(z=>{const x=s1*z[0],y=s2*z[1];return[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];});
+    const m=[0,1].map(j=>raw.reduce((s,x)=>s+x[j],0)/raw.length);return raw.map(x=>[x[0]-m[0],x[1]-m[1]]);}
+  const cov=X=>{const n=X.length,c=(i,j)=>X.reduce((s,x)=>s+x[i]*x[j],0)/(n-1);return[[c(0,0),c(0,1)],[c(0,1),c(1,1)]];};
+  function draw(){
+    const p=P(),X0=data(),E=symEig(cov(X0)),ang=Math.atan2(E.vecs[0][1],E.vecs[0][0]);
+    const rot=-t*ang,cr=Math.cos(rot),sr=Math.sin(rot),R=v=>[cr*v[0]-sr*v[1],sr*v[0]+cr*v[1]];
+    const X=X0.map(R),C=cov(X),vs=E.vecs.map(R);
+    const {ctx,w,h}=fit(cv),G=square(w,h,-6.5,6.5,10);
+    clipRect(ctx,G.ox,G.oy,G.S,G.S,()=>{
+      seg(ctx,G.X(-6.5),G.Y(0),G.X(6.5),G.Y(0),p.line,1);seg(ctx,G.X(0),G.Y(-6.5),G.X(0),G.Y(6.5),p.line,1);
+      X.forEach(x=>dot(ctx,G.X(x[0]),G.Y(x[1]),2.4,rgba(p.acc,0.55)));
+      [1,2].forEach(c=>{ctx.strokeStyle=p.ink;ctx.lineWidth=1.8;ctx.setLineDash(c===2?[6,4]:[]);ctx.beginPath();
+        for(let i=0;i<=120;i++){const a=i/60*Math.PI,u=c*Math.sqrt(E.vals[0])*Math.cos(a),v=c*Math.sqrt(E.vals[1])*Math.sin(a);const q=[u*vs[0][0]+v*vs[1][0],u*vs[0][1]+v*vs[1][1]];i?ctx.lineTo(G.X(q[0]),G.Y(q[1])):ctx.moveTo(G.X(q[0]),G.Y(q[1]));}
+        ctx.stroke();ctx.setLineDash([]);});
+      [p.pos,p.warn].forEach((col,j)=>{const L=Math.sqrt(E.vals[j]);arrow(ctx,G.X(0),G.Y(0),G.X(L*vs[j][0]),G.Y(L*vs[j][1]),col,2.6);});});
+    ctx.strokeStyle=p.line;ctx.strokeRect(G.ox,G.oy,G.S,G.S);
+    const done=t>0.999;label(ctx,done?'PC1':'x₁',G.X(6.3),G.Y(0)-6,p.muted,p,'right');label(ctx,done?'PC2':'x₂',G.X(0)+6,G.Y(6.1),p.muted,p);
+    const f=v=>(v>=0?'&nbsp;':'')+v.toFixed(3);
+    $('eRead').innerHTML=`covariance of the coordinates shown: [${f(C[0][0])} ${f(C[0][1])}; ${f(C[1][0])} ${f(C[1][1])}] &nbsp; correlation <b class="${Math.abs(C[0][1])<1e-9?'ok':''}">${(C[0][1]/Math.sqrt(C[0][0]*C[1][1])).toFixed(3)}</b><br>λ₁ = ${E.vals[0].toFixed(3)} (√λ₁ = ${Math.sqrt(E.vals[0]).toFixed(3)}), λ₂ = ${E.vals[1].toFixed(3)} (√λ₂ = ${Math.sqrt(E.vals[1]).toFixed(3)}) &nbsp; ${done?'in principal axes: TᵀT/(n−1) = Λ':'original axes'}`;
+    $('eRot').textContent=target?'Back to original axes':'Rotate to principal axes';
+  }
+  function anim(){if(raf)cancelAnimationFrame(raf);target=target?0:1;if(RM){t=target;draw();return;}const t0=performance.now(),s=t;
+    const f=now=>{const u=Math.min(1,(now-t0)/900),e=u<0.5?2*u*u:1-2*(1-u)**2;t=s+(target-s)*e;draw();if(u<1)raf=requestAnimationFrame(f);else raf=null;};raf=requestAnimationFrame(f);}
+  onAny(['eS1','eS2','eA'],draw);$('eRot').addEventListener('click',anim);redraws.push(draw);
+})();
+
+/* ---------- 4. SVD vs normal matrix (Läuchli) ---------- */
+(function(){
+  const cv=$('cvL'),u=2**-53;
+  const sigN=e=>{const a=1+e*e,E=symEig([[a,1],[1,a]]);return Math.sqrt(Math.max(0,E.vals[1]));};
+  const sigS=e=>svdJ([[1,1],[e,0],[0,e]]).S[1];
+  const rel=(s,e)=>Math.log10(Math.max(Math.abs(s-e)/e,1e-17));
+  const xs=[...Array(221)].map((_,i)=>-12+11*i/220),cN=xs.map(l=>rel(sigN(10**l),10**l)),cS=xs.map(l=>rel(sigS(10**l),10**l));
+  function draw(){
+    const le=+$('lE').value;$('oLE').textContent=le.toFixed(1);const e=10**le,p=P(),{ctx,w,h}=fit(cv);
+    const X=lin(-12,-1,50,w-12),Y=lin(-17,1,h-34,10);
+    axes(ctx,X,Y,-12,-1,-17,1,p,{xt:[-12,-10,-8,-6,-4,-2],xf:v=>'1e'+v,yt:[-16,-12,-8,-4,0],yf:v=>v===0?'100%':'1e'+v});
+    ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.fillText('ε (log scale)',X(-6.5),h-4);ctx.textAlign='left';ctx.fillText('relative error in σ₂',54,20);
+    clipRect(ctx,50,10,w-62,h-44,()=>{curve(ctx,X,Y,l=>Math.min(0,Math.log10(u/10**(2*l))),-12,-1,p.muted,1.4,[5,4]);
+      [[cN,p.neg],[cS,p.pos]].forEach(([c,col])=>{ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();c.forEach((v,i)=>i?ctx.lineTo(X(xs[i]),Y(v)):ctx.moveTo(X(xs[i]),Y(v)));ctx.stroke();});});
+    seg(ctx,X(le),Y(-17),X(le),Y(1),p.ink,1);dot(ctx,X(le),Y(rel(sigN(e),e)),5,p.neg,p.bg,2);dot(ctx,X(le),Y(rel(sigS(e),e)),5,p.pos,p.bg,2);
+    const a=1+e*e,sN=sigN(e),sS=sigS(e),s1=Math.sqrt(2+e*e),k=s1/e;
+    $('lRead').innerHTML=`computed (XᵀX)₁₁ = 1 + ε² = <b>${a.toPrecision(17)}</b>${a===1?' <b class="bad">rounded to exactly 1: XᵀX is singular</b>':''}<br>σ₂ via eigenvalues of XᵀX: <b class="${Math.abs(sN-e)/e<1e-6?'ok':'bad'}">${sN.toPrecision(6)}</b> &nbsp; σ₂ via SVD of X: <b class="ok">${sS.toPrecision(6)}</b> &nbsp; exact: ${e.toPrecision(6)}<br>κ(X) = ${k.toExponential(2)}, κ(XᵀX) = κ(X)² = ${(k*k).toExponential(2)} &nbsp; (1/u ≈ 9.0e15)`;
+  }
+  onAny(['lE'],draw);redraws.push(draw);
+})();
+
+/* ---------- 5. scree plot ---------- */
+(function(){
+  const cv=$('cvS'),n=300,pf=10,fs=[3,2.2,1.6,1.2,0.9,0.7];let D=null;
+  function gen(){const rr=show('sR','oSR',0),ns=show('sN','oSN',2),r=RNG(5);
+    const W=fs.map(()=>{const v=[...Array(pf)].map(()=>r.n()),l=Math.hypot(...v);return v.map(x=>x/l*Math.sqrt(pf/2));});
+    const X=[...Array(n)].map(()=>{const z=fs.map(()=>r.n()),e=[...Array(pf)].map(()=>r.n());return e.map((ev,j)=>ns*ev+fs.slice(0,rr).reduce((s,f,i)=>s+f*z[i]*W[i][j],0));});
+    const mu=[...Array(pf)].map((_,j)=>X.reduce((s,x)=>s+x[j],0)/n),Xc=X.map(x=>x.map((v,j)=>v-mu[j]));
+    D={Xc,S:svdJ(Xc)};}
+  function draw(){
+    const tg=show('sT','oST',0),p=P(),S=D.S,s2=S.S.map(s=>s*s),tot=s2.reduce((a,b)=>a+b,0),pct=s2.map(v=>100*v/tot);
+    const cum=[];pct.reduce((a,v,i)=>(cum[i]=a+v),0);const k=cum.findIndex(c=>c>=tg-1e-9)+1;
+    const {ctx,w,h}=fit(cv),X=lin(0.4,10.6,40,w-10),Y=lin(0,100,h-22,12);
+    axes(ctx,X,Y,0.4,10.6,0,100,p,{xt:[1,2,3,4,5,6,7,8,9,10],yt:[0,25,50,75,100]});
+    pct.forEach((v,i)=>{const x0=X(i+1)-13,bw=26;ctx.fillStyle=i<k?p.acc:p.soft;ctx.fillRect(x0,Y(v),bw,Y(0)-Y(v));ctx.strokeStyle=p.acc;ctx.lineWidth=1;ctx.strokeRect(x0,Y(v),bw,Y(0)-Y(v));
+      ctx.fillStyle=p.muted;ctx.font=`10.5px ${p.mono}`;ctx.textAlign='center';if(v>=0.5)ctx.fillText(v.toFixed(1),X(i+1),Y(v)-4);});
+    seg(ctx,X(0.4),Y(tg),X(10.6),Y(tg),p.muted,1.2,[5,4]);label(ctx,'target '+tg+' %',X(10.6),Y(tg)-5,p.muted,p,'right');
+    ctx.strokeStyle=p.pos;ctx.lineWidth=2.2;ctx.beginPath();cum.forEach((c,i)=>i?ctx.lineTo(X(i+1),Y(c)):ctx.moveTo(X(i+1),Y(c)));ctx.stroke();
+    cum.forEach((c,i)=>dot(ctx,X(i+1),Y(c),i===k-1?5.5:3.2,p.pos,i===k-1?p.bg:null,2));
+    ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.font=`11px ${p.mono}`;ctx.fillText('component j',X(5.5),h-2);
+    const Xk=lowRank(S,k,n,pf);let er=0,tt=0;D.Xc.forEach((x,i)=>x.forEach((v,j)=>{er+=(v-Xk[i][j])**2;tt+=v*v;}));
+    $('sRead').innerHTML=`target ${tg} % reached with <b class="ok">k = ${k}</b> (cumulative ${cum[k-1].toFixed(1)} %)<br>measured ‖X − X<sub>k</sub>‖²<sub>F</sub>/‖X‖²<sub>F</sub> = <b>${(er/tt).toFixed(5)}</b> &nbsp; Σ<sub>j&gt;k</sub>λ<sub>j</sub>/Σλ<sub>j</sub> = <b>${(1-cum[k-1]/100).toFixed(5)}</b>`;
+  }
+  onAny(['sR','sN'],()=>{gen();draw();});onAny(['sT'],draw);gen();redraws.push(draw);
+})();
+
+/* ---------- 6. PCA vs regression ---------- */
+(function(){
+  const cv=$('cvR');let seed=21,extra=[],G=null,mu=[0,0];
+  function pts(){const rho=show('rRho','oRRho'),s=show('rS','oRS'),r=RNG(seed);
+    return [...Array(60)].map(()=>{const a=r.n(),b=r.n();return[a,s*(rho*a+Math.sqrt(1-rho*rho)*b)];}).concat(extra);}
+  function draw(){
+    const p=P(),Q=pts(),n=Q.length;mu=[0,1].map(j=>Q.reduce((s,x)=>s+x[j],0)/n);const C=Q.map(x=>[x[0]-mu[0],x[1]-mu[1]]);
+    const sxx=C.reduce((s,x)=>s+x[0]*x[0],0),syy=C.reduce((s,x)=>s+x[1]*x[1],0),sxy=C.reduce((s,x)=>s+x[0]*x[1],0);
+    const E=symEig([[sxx,sxy],[sxy,syy]]),v=E.vecs[0],byx=sxy/sxx,bxy=syy/sxy,bp=v[1]/v[0];
+    const L=Math.max(3,...C.map(x=>Math.max(Math.abs(x[0]),Math.abs(x[1]))))*1.1;
+    const {ctx,w,h}=fit(cv);G=square(w,h,-L,L,10);const X=x=>G.X(x-mu[0]),Y=y=>G.Y(y-mu[1]);
+    const res=$('rRes').value;let sv=0,so=0;
+    clipRect(ctx,G.ox,G.oy,G.S,G.S,()=>{
+      seg(ctx,X(mu[0]-L),Y(mu[1]),X(mu[0]+L),Y(mu[1]),p.line,1);seg(ctx,X(mu[0]),Y(mu[1]-L),X(mu[0]),Y(mu[1]+L),p.line,1);
+      C.forEach((c,i)=>{const x=Q[i];sv+=(c[1]-byx*c[0])**2;const z=c[0]*v[0]+c[1]*v[1];so+=(c[0]-z*v[0])**2+(c[1]-z*v[1])**2;
+        if(res==='v')seg(ctx,X(x[0]),Y(x[1]),X(x[0]),Y(mu[1]+byx*c[0]),rgba(p.acc,0.7),1.2);
+        if(res==='o')seg(ctx,X(x[0]),Y(x[1]),X(mu[0]+z*v[0]),Y(mu[1]+z*v[1]),rgba(p.pos,0.8),1.2);
+        if(res==='h'&&Number.isFinite(bxy))seg(ctx,X(x[0]),Y(x[1]),X(mu[0]+c[1]/bxy),Y(x[1]),rgba(p.warn,0.8),1.2);});
+      [[byx,p.acc],[bp,p.pos],[bxy,p.warn]].forEach(([b,col])=>{if(!Number.isFinite(b))return;const d=Math.hypot(1,b),ux=1/d,uy=b/d;seg(ctx,X(mu[0]-3*L*ux),Y(mu[1]-3*L*uy),X(mu[0]+3*L*ux),Y(mu[1]+3*L*uy),col,2.4);});
+      Q.forEach((x,i)=>dot(ctx,X(x[0]),Y(x[1]),i>=60?5:3,i>=60?p.neg:p.ink));});
+    ctx.strokeStyle=p.line;ctx.strokeRect(G.ox,G.oy,G.S,G.S);label(ctx,'click to add a point',G.ox+6,G.oy+G.S-8,p.muted,p);
+    const ok=sxy>0&&byx<=bp+1e-12&&bp<=bxy+1e-12;
+    $('rRead').innerHTML=`slopes: y on x <b>${byx.toFixed(3)}</b> &nbsp; PCA <b>${bp.toFixed(3)}</b> &nbsp; x on y <b>${Number.isFinite(bxy)?bxy.toFixed(3):'∞'}</b> &nbsp; ${sxy>0?`PCA in between: <b class="${ok?'ok':'bad'}">${ok?'yes':'no'}</b>`:'(negative correlation: the order reverses)'}<br>Σ vertical² to the regression line = ${sv.toFixed(2)} &nbsp; Σ orthogonal² to the PCA line = ${so.toFixed(2)} &nbsp; n = ${n}${extra.length?`, ${extra.length} added`:''}`;
+  }
+  cv.addEventListener('pointerdown',e=>{if(!G)return;const r=cv.getBoundingClientRect(),x=G.Xi(e.clientX-r.left)+mu[0],y=G.Yi(e.clientY-r.top)+mu[1];extra.push([x,y]);draw();});
+  onAny(['rRho','rS','rRes'],draw);$('rNew').addEventListener('click',()=>{seed++;draw();});$('rClr').addEventListener('click',()=>{extra=[];draw();});
+  redraws.push(draw);
+})();
+
+/* ---------- 7. Procrustes alignment ---------- */
+(function(){
+  const cv=$('cvA'),base=[[0,0],[2,0],[2,1.5],[1,2.5],[0,1.5],[0.7,0],[0.7,0.9],[1.3,0.9],[1.3,0]],edges=[[0,1,2,3,4,0],[5,6,7,8]];
+  let t=0,raf=null;const noise=(()=>{const r=RNG(9);return base.map(()=>[r.n(),r.n()]);})();
+  const A=base.map(q=>[q[0]-2.6,q[1]-1]);
+  function shapes(){const al=+$('aR').value*Math.PI/180,s=show('aS','oAS'),dx=show('aX','oAX'),nz=show('aN','oAN');$('oAR').textContent=$('aR').value+'°';
+    const B=base.map((q,i)=>{const x=q[0]-1,y=q[1]-1;return[s*(x*Math.cos(al)-y*Math.sin(al))+dx+nz*noise[i][0],s*(x*Math.sin(al)+y*Math.cos(al))+0.3+nz*noise[i][1]];});
+    const mA=[0,1].map(j=>A.reduce((a,q)=>a+q[j],0)/A.length),mB=[0,1].map(j=>B.reduce((a,q)=>a+q[j],0)/B.length);
+    const A0=A.map(q=>[q[0]-mA[0],q[1]-mA[1]]),B0=B.map(q=>[q[0]-mB[0],q[1]-mB[1]]);
+    const M=mm(T(B0),A0),D=svdJ(M);let U=D.U.map(u=>u.slice());
+    const det=(U[0][0]*U[1][1]-U[0][1]*U[1][0])*(D.V[0][0]*D.V[1][1]-D.V[0][1]*D.V[1][0]);if(det<0)U[1]=U[1].map(v=>-v);
+    const R=[[0,0],[0,0]];for(let k=0;k<2;k++)for(let i=0;i<2;i++)for(let j=0;j<2;j++)R[i][j]+=U[k][i]*D.V[k][j];
+    const sc=(D.S[0]+(det<0?-D.S[1]:D.S[1]))/(frob(B0)**2),ang=Math.atan2(R[0][1],R[0][0]);
+    return{B,B0,mA,mB,sc,ang};}
+  const rms=(X,Y)=>Math.sqrt(X.reduce((s,q,i)=>s+(q[0]-Y[i][0])**2+(q[1]-Y[i][1])**2,0)/X.length);
+  function draw(){
+    const p=P(),S=shapes(),a=t*S.ang,c=Math.cos(a),s=Math.sin(a),f=Math.pow(S.sc,t);
+    const Bt=S.B0.map(q=>[f*(q[0]*c-q[1]*s)+S.mB[0]*(1-t)+S.mA[0]*t,f*(q[0]*s+q[1]*c)+S.mB[1]*(1-t)+S.mA[1]*t]);
+    const {ctx,w,h}=fit(cv),u=Math.min(w/9,h/7.2),X=x=>w/2+(x-0.3)*u,Y=y=>h/2-(y-0.3)*u;
+    for(let x=-5;x<=6;x++)seg(ctx,X(x),0,X(x),h,rgba(p.line,0.6),1);for(let y=-4;y<=5;y++)seg(ctx,0,Y(y),w,Y(y),rgba(p.line,0.6),1);
+    A.forEach((q,i)=>seg(ctx,X(q[0]),Y(q[1]),X(Bt[i][0]),Y(Bt[i][1]),p.muted,1,[3,3]));
+    [[A,p.acc],[Bt,p.warn]].forEach(([Z,col])=>{edges.forEach(e=>{ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();e.forEach((k,i)=>i?ctx.lineTo(X(Z[k][0]),Y(Z[k][1])):ctx.moveTo(X(Z[k][0]),Y(Z[k][1])));ctx.stroke();});Z.forEach(q=>dot(ctx,X(q[0]),Y(q[1]),3.4,col));});
+    const before=rms(A,S.B),after=rms(A,Bt);
+    $('aRead').innerHTML=`RMS landmark distance: before <b class="bad">${before.toFixed(3)}</b> &nbsp; now <b class="${t>0.999?'ok':''}">${after.toFixed(3)}</b><br>Procrustes recovers rotation ${(-S.ang*180/Math.PI).toFixed(1)}° and scale ${(1/S.sc).toFixed(3)} (true: ${$('aR').value}°, ${(+$('aS').value).toFixed(3)})`;
+    $('aGo').textContent=t>0.5?'Show original pose':'Align B to A';
+  }
+  function go(){if(raf)cancelAnimationFrame(raf);const tg=t>0.5?0:1;if(RM){t=tg;draw();return;}const t0=performance.now(),s=t;
+    const f=now=>{const v=Math.min(1,(now-t0)/1100),e=v<0.5?2*v*v:1-2*(1-v)**2;t=s+(tg-s)*e;draw();if(v<1)raf=requestAnimationFrame(f);else raf=null;};raf=requestAnimationFrame(f);}
+  onAny(['aR','aS','aX','aN'],()=>{if(raf){cancelAnimationFrame(raf);raf=null;}t=0;draw();});$('aGo').addEventListener('click',go);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

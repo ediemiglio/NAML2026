@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Universal Approximation Lab</title>
+<meta name="claude:search" content="Interactive lab for lectures on the Universal Approximation Theorem. Move sliders to build functions from sigmoid and ReLU neurons, compare steps, hats and polynomials, probe signed measures with neurons (the discriminatory property), see ridges and towers in 2D, count linear pieces of deep and shallow networks, glue Taylor polynomials, and train a small network. Blue title bands, live plots on white or dark ground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@300;400;600&display=swap">
+<style>
+/* VOICE: a lecturer's lab bench: calm, exact, every slider tied to a formula on the slides.
+   IDEA: the Beamer deck come alive: Madrid-blue title bands, blocks, and live plots.
+   PICTURE: each section opens with its working plot, large, readouts beside it.
+   COLOUR and TYPE: Madrid blue #3333b3 bands, white ground, orange for networks, red for errors; Fira Sans.
+   LAYOUT: one column of labs, plot left and controls right on wide screens, stacked below 820px. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#10112a);--ink:light-dark(#16163a,#e9e9f7);--mute:light-dark(#5b5b7a,#a6a6c8);
+ --blue:#3333b3;--blue2:light-dark(#eeeefa,#1c1d45);--line:light-dark(#dcdcee,#2e3060);
+ --tgt:light-dark(#16163a,#f2f2ff);--sig:#e8790c;--relu:#d62839;--poly:light-dark(#8a8aa8,#8f8fb5);--cheb:#1f9e6e;--grid:light-dark(#eeeef6,#202250)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Fira Sans",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--blue);color:#fff;padding:clamp(28px,5vw,56px) max(5vw,16px) 22px}
+header h1{font-weight:300;font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+header p{max-width:68ch;margin:0 0 18px;color:#dcdcff}
+nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+nav a{flex:none;color:#fff;text-decoration:none;border:1px solid #8c8ce0;border-radius:999px;padding:7px 14px;font-size:14px}
+nav a:hover,nav a:focus-visible{background:#fff;color:var(--blue);outline:none}
+section{padding:clamp(24px,4vw,48px) max(5vw,16px);border-bottom:1px solid var(--line);max-width:1300px;margin:0 auto}
+h2{font-weight:400;font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+.lead{color:var(--mute);max-width:75ch;margin:0 0 18px}
+.lab{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:820px){.lab{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;height:380px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.fig.small{height:260px}.fig.sq{height:auto;aspect-ratio:1/1;width:min(100%,520px)}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.block{border-radius:6px;overflow:hidden;box-shadow:0 1px 3px rgba(20,20,60,.18);margin-bottom:14px}
+.block>h3{margin:0;background:var(--blue);color:#fff;font-weight:400;font-size:16px;padding:6px 12px}
+.block>div{background:var(--blue2);padding:10px 12px}
+label{display:block;font-size:14px;margin:8px 0 2px;color:var(--mute)}
+label b{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;height:32px;accent-color:var(--blue)}
+select,button{font:inherit;font-size:16px;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 10px;width:100%}
+button{background:var(--blue);color:#fff;border:0;cursor:pointer;width:auto;padding:8px 16px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+:focus-visible{outline:3px solid #8f8fff;outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 10px;font-size:15px}
+.checks label{display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0;min-height:32px}
+.sw{display:inline-block;width:18px;height:4px;border-radius:2px;flex:none}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+.bars .b{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.bars .t{height:16px;border-radius:3px;background:var(--blue)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}.fig{height:300px}.fig.small{height:240px}}
+.nb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media(max-width:820px){.nb{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:0 1px 3px rgba(20,20,60,.12);background:var(--blue2);display:flex;flex-direction:column}
+.card>.sl label{margin-top:6px}
+.card>h3{margin:0;background:var(--blue);color:#fff;font-weight:400;font-size:16px;padding:6px 12px}
+.card>.fig{border:0;border-radius:0;border-bottom:1px solid var(--line);flex:none}
+.card>.sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 14px;padding:4px 12px 0;background:var(--blue2)}
+.card>.row{padding:4px 12px 8px;margin:0;background:var(--blue2);align-items:center}
+.card>.note{padding:0 12px 10px;margin:0;background:var(--blue2)}
+.tg{display:flex!important;gap:6px;align-items:center;margin:0 0 0 auto!important;color:var(--ink)!important}
+footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px;max-width:1300px;margin:0 auto}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+:root{--bg:#f4f5fa;--ink:#1b1c2e;--mute:#5b5e78;--blue:#3333b2;--blue2:#e7e7f8;--line:#dadced;--grid:#eceef6;--tgt:#16163a;--poly:#8a8aa8;--surf:#ffffff;--acc:#3333b2}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11121c;--ink:#e7e8f3;--mute:#9a9cb8;--blue:#3333b2;--blue2:#25264a;--line:#2e3046;--grid:#23253a;--tgt:#f2f2ff;--poly:#8f8fb5;--surf:#1a1b29;--acc:#8f8fff}}
+:root[data-theme="dark"]{--bg:#11121c;--ink:#e7e8f3;--mute:#9a9cb8;--blue:#3333b2;--blue2:#25264a;--line:#2e3046;--grid:#23253a;--tgt:#f2f2ff;--poly:#8f8fb5;--surf:#1a1b29;--acc:#8f8fff}
+
+body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:transparent;color:var(--ink);max-width:1300px;margin:0 auto;padding:40px max(5vw,16px) 18px}
+header h1,h2{font-family:"IBM Plex Serif",Georgia,serif;font-weight:600}
+header h1{font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px}
+header p{color:var(--mute)}
+header nav a{color:var(--ink);border:1px solid var(--line);background:var(--surf);font-size:13.5px;padding:5px 11px}
+header nav a:hover,header nav a:focus-visible{background:var(--surf);color:var(--acc);border-color:currentColor}
+h2{font-size:clamp(22px,2.6vw,28px)}
+.block>h3,.card>h3{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+</style>
+</head>
+<body>
+<header>
+  <a class="hub-back" href="index.html">← All demos</a>
+ <h1>Universal approximation, in action</h1>
+ <p>Interactive companions to the lectures on the Universal Approximation Theorem (Numerical Analysis for Machine Learning). Every construction is the one on the slides; every number is computed live in your browser.</p>
+ <nav class="scroll" aria-label="Sections">
+  <a href="#step">Sigmoid and ReLU neurons</a><a href="#approx">1D methods compared</a><a href="#knots">Free knots</a>
+  <a href="#twod">2D: half-spaces, ridges, towers</a><a href="#charges">Discriminatory property</a><a href="#depth">Depth vs width</a><a href="#smooth">Smooth functions</a><a href="#train">Construct vs train</a>
+ </nav>
+</header>
+
+<section id="step">
+ <h2>Neurons as building blocks: sigmoid steps and ReLU ramps</h2>
+ <p class="lead">The four widgets of the course notebook. A sigmoid neuron σ(wx + b) is a step at x = −b/w that gets sharper as |w| grows; weighted sums of steep steps make bumps and staircases. A ReLU neuron max(0, wx + b) is a ramp with its kink at x = −b/w; weighted sums of ramps make hats and any continuous piecewise linear function.</p>
+ <div class="nb">
+  <div class="card"><h3>Sigmoid function</h3>
+   <div class="fig small"><canvas id="nb1" aria-label="Sigmoid"></canvas></div>
+   <div class="sl" id="nb1s"></div><p class="note" id="nb1r"></p></div>
+  <div class="card"><h3>Composite sigmoid: h(wo₁σ(w(x − s₁)) + wo₂σ(w(x − s₂)))</h3>
+   <div class="fig small"><canvas id="nb2" aria-label="Composite sigmoid"></canvas></div>
+   <div class="sl" id="nb2s"></div>
+   <div class="row"><button class="ghost" data-p="nb2:bump">Bump</button><button class="ghost" data-p="nb2:stair">Staircase</button><button class="ghost" data-p="nb2:reset">Notebook defaults</button>
+    <label class="tg"><input type="checkbox" id="nb2c" checked> show each neuron</label></div><p class="note" id="nb2r"></p></div>
+  <div class="card"><h3>ReLU function</h3>
+   <div class="fig small"><canvas id="nb3" aria-label="ReLU"></canvas></div>
+   <div class="sl" id="nb3s"></div><p class="note" id="nb3r"></p></div>
+  <div class="card"><h3>Composite ReLU: h Σ woᵢ ReLU(wᵢx + bᵢ)</h3>
+   <div class="fig small"><canvas id="nb4" aria-label="Composite ReLU"></canvas></div>
+   <div class="sl" id="nb4s"></div>
+   <div class="row"><button class="ghost" data-p="nb4:hat">Hat</button><button class="ghost" data-p="nb4:ramp">Clipped ramp</button><button class="ghost" data-p="nb4:reset">Notebook defaults</button>
+    <label class="tg"><input type="checkbox" id="nb4c" checked> show each neuron</label></div><p class="note" id="nb4r"></p></div>
+ </div>
+</section>
+
+<section id="approx">
+ <h2>Steps, hats and polynomials on the same target</h2>
+ <p class="lead">Compare the constructions with N hidden neurons: sigmoid steps G<sub>N</sub> (w = c·N, as in the theorem of Section 2), ReLU hats (exact ℙ₁ interpolation), and, as classical references with N + 1 coefficients, polynomial interpolation at equispaced and Chebyshev nodes. The right plot shows the sup-norm error against N.</p>
+ <div class="lab">
+  <div class="two" style="grid-template-columns:minmax(0,1fr)">
+   <div class="fig"><canvas id="cApprox" aria-label="Approximations"></canvas></div>
+  </div>
+  <div>
+   <div class="block"><h3>Setup</h3><div>
+    <label for="atg">target f</label><select id="atg"></select>
+    <label for="aN">neurons N <b id="aNv"></b></label><input id="aN" type="range" min="2" max="100" step="1" value="12">
+    <label for="ac">sigmoid steepness c = w·h <b id="acv"></b></label><input id="ac" type="range" min="0.5" max="40" step="0.5" value="5">
+    <div class="checks" id="achecks"></div>
+   </div></div>
+   <div class="block"><h3>Sup-norm error ‖f − G‖∞</h3><div><table id="aerr"></table></div></div>
+  </div>
+ </div>
+ <div class="fig" style="margin-top:18px"><canvas id="cConv" aria-label="Error versus N"></canvas></div>
+ <p class="note">Log–log plot, N from 2 to 256; dashed guides have slopes −1 and −2. Try the kink |x − 0.4| (all methods slow), Runge's function (equispaced polynomials diverge) and the smooth target (Chebyshev wins: smoothness, not networks, decides this race in 1D). Sigmoid steps saturate at O(1/N); hats reach O(1/N²) for C² targets.</p>
+</section>
+
+<section id="knots">
+ <h2>Networks choose their knots: nonlinear approximation</h2>
+ <p class="lead">The breakpoints x<sub>i</sub> = −θ<sub>i</sub>/w<sub>i</sub> of a ReLU network are parameters. With the same N, knots equidistributing |f″|<sup>1/2</sup> (the optimal density for ℙ₁ in the sup norm) recover the O(N⁻²) rate even for singular or steep targets, where uniform knots fail.</p>
+ <div class="lab">
+  <div class="fig"><canvas id="cKnots" aria-label="Uniform versus adaptive knots"></canvas></div>
+  <div>
+   <div class="block"><h3>Setup</h3><div>
+    <label for="ktg">target f</label><select id="ktg"><option value="sqrt">√x</option><option value="quart">x^0.25</option><option value="tanh">tanh(40(x − 0.5))</option><option value="smooth">smooth (slides)</option></select>
+    <label for="kN">neurons N <b id="kNv"></b></label><input id="kN" type="range" min="3" max="80" step="1" value="10">
+   </div></div>
+   <div class="block"><h3>Sup-norm error</h3><div><table>
+    <tr><td><span class="sw" style="background:var(--poly)"></span> uniform knots</td><td class="n" id="ke1"></td></tr>
+    <tr><td><span class="sw" style="background:var(--relu)"></span> adaptive knots</td><td class="n" id="ke2"></td></tr>
+    <tr><td>gain factor</td><td class="n" id="ke3"></td></tr></table>
+    <p class="note">Ticks along the bottom: adaptive knots (red) and uniform knots (grey).</p></div></div>
+  </div>
+ </div>
+</section>
+
+<section id="twod">
+ <h2>In 2D, steep neurons become half-spaces, and ridges make crosses, not towers</h2>
+ <p class="lead">Explore the objects of the many-inputs section and of Cybenko's proof. A single steep neuron σ(λ(w·x + θ) + φ) tends to the indicator of a half-space, with the value σ(φ) on the line (the limit γ in the proof). Two ridges add up to a cross; thresholding the cross with a second-layer neuron gives a tower; sums of towers approximate f (two hidden layers).</p>
+ <div class="lab">
+  <div class="fig sq"><canvas id="c2d" aria-label="2D field"></canvas></div>
+  <div>
+   <div class="block"><h3>Object</h3><div>
+    <select id="tmode" aria-label="Object to display">
+     <option value="half">one steep neuron → half-space</option>
+     <option value="ridge">ridge (2 neurons)</option>
+     <option value="cross">two ridges = cross (4 neurons)</option>
+     <option value="tower">thresholded cross = tower</option>
+     <option value="towers">towers approximate f (2 hidden layers)</option>
+    </select>
+    <div id="tctl"></div>
+   </div></div>
+   <div class="block"><h3>Readout</h3><div id="tread"></div></div>
+  </div>
+ </div>
+</section>
+
+<section id="charges">
+ <h2>Can the neurons see this measure?</h2>
+ <p class="lead">A signed measure μ is drawn as positive (red) and negative (blue) point charges on the square. A neuron returns one number, its reading ∫σ(λ(u·x − s)) dμ; for a steep sigmoid this is the total charge on the shaded side. The colour map shows the readings of all neurons at once: σ is discriminatory if only μ = 0 gives an entirely blank map.</p>
+ <div class="lab">
+  <div class="two">
+   <div><div class="fig sq"><canvas id="cCh" aria-label="Charges and neuron; click to add or remove a charge" style="cursor:crosshair;touch-action:manipulation"></canvas></div><p class="note">Click to add a charge; click a charge to remove it.</p></div>
+   <div><div class="fig sq"><canvas id="cMap" aria-label="Readings of all neurons"></canvas></div><p class="note">All neurons: angle 0° to 360° (left to right), offset s from −1.5 to 1.5 (bottom to top). Red: positive reading, blue: negative, blank: zero. The ring is the current neuron; click to select another.</p></div>
+  </div>
+  <div>
+   <div class="block"><h3>Measure and neuron</h3><div>
+    <label for="cm">measure μ</label><select id="cm"><option value="checker">two +1 and two −1 (slides)</option><option value="third">1, −3, 3, −1 on a line (invisible to t²)</option><option value="dipole">one +1 and one −1</option><option value="none">empty: μ = 0</option></select>
+    <label for="cs">click adds</label><select id="cs"><option value="1">a charge +1</option><option value="-1">a charge −1</option></select>
+    <label for="cact">activation σ</label><select id="cact"><option value="sig">sigmoid</option><option value="relu">ReLU</option><option value="sq">t² (a polynomial)</option></select>
+    <label for="cang">direction of u (deg) <b id="cangv"></b></label><input id="cang" type="range" min="0" max="360" step="1" value="0">
+    <label for="coff">offset s <b id="coffv"></b></label><input id="coff" type="range" min="-1.5" max="1.5" step="0.01" value="0.5">
+    <label for="clam">steepness λ (sigmoid) <b id="clamv"></b></label><input id="clam" type="range" min="2" max="200" step="1" value="80">
+   </div></div>
+   <div class="block"><h3>Readings</h3><div><table>
+    <tr><td>this neuron</td><td class="n" id="cr1"></td></tr>
+    <tr><td>largest |reading| over all neurons</td><td class="n" id="cr2"></td></tr></table>
+    <p class="note" id="crt"></p></div></div>
+  </div>
+ </div>
+</section>
+
+<section id="depth">
+ <h2>Depth buys exponentially many pieces</h2>
+ <p class="lead">The tent map g(x) = 2ReLU(x) − 4ReLU(x − ½) composed m times has 2<sup>m</sup> linear pieces with only 2m neurons. A one-hidden-layer ReLU network has at most N + 1 pieces, so it needs N ≥ 2<sup>m</sup> − 1. Yarotsky's x − Σ g<sub>s</sub>/4<sup>s</sup> turns this into an approximation of x² with error 2<sup>−2m−2</sup>.</p>
+ <div class="lab">
+  <div class="two">
+   <div class="fig small"><canvas id="cSaw" aria-label="Sawtooth"></canvas></div>
+   <div class="fig small"><canvas id="cSq" aria-label="Yarotsky approximation of x squared"></canvas></div>
+  </div>
+  <div>
+   <div class="block"><h3>Depth m</h3><div>
+    <label for="dm">layers m <b id="dmv"></b></label><input id="dm" type="range" min="1" max="10" step="1" value="3">
+   </div></div>
+   <div class="block"><h3>Neurons needed for g<sub>m</sub> (log scale)</h3><div class="bars" id="dbars"></div></div>
+   <div class="block"><h3>x² by depth m</h3><div><table>
+    <tr><td>‖f<sub>m</sub> − x²‖∞ measured</td><td class="n" id="dq1"></td></tr>
+    <tr><td>2<sup>−2m−2</sup></td><td class="n" id="dq2"></td></tr>
+    <tr><td>shallow ReLU neurons for the same error (uniform ℙ₁)</td><td class="n" id="dq3"></td></tr></table></div></div>
+   <div class="block"><h3>Fewer layers for the same sawtooth</h3><div>
+    <label for="dk">sawtooth g<sub>m</sub> with m = <b id="dkv"></b></label><input id="dk" type="range" min="6" max="62" step="1" value="42">
+    <table id="dtab"></table>
+    <p class="note">Neurons needed for an L¹ error below 1/8: more than 2<sup>m−2</sup> pieces are necessary, and L layers with N neurons give at most (2N/L)<sup>L</sup>. Lower bounds, valid for every choice of the weights.</p></div></div>
+  </div>
+ </div>
+</section>
+
+<section id="smooth">
+ <h2>From polynomials to smooth functions</h2>
+ <p class="lead">Deep ReLU networks can evaluate polynomials cheaply, so they can also glue local Taylor polynomials T<sub>i</sub> with hat functions: f ≈ Σ φ<sub>i</sub> T<sub>i</sub>. With cells of size h and degree s − 1 the error is of order h<sup>s</sup>: the smoother f, the fewer cells are needed. The plot shows the exact sum, without the small error of the ReLU products.</p>
+ <div class="lab">
+  <div class="fig"><canvas id="cTay" aria-label="Glued Taylor polynomials"></canvas></div>
+  <div>
+   <div class="block"><h3>Setup</h3><div>
+    <label for="ytg">target f</label><select id="ytg"><option value="smooth">smooth (slides)</option><option value="osc">oscillating sin(12x)e^(−x)</option></select>
+    <label for="yM">cells 1/h <b id="yMv"></b></label><input id="yM" type="range" min="1" max="40" step="1" value="4">
+    <label for="yd">degree of T<sub>i</sub> <b id="ydv"></b></label><input id="yd" type="range" min="0" max="7" step="1" value="2">
+   </div></div>
+   <div class="block"><h3>Sup-norm error</h3><div><table>
+    <tr><td><span class="sw" style="background:var(--relu)"></span> glued polynomials</td><td class="n" id="ye1"></td></tr>
+    <tr><td>ReLU hats (ℙ₁), same cells</td><td class="n" id="ye2"></td></tr>
+    <tr><td>cells that hats need for the error above</td><td class="n" id="ye3"></td></tr></table></div></div>
+  </div>
+ </div>
+</section>
+
+<section id="train">
+ <h2>Existence is not training: construct a network, then try to learn one</h2>
+ <p class="lead">Train a shallow network with N neurons by full-batch Adam on 200 samples of f (mean squared error), and compare it with the explicit construction with the same N (sigmoid steps or ReLU hats). Watch the size of the weights and how the optimizer struggles with sharp features.</p>
+ <div class="lab">
+  <div><div class="fig"><canvas id="cTrain" aria-label="Training"></canvas></div>
+   <div class="fig small" style="margin-top:12px"><canvas id="cLoss" aria-label="Loss curve"></canvas></div></div>
+  <div>
+   <div class="block"><h3>Setup</h3><div>
+    <label for="rtg">target f</label><select id="rtg"></select>
+    <label for="ract">activation</label><select id="ract"><option value="relu">ReLU</option><option value="sig">logistic sigmoid</option></select>
+    <label for="rN">neurons N <b id="rNv"></b></label><input id="rN" type="range" min="2" max="64" step="1" value="12">
+    <label for="rlr">learning rate <b id="rlrv"></b></label><input id="rlr" type="range" min="-3.5" max="-1" step="0.1" value="-2">
+    <div class="row"><button id="rgo">Train</button><button class="ghost" id="rreset">New initialization</button></div>
+   </div></div>
+   <div class="block"><h3>Comparison</h3><div><table>
+    <tr><th></th><th class="n">constructed</th><th class="n">trained</th></tr>
+    <tr><td>‖f − G‖∞</td><td class="n" id="r1"></td><td class="n" id="r2"></td></tr>
+    <tr><td>RMS error</td><td class="n" id="r3"></td><td class="n" id="r4"></td></tr>
+    <tr><td>max |weight|</td><td class="n" id="r5"></td><td class="n" id="r6"></td></tr>
+    <tr><td>iterations</td><td class="n">0</td><td class="n" id="r7"></td></tr></table></div></div>
+  </div>
+ </div>
+</section>
+
+<footer>Formulas and notation follow the lecture slides “Universal Approximation Theorem (UAT)”. All computations run locally in the page; nothing is sent anywhere.</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
+const css=n=>{probe.style.color='var('+n+')';return getComputedStyle(probe).color||'#888'};
+const sig=z=>z>=0?1/(1+Math.exp(-z)):Math.exp(z)/(1+Math.exp(z));
+const relu=z=>z>0?z:0;
+const lin=(a,b,n)=>Array.from({length:n},(_,i)=>a+(b-a)*i/(n-1));
+const fmt=v=>!isFinite(v)?'∞':(Math.abs(v)>=1e4||Math.abs(v)<1e-3&&v!==0)?v.toExponential(2):v.toFixed(4);
+
+/* ---------- targets ---------- */
+const T={
+ smooth:{n:'smooth (slides)',f:x=>0.4+0.6*Math.sin(5*x)*Math.exp(-x)+0.8*x**3},
+ osc:{n:'oscillating sin(12x)e^(−x)',f:x=>Math.sin(12*x)*Math.exp(-x)},
+ kink:{n:'kink |x − 0.4|',f:x=>Math.abs(x-0.4)},
+ runge:{n:'Runge 1/(1+25(2x−1)²)',f:x=>1/(1+25*(2*x-1)**2)},
+ steep:{n:'steep tanh(40(x − 0.5))',f:x=>Math.tanh(40*(x-0.5))},
+ sqrt:{n:'√x',f:x=>Math.sqrt(Math.max(x,0))},
+ quart:{n:'x^0.25',f:x=>Math.pow(Math.max(x,0),0.25)},
+ tanh:{n:'tanh(40(x − 0.5))',f:x=>Math.tanh(40*(x-0.5))}};
+for(const id of ['atg','rtg']) $(id).innerHTML=['smooth','osc','kink','runge','steep','sqrt'].map(k=>`<option value="${k}">${T[k].n}</option>`).join('');
+
+/* ---------- plotting ---------- */
+function setup(cv){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.max(1,r.width*d);cv.height=Math.max(1,r.height*d);const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);return{c,W:r.width,H:r.height}}
+function plot(cv,o){
+ const {c,W,H}=setup(cv);const narrow=W<420;
+ const m={l:narrow?34:48,r:12,t:12,b:narrow?24:30};const pw=W-m.l-m.r,ph=H-m.t-m.b;
+ const lx=!!o.logx,ly=!!o.logy,tx=v=>lx?Math.log10(v):v,ty=v=>ly?Math.log10(Math.max(v,1e-300)):v;
+ const [x0,x1]=o.xr.map(tx),[y0,y1]=o.yr.map(ty);
+ const X=v=>m.l+(tx(v)-x0)/(x1-x0)*pw,Y=v=>m.t+(1-(ty(v)-y0)/(y1-y0))*ph;
+ c.clearRect(0,0,W,H);c.font='12px "Fira Sans",sans-serif';c.lineWidth=1;
+ const ticks=(a,b,log)=>{if(log){const r=[],n=Math.floor(b)-Math.ceil(a),st=Math.max(1,Math.ceil(n/(narrow?4:7)));for(let e=Math.floor(b);e>=Math.ceil(a);e-=st)r.push(10**e);return r}
+  const s=(b-a)/(narrow?4:6),p=10**Math.floor(Math.log10(s)),st=[1,2,5,10].map(k=>k*p).find(k=>k>=s);const r=[];for(let v=Math.ceil(a/st)*st;v<=b+1e-9;v+=st)r.push(+v.toFixed(10));return r};
+ const xs=ticks(x0,x1,lx),ys=ticks(y0,y1,ly);
+ c.strokeStyle=css('--grid');c.fillStyle=css('--mute');
+ for(const v of xs){const p=X(v);c.beginPath();c.moveTo(p,m.t);c.lineTo(p,m.t+ph);c.stroke();c.textAlign='center';c.fillText(lx?'10^'+Math.round(Math.log10(v)):String(v),p,H-6)}
+ for(const v of ys){const p=Y(v);c.beginPath();c.moveTo(m.l,p);c.lineTo(m.l+pw,p);c.stroke();c.textAlign='right';c.fillText(ly?'1e'+Math.round(Math.log10(v)):String(v),m.l-4,p+4)}
+ c.save();c.beginPath();c.rect(m.l,m.t,pw,ph);c.clip();
+ for(const s of o.series){if(!s.x)continue;c.strokeStyle=s.color;c.lineWidth=s.w||2;c.setLineDash(s.dash||[]);
+  if(s.ticks){c.setLineDash([]);c.lineWidth=2;s.x.forEach(v=>{c.beginPath();c.moveTo(X(v),m.t+ph);c.lineTo(X(v),m.t+ph-(s.tl||10));c.stroke()});continue}
+  if(s.fill){c.fillStyle=s.fill;c.beginPath();c.moveTo(X(s.x[0]),Y(Math.max(o.yr[0],0)));s.x.forEach((v,i)=>c.lineTo(X(v),Y(s.y[i])));c.lineTo(X(s.x[s.x.length-1]),Y(Math.max(o.yr[0],0)));c.fill()}
+  c.beginPath();let pen=false;s.x.forEach((v,i)=>{const yv=s.y[i];if(!isFinite(yv)||(ly&&yv<=0)){pen=false;return}const py=Math.max(-1e4,Math.min(1e4,Y(yv)));pen?c.lineTo(X(v),py):c.moveTo(X(v),py);pen=true});c.stroke();
+  if(s.dots){c.fillStyle=s.color;s.x.forEach((v,i)=>{c.beginPath();c.arc(X(v),Y(s.y[i]),3,0,7);c.fill()})}}
+ c.restore();c.setLineDash([]);c.strokeStyle=css('--line');c.strokeRect(m.l,m.t,pw,ph);
+ if(o.label){c.fillStyle=css('--mute');c.textAlign='left';c.fillText(o.label,m.l+8,m.t+16)}
+}
+const watch=(el,fn)=>{const ro=new ResizeObserver(()=>fn());ro.observe(el);return ro};
+const yrange=(arrs,pad=0.08)=>{let a=Infinity,b=-Infinity;for(const r of arrs)for(const v of r)if(isFinite(v)){a=Math.min(a,v);b=Math.max(b,v)}const d=(b-a)||1;return[a-pad*d,b+pad*d]};
+
+/* ---------- 1. neurons (course notebook) ---------- */
+const NB={
+ nb1:{p:[['w',-50,50,1,1],['b',-100,100,1,0]],x:[-10,10]},
+ nb2:{p:[['s1',-3,3,0.1,1],['s2',-3,3,0.1,1],['wo1',-3,3,0.1,1],['wo2',-3,3,0.1,2],['h',-10,10,0.1,1],['w',1,500,1,500]],x:[-2,2]},
+ nb3:{p:[['w',-10,10,1,1],['b',-10,10,1,-5]],x:[-10,10]},
+ nb4:{p:[['w1',-10,10,1,5],['w2',-10,10,1,4],['w3',-10,10,1,3],['b1',-10,10,1,2],['b2',-10,10,1,1],['b3',-10,10,1,0],['wo1',-3,3,0.1,1],['wo2',-3,3,0.1,2],['wo3',-3,3,0.1,3],['h',-1,1,0.1,1]],x:[-2,2]}};
+const PRE={'nb2:bump':{s1:-0.5,s2:0.5,wo1:1,wo2:-1,h:1,w:500},'nb2:stair':{s1:-1,s2:1,wo1:1,wo2:1,h:1,w:500},
+ 'nb4:hat':{w1:1,w2:1,w3:1,b1:1,b2:0,b3:-1,wo1:1,wo2:-2,wo3:1,h:1},'nb4:ramp':{w1:1,w2:1,w3:0,b1:1,b2:-1,b3:0,wo1:1,wo2:-1,wo3:0,h:1}};
+const nbv=(k,n)=>+$(k+'_'+n).value;
+const kink=(w,b)=>w===0?'none (constant)':'x = '+(-b/w).toFixed(2);
+function nbDraw(k){
+ const d=NB[k],xs=lin(d.x[0],d.x[1],k==='nb2'?2001:801),v={};for(const [n] of d.p){v[n]=nbv(k,n);$(k+'_'+n+'v').textContent=v[n]}
+ let ser=[],y,parts=[],txt='';
+ if(k==='nb1'){y=xs.map(x=>sig(v.w*x+v.b));txt='Step at '+kink(v.w,v.b)+(v.w<0?' (decreasing, since w < 0)':'')+'. Steepness at the step: w/4 = '+(v.w/4).toFixed(2)+'.'}
+ if(k==='nb2'){const b1=-v.s1*v.w,b2=-v.s2*v.w;parts=[xs.map(x=>v.h*v.wo1*sig(v.w*x+b1)),xs.map(x=>v.h*v.wo2*sig(v.w*x+b2))];y=xs.map((_,i)=>parts[0][i]+parts[1][i]);
+  txt=`w₁ = w₂ = ${v.w}, b₁ = −s₁w = ${b1.toFixed(0)}, b₂ = −s₂w = ${b2.toFixed(0)}. Jumps of height h·wo₁ = ${(v.h*v.wo1).toFixed(2)} at x = ${v.s1} and h·wo₂ = ${(v.h*v.wo2).toFixed(2)} at x = ${v.s2}.`+(v.wo1===-v.wo2&&v.s1<v.s2?' A bump of height '+(v.h*v.wo1).toFixed(2)+' on ('+v.s1+', '+v.s2+').':'')}
+ if(k==='nb3'){y=xs.map(x=>relu(v.w*x+v.b));txt='Kink at '+kink(v.w,v.b)+'; slope '+Math.abs(v.w)+' on the active side.'}
+ if(k==='nb4'){parts=[1,2,3].map(i=>xs.map(x=>v.h*v['wo'+i]*relu(v['w'+i]*x+v['b'+i])));y=xs.map((_,j)=>parts[0][j]+parts[1][j]+parts[2][j]);
+  txt='Kinks at '+[1,2,3].map(i=>kink(v['w'+i],v['b'+i]).replace('x = ','')).join(', ')+'. The sum is continuous and piecewise linear; the slope changes at each kink.'}
+ const show=$(k+'c')&&$(k+'c').checked,cols=['--cheb','--poly','--sig'];
+ if(show)parts.forEach((p,i)=>ser.push({x:xs,y:p,color:css(cols[i]),w:1.4,dash:[5,4]}));
+ ser.push({x:xs,y,color:css(k==='nb1'||k==='nb2'?'--sig':'--relu'),w:2.6});
+ const yr=k==='nb1'?[-0.05,1.05]:yrange(show?[y,...parts]:[y],0.1);
+ plot($(k),{xr:d.x,yr,series:ser,label:show&&parts.length?'bold: output   dashed: single neurons':''});
+ $(k+'r').textContent=txt}
+for(const k in NB){
+ $(k+'s').innerHTML=NB[k].p.map(([n,a,b,s,v])=>`<div><label for="${k}_${n}">${n} <b id="${k}_${n}v"></b></label><input id="${k}_${n}" type="range" min="${a}" max="${b}" step="${s}" value="${v}"></div>`).join('');
+ $(k+'s').addEventListener('input',()=>nbDraw(k));if($(k+'c'))$(k+'c').addEventListener('change',()=>nbDraw(k));watch($(k),()=>nbDraw(k))}
+document.querySelectorAll('[data-p]').forEach(bt=>bt.addEventListener('click',()=>{const [k,nm]=bt.dataset.p.split(':');
+ const vals=nm==='reset'?Object.fromEntries(NB[k].p.map(q=>[q[0],q[4]])):PRE[bt.dataset.p];for(const n in vals)$(k+'_'+n).value=vals[n];nbDraw(k)}));
+const drawStep=()=>{for(const k in NB)nbDraw(k)};
+
+const XS=lin(0,1,1201);
+/* ---------- 1D methods ---------- */
+function stepsNet(f,N,c){const h=1/N,t=[],D=[];for(let i=1;i<=N;i++){t.push((i-0.5)*h);D.push(f(i*h)-f((i-1)*h))}const w=c/h,f0=f(0);
+ return {ev:x=>{let s=f0;for(let i=0;i<N;i++)s+=D[i]*sig(w*(x-t[i]));return s},maxw:Math.max(w,...D.map(Math.abs))}}
+function hatsNet(f,knots){const y=knots.map(f),s=[];for(let i=1;i<knots.length;i++)s.push((y[i]-y[i-1])/(knots[i]-knots[i-1]));
+ return {ev:x=>{let v=y[0]+s[0]*relu(x-knots[0]);for(let i=1;i<s.length;i++)v+=(s[i]-s[i-1])*relu(x-knots[i]);return v},maxw:Math.max(...s.map(Math.abs))}}
+function bary(f,nodes,wts){const y=nodes.map(f);return {ev:x=>{let a=0,b=0;for(let j=0;j<nodes.length;j++){const d=x-nodes[j];if(d===0)return y[j];const q=wts[j]/d;a+=q*y[j];b+=q}return a/b}}}
+function polyEq(f,N){const nodes=lin(0,1,N+1),w=[];let c=1;for(let j=0;j<=N;j++){w.push((j%2?-1:1)*c);c=c*(N-j)/(j+1)}return bary(f,nodes,w)}
+function polyCh(f,N){const nodes=[],w=[];for(let j=0;j<=N;j++){nodes.push(0.5-0.5*Math.cos(Math.PI*j/N));w.push((j%2?-1:1)*(j===0||j===N?0.5:1))}return bary(f,nodes,w)}
+const M={
+ sig:{n:'sigmoid steps',col:'--sig',mk:(f,N,c)=>stepsNet(f,N,c)},
+ relu:{n:'ReLU hats',col:'--relu',mk:(f,N)=>hatsNet(f,lin(0,1,N+1))},
+ peq:{n:'poly (equispaced)',col:'--poly',mk:(f,N)=>polyEq(f,N)},
+ pch:{n:'poly (Chebyshev)',col:'--cheb',mk:(f,N)=>polyCh(f,N)}};
+$('achecks').innerHTML=Object.entries(M).map(([k,m])=>`<label><input type="checkbox" data-m="${k}" checked><span class="sw" style="background:var(${m.col})"></span>${m.n}</label>`).join('');
+const XE=lin(0,1,2001);
+const supErr=(f,ev)=>{let e=0;for(const x of XE){const d=Math.abs(f(x)-ev(x));if(!isFinite(d))return Infinity;if(d>e)e=d}return e};
+let convKey='';let convData=null;
+function drawApprox(){
+ const f=T[$('atg').value].f,N=+$('aN').value,c=+$('ac').value;$('aNv').textContent=N;$('acv').textContent=c;
+ const on=[...document.querySelectorAll('#achecks input')].filter(i=>i.checked).map(i=>i.dataset.m);
+ const ft=XS.map(f),series=[],rows=[];
+ for(const k of on){const net=M[k].mk(f,N,c);series.push({x:XS,y:XS.map(net.ev),color:css(M[k].col),w:2.2});rows.push(`<tr><td><span class="sw" style="background:var(${M[k].col})"></span> ${M[k].n}</td><td class="n">${fmt(supErr(f,net.ev))}</td></tr>`)}
+ series.push({x:XS,y:ft,color:css('--tgt'),w:1.6,dash:[6,4]});
+ const yr=yrange([ft]);const pad=(yr[1]-yr[0]);
+ plot($('cApprox'),{xr:[0,1],yr:[yr[0]-0.3*pad,yr[1]+0.3*pad],series,label:'dashed: target f'});
+ $('aerr').innerHTML=rows.join('')||'<tr><td>Select a method.</td></tr>';
+ const key=$('atg').value+'|'+c;if(key!==convKey){convKey=key;const Ns=[2,3,4,6,8,12,16,24,32,48,64,96,128,192,256];convData={Ns,e:{}};for(const k in M)convData.e[k]=Ns.map(n=>supErr(f,M[k].mk(f,n,c).ev))}
+ const cs=on.map(k=>({x:convData.Ns,y:convData.e[k],color:css(M[k].col),w:2.2,dots:true}));
+ cs.push({x:[2,256],y:[0.5,0.5/128],color:css('--mute'),w:1,dash:[4,4]},{x:[2,256],y:[0.25,0.25/16384],color:css('--mute'),w:1,dash:[2,4]});
+ cs.push({x:[N,N],y:[1e-14,1e3],color:css('--blue'),w:1});
+ let lo=1e-2;for(const k of on)for(const v of convData.e[k])if(v>0&&isFinite(v))lo=Math.min(lo,v);
+ const ylo=10**Math.floor(Math.log10(Math.max(lo,1e-15))-0.5);
+ plot($('cConv'),{xr:[2,256],yr:[ylo,1e2],logx:true,logy:true,series:cs,label:'sup-norm error vs N (vertical line: current N)'});
+}
+['atg','aN','ac'].forEach(i=>$(i).addEventListener('input',drawApprox));$('achecks').addEventListener('change',drawApprox);
+watch($('cApprox'),drawApprox);watch($('cConv'),drawApprox);
+
+/* ---------- free knots ---------- */
+const KT={sqrt:T.sqrt.f,quart:T.quart.f,tanh:T.tanh.f,smooth:T.smooth.f};
+function adaptiveKnots(f,N){const n=4000,g=lin(0,1,n+1),h=1/n,dens=[];
+ for(let i=0;i<=n;i++){const x=Math.min(Math.max(g[i],h),1-h);const d2=(f(x+h)-2*f(x)+f(x-h))/(h*h);dens.push(Math.sqrt(Math.abs(d2))+1e-3)}
+ const C=[0];for(let i=1;i<=n;i++)C.push(C[i-1]+0.5*(dens[i]+dens[i-1])*h);const tot=C[n],k=[0];let j=0;
+ for(let i=1;i<N;i++){const tgt=tot*i/N;while(C[j+1]<tgt)j++;k.push(g[j]+(tgt-C[j])/(C[j+1]-C[j])*h)}k.push(1);return k}
+function drawKnots(){
+ const f=KT[$('ktg').value],N=+$('kN').value;$('kNv').textContent=N;
+ const ku=lin(0,1,N+1),ka=adaptiveKnots(f,N),nu=hatsNet(f,ku),na=hatsNet(f,ka),e1=supErr(f,nu.ev),e2=supErr(f,na.ev);
+ $('ke1').textContent=fmt(e1);$('ke2').textContent=fmt(e2);$('ke3').textContent=(e1/e2).toFixed(1)+'×';
+ const ft=XS.map(f),yr=yrange([ft],0.15);
+ plot($('cKnots'),{xr:[0,1],yr,series:[{x:XS,y:ft,color:css('--tgt'),w:1.6,dash:[6,4]},{x:XS,y:XS.map(nu.ev),color:css('--poly'),w:2.2},{x:XS,y:XS.map(na.ev),color:css('--relu'),w:2.2},{x:ku,ticks:true,color:css('--poly'),tl:8},{x:ka,ticks:true,color:css('--relu'),tl:16}],label:'dashed: target'});
+}
+['ktg','kN'].forEach(i=>$(i).addEventListener('input',drawKnots));watch($('cKnots'),drawKnots);
+
+/* ---------- 2D ---------- */
+const viridis=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+const cmap=t=>{t=Math.max(0,Math.min(1,t))*4;const i=Math.min(3,Math.floor(t)),u=t-i,a=viridis[i],b=viridis[i+1];return[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]};
+const TF=(x,y)=>0.5+0.35*Math.sin(5*x)*Math.cos(4*y)+0.15*x;
+const TCTL={
+ half:[['ang','direction angle (deg)',0,360,1,30],['th','offset θ',-1.2,0.2,0.01,-0.6],['lam','steepness λ (log)',0,3,0.01,0.7],['phi','shift φ',-6,6,0.1,0]],
+ ridge:[['w','steepness w (log)',0.5,2.7,0.01,1.5],['a','a',0,1,0.01,0.35],['b','b',0,1,0.01,0.65]],
+ cross:[['w','steepness w (log)',0.5,2.7,0.01,1.5],['a','a',0,1,0.01,0.35],['b','b',0,1,0.01,0.65]],
+ tower:[['w','steepness w (log)',0.5,2.7,0.01,1.5],['W','threshold steepness W',1,40,0.5,12],['a','a',0,1,0.01,0.35],['b','b',0,1,0.01,0.65]],
+ towers:[['k','towers per side k',2,24,1,8],['wk','steepness w·h',2,30,0.5,10],['W','threshold steepness W',4,40,0.5,20]]};
+let tv={};
+function buildT(){const md=$('tmode').value;tv={};$('tctl').innerHTML=TCTL[md].map(([id,l,a,b,s,v])=>`<label for="t_${id}">${l} <b id="t_${id}v"></b></label><input id="t_${id}" type="range" min="${a}" max="${b}" step="${s}" value="${v}">`).join('');
+ for(const [id] of TCTL[md])$('t_'+id).addEventListener('input',draw2d);draw2d()}
+function field(md,g){
+ const S=(z)=>sig(z);
+ if(md==='half'){const an=g.ang*Math.PI/180,wx=Math.cos(an),wy=Math.sin(an),l=10**g.lam;return{fn:(x,y)=>S(l*(wx*x+wy*y+g.th)+g.phi),rng:[0,1],neu:1}}
+ const w=10**g.w,a=Math.min(g.a,g.b),b=Math.max(g.a,g.b),r=t=>S(w*(t-a))-S(w*(t-b));
+ if(md==='ridge')return{fn:(x,y)=>r(x),rng:[0,1],neu:2};
+ if(md==='cross')return{fn:(x,y)=>r(x)+r(y),rng:[0,2],neu:4};
+ if(md==='tower')return{fn:(x,y)=>S(g.W*(r(x)+r(y)-1.5)),rng:[0,1],neu:5};
+ const k=g.k,h=1/k,wv=g.wk/h,c=[];for(let i=0;i<k;i++)c.push((i+0.5)*h);
+ const R=t=>c.map(ci=>S(wv*(t-ci+h/2))-S(wv*(t-ci-h/2)));
+ return{fn:(x,y)=>{const rx=R(x),ry=R(y);let s=0;for(let i=0;i<k;i++)for(let j=0;j<k;j++)s+=TF(c[i],c[j])*S(g.W*(rx[i]+ry[j]-1.5));return s},rng:[0,1],neu:k*k+4*k,tf:true}}
+function draw2d(){
+ const md=$('tmode').value,g={};for(const [id,,,,,]of TCTL[md]){g[id]=+$('t_'+id).value;$('t_'+id+'v').textContent=g[id]}
+ const F=field(md,g),cv=$('c2d'),r=cv.getBoundingClientRect(),n=md==='towers'?110:220,cx=cv.getContext('2d');
+ cv.width=n;cv.height=n;const im=cx.createImageData(n,n);let err=0;
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+0.5)/n,y=1-(j+0.5)/n,v=F.fn(x,y);if(F.tf)err=Math.max(err,Math.abs(v-TF(x,y)));const col=cmap((v-F.rng[0])/(F.rng[1]-F.rng[0])),p=4*(j*n+i);im.data[p]=col[0];im.data[p+1]=col[1];im.data[p+2]=col[2];im.data[p+3]=255}
+ cx.putImageData(im,0,0);cv.style.imageRendering='auto';
+ let html=`<table><tr><td>hidden neurons</td><td class="n">${F.neu}</td></tr><tr><td>colour scale</td><td class="n">${F.rng[0]} (purple) to ${F.rng[1]} (yellow)</td></tr>`;
+ if(md==='half'){const l=10**g.lam;html+=`<tr><td>λ</td><td class="n">${l.toFixed(1)}</td></tr><tr><td>value on the line, σ(φ)</td><td class="n">${sig(g.phi).toFixed(3)}</td></tr>`}
+ if(md==='cross')html+=`<tr><td>value on the arms</td><td class="n">≈ 1</td></tr><tr><td>value on the square</td><td class="n">≈ 2</td></tr>`;
+ if(md==='towers')html+=`<tr><td>‖f − G‖∞ on the grid</td><td class="n">${fmt(err)}</td></tr><tr><td>layers</td><td class="n">2 hidden</td></tr>`;
+ $('tread').innerHTML=html+'<tr><td>domain</td><td class="n">[0,1]², x right, y up</td></tr></table>'+(md==='towers'?'<p class="note">Target f(x,y) = 0.5 + 0.35 sin(5x) cos(4y) + 0.15x. Layer 1: 2k neurons per axis (4k in total, shared); layer 2: one neuron per tower (k²). Raise k and the steepness to reduce the error.</p>':md==='half'?'<p class="note">Raise λ: the field tends to 1 on one side, 0 on the other and σ(φ) on the line. This is the limit γ in the proof that sigmoidal functions are discriminatory.</p>':'');
+}
+$('tmode').addEventListener('change',buildT);buildT();
+
+/* ---------- charges: discriminatory property ---------- */
+const MU={checker:[[.25,.25,-1],[.75,.25,1],[.25,.75,1],[.75,.75,-1]],third:[1,-3,3,-1].map((c,i)=>[.1+.8*i/3,.5,c]),dipole:[[.35,.4,1],[.6,.65,-1]],none:[]};
+let mu=MU.checker.map(q=>[...q]);
+const act=(a,z,l)=>a==='sig'?sig(l*z):a==='relu'?relu(z):z*z;
+const cell=(c,i,j,a,b)=>{const x=Math.round(i*a),y=Math.round(j*b);c.fillRect(x,y,Math.round((i+1)*a)-x,Math.round((j+1)*b)-y)};
+const snap=v=>Math.abs(v)<1e-9?0:v;
+const reading=(a,an,s,l)=>{const ux=Math.cos(an),uy=Math.sin(an);let r=0;for(const [x,y,c] of mu)r+=c*act(a,ux*x+uy*y-s,l);return snap(r)};
+function drawCharges(){
+ const a=$('cact').value,deg=+$('cang').value,an=deg*Math.PI/180,s=+$('coff').value,l=+$('clam').value;
+ $('cangv').textContent=deg;$('coffv').textContent=s;$('clamv').textContent=l;$('clam').disabled=a!=='sig';
+ const {c,W,H}=setup($('cCh')),n=90,ux=Math.cos(an),uy=Math.sin(an),val=[];let mx=0;
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=act(a,ux*(i+.5)/n+uy*(1-(j+.5)/n)-s,l);val.push(v);mx=Math.max(mx,v)}
+ const k=a==='sig'?1:(mx||1);
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){c.fillStyle=`rgba(232,121,12,${(.45*val[j*n+i]/k).toFixed(3)})`;cell(c,i,j,W/n,H/n)}
+ const px=s*ux,py=s*uy;c.strokeStyle='#e8790c';c.lineWidth=2.5;c.beginPath();c.moveTo((px-3*uy)*W,(1-py-3*ux)*H);c.lineTo((px+3*uy)*W,(1-py+3*ux)*H);c.stroke();
+ for(const [x,y,q] of mu){c.beginPath();c.arc(x*W,(1-y)*H,Math.min(22,10+3*Math.abs(q)),0,7);c.fillStyle=q>0?'#c8102e':'#1f3fbf';c.fill();c.fillStyle='#fff';c.font='600 14px "Fira Sans",sans-serif';c.textAlign='center';c.fillText((q>0?'+':'−')+Math.abs(q),x*W,(1-y)*H+5)}
+ const m=setup($('cMap')),nx=120,ny=100,R=[];let big=0;
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const v=reading(a,2*Math.PI*(i+.5)/nx,1.5-3*(j+.5)/ny,l);R.push(v);big=Math.max(big,Math.abs(v))}
+ if(big>0)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const t=R[j*nx+i]/big;if(!t)continue;m.c.fillStyle=`rgba(${t>0?'200,16,46':'31,63,191'},${Math.abs(t).toFixed(3)})`;cell(m.c,i,j,m.W/nx,m.H/ny)}
+ m.c.strokeStyle=css('--ink');m.c.lineWidth=2.5;m.c.beginPath();m.c.arc(deg/360*m.W,(1.5-s)/3*m.H,7,0,7);m.c.stroke();
+ const r=reading(a,an,s,l);$('cr1').textContent=fmt(r);$('cr2').textContent=fmt(big);
+ $('crt').textContent=!mu.length?'μ = 0: every neuron reads 0, as it must.':big===0?'μ ≠ 0, but no neuron can see it: this activation is not discriminatory.':Math.abs(r)<1e-3*big?'This neuron is blind to μ, but others see it: look for colour in the map.':'This neuron sees μ.'}
+['cact','cang','coff','clam'].forEach(i=>$(i).addEventListener('input',drawCharges));
+$('cm').addEventListener('input',()=>{mu=MU[$('cm').value].map(q=>[...q]);drawCharges()});
+const at=(e,el)=>{const r=el.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r.width]};
+$('cCh').addEventListener('click',e=>{const [x,v,w]=at(e,$('cCh')),y=1-v,i=mu.findIndex(q=>Math.hypot(q[0]-x,q[1]-y)*w<20);if(i>=0)mu.splice(i,1);else mu.push([x,y,+$('cs').value]);drawCharges()});
+$('cMap').addEventListener('click',e=>{const [x,v]=at(e,$('cMap'));$('cang').value=360*x;$('coff').value=1.5-3*v;drawCharges()});
+watch($('cCh'),drawCharges);watch($('cMap'),drawCharges);
+
+/* ---------- depth ---------- */
+const tent=u=>2*relu(u)-4*relu(u-0.5);
+function drawDepth(){
+ const m=+$('dm').value;$('dmv').textContent=m;const xs=lin(0,1,4097);
+ const gm=xs.map(x=>{let u=x;for(let i=0;i<m;i++)u=tent(u);return u});
+ plot($('cSaw'),{xr:[0,1],yr:[-0.05,1.1],series:[{x:xs,y:gm,color:css('--blue'),w:1.8}],label:`g_${m}: ${2**m} pieces`});
+ const fm=xs.map(x=>{let u=x,s=x;for(let i=1;i<=m;i++){u=tent(u);s-=u/4**i}return s});let e=0;xs.forEach((x,i)=>e=Math.max(e,Math.abs(fm[i]-x*x)));
+ plot($('cSq'),{xr:[0,1],yr:[-0.05,1.05],series:[{x:xs,y:xs.map(x=>x*x),color:css('--tgt'),w:1.5,dash:[5,4]},{x:xs,y:fm,color:css('--relu'),w:2}],label:`f_${m} vs x²`});
+ $('dq1').textContent=fmt(e);$('dq2').textContent=fmt(2**(-2*m-2));$('dq3').textContent=String(Math.ceil(1/Math.sqrt(4*2**(-2*m-2))));
+ const deep=2*m,shallow=2**m-1,mx=Math.log10(Math.max(shallow,deep)+1)||1;
+ $('dbars').innerHTML=[['deep (m layers)',deep],['shallow (1 layer)',shallow]].map(([l,v])=>`<div class="b"><span>${l}</span><div class="t" style="width:${Math.max(2,100*Math.log10(v+1)/mx)}%;background:${l.startsWith('deep')?'var(--blue)':'var(--relu)'}"></div><span style="text-align:right">${v}</span></div>`).join('');
+}
+function drawTable(){const m=+$('dk').value;$('dkv').textContent=m;const big=v=>v<1e5?String(Math.floor(v)):v.toExponential(1);
+ $('dtab').innerHTML=`<tr><th>layers</th><th class="n">neurons</th></tr><tr><td>${m} (deep)</td><td class="n">${2*m} suffice</td></tr>`+[1,2,4,8].filter(L=>L<m).map(L=>`<tr><td>${L}</td><td class="n">more than ${big(L===1?2**(m-2):L/2*2**((m-2)/L))}</td></tr>`).join('')}
+$('dk').addEventListener('input',drawTable);drawTable();
+$('dm').addEventListener('input',drawDepth);watch($('cSaw'),drawDepth);watch($('cSq'),drawDepth);
+
+/* ---------- glued Taylor polynomials ---------- */
+/* f = A·Im(e^((−1+bi)x)) + cubic part: the k-th derivative multiplies by (−1+bi)^k */
+const TY={smooth:{A:.6,b:5,p:[x=>.4+.8*x**3,x=>2.4*x*x,x=>4.8*x,()=>4.8]},osc:{A:1,b:12,p:[]}};
+const deriv=(g,x,k)=>{const r=Math.hypot(1,g.b)**k,ph=k*Math.atan2(g.b,-1);return g.A*r*Math.exp(-x)*Math.sin(g.b*x+ph)+(g.p[k]?g.p[k](x):0)};
+function glued(g,M,d){const h=1/M,co=[];for(let i=0;i<=M;i++){const a=[];let q=1;for(let k=0;k<=d;k++){if(k)q*=k;a.push(deriv(g,i*h,k)/q)}co.push(a)}
+ const loc=(i,x)=>{let v=0;for(let k=d;k>=0;k--)v=v*(x-i*h)+co[i][k];return v};
+ return{loc,ev:x=>{const i=Math.min(M-1,Math.floor(x*M)),t=x*M-i;return(1-t)*loc(i,x)+t*loc(i+1,x)}}}
+const p1=(f,M)=>x=>{const i=Math.min(M-1,Math.floor(x*M)),t=x*M-i;return(1-t)*f(i/M)+t*f((i+1)/M)};
+function drawTaylor(){
+ const g=TY[$('ytg').value],f=T[$('ytg').value].f,M=+$('yM').value,d=+$('yd').value;$('yMv').textContent=M;$('ydv').textContent=d;
+ const G=glued(g,M,d),ft=XS.map(f),yr=yrange([ft],.25),ser=[],cols=['--sig','--cheb','--blue','--poly'],u=(yr[1]-yr[0])*.14;
+ ser.push({x:XS,y:ft,color:css('--tgt'),w:1.6,dash:[6,4]},{x:XS,y:XS.map(G.ev),color:css('--relu'),w:2.6});
+ if(M<=12)for(let i=0;i<=M;i++){const xs=lin(Math.max(0,(i-1)/M),Math.min(1,(i+1)/M),60),col=css(cols[i%4]);ser.push({x:xs,y:xs.map(x=>G.loc(i,x)),color:col,w:1.3},{x:xs,y:xs.map(x=>yr[0]+u*Math.max(0,1-Math.abs(x*M-i))),color:col,w:1.3,dash:[3,3]})}
+ plot($('cTay'),{xr:[0,1],yr,series:ser,label:M<=12?'dashed: f   red: glued   thin: Tᵢ, hats below':'dashed: f   red: glued'});
+ const e=supErr(f,G.ev),eh=supErr(f,p1(f,M));$('ye1').textContent=fmt(e);$('ye2').textContent=fmt(eh);
+ let lo=1,hi=1;while(hi<1e7&&supHat(f,hi)>e)hi*=2;lo=hi/2;while(hi-lo>1){const q=Math.floor((lo+hi)/2);supHat(f,q)>e?lo=q:hi=q}
+ $('ye3').textContent=hi>=1e6?'more than 10⁶':'≈ '+Math.max(1,hi)}
+/* sup error of P1 interpolation: exact sampling for few cells, h²/8·max|f″| for many */
+function supHat(f,M){if(M<=200)return supErr(f,p1(f,M));const g=TY[$('ytg').value];let m=0;for(let i=0;i<=1000;i++)m=Math.max(m,Math.abs(deriv(g,i/1000,2)));return m/(8*M*M)}
+['ytg','yM','yd'].forEach(i=>$(i).addEventListener('input',drawTaylor));watch($('cTay'),drawTaylor);
+
+/* ---------- train ---------- */
+const XT=lin(0,1,200);let net=null,run=false,raf=0,lossH=[];
+function initNet(){
+ const N=+$('rN').value,act=$('ract').value;$('rNv').textContent=N;
+ const W=[],B=[],A=[];for(let j=0;j<N;j++){const sgn=Math.random()<0.5?-1:1,mag=act==='relu'?1+Math.random():3+6*Math.random(),u=Math.random();W.push(sgn*mag);B.push(-sgn*mag*u);A.push((Math.random()*2-1)/Math.sqrt(N))}
+ net={N,act,W,B,A,c:0,it:0,m:new Float64Array(3*N+1),v:new Float64Array(3*N+1)};lossH=[];run=false;$('rgo').textContent='Train';drawTrain();
+}
+const fwd=(nt,x)=>{let s=nt.c;for(let j=0;j<nt.N;j++){const z=nt.W[j]*x+nt.B[j];s+=nt.A[j]*(nt.act==='relu'?relu(z):sig(z))}return s};
+function step(nt,f,lr){
+ const N=nt.N,g=new Float64Array(3*N+1),Mn=XT.length;let L=0;
+ for(const x of XT){let y=nt.c;const a=new Float64Array(N),d=new Float64Array(N);
+  for(let j=0;j<N;j++){const z=nt.W[j]*x+nt.B[j];if(nt.act==='relu'){a[j]=relu(z);d[j]=z>0?1:0}else{const s=sig(z);a[j]=s;d[j]=s*(1-s)}y+=nt.A[j]*a[j]}
+  const r=y-f(x);L+=r*r;const q=2*r/Mn;
+  for(let j=0;j<N;j++){g[j]+=q*a[j];const dz=q*nt.A[j]*d[j];g[N+j]+=dz*x;g[2*N+j]+=dz}g[3*N]+=q}
+ nt.it++;const b1=0.9,b2=0.999,P=[nt.A,nt.W,nt.B];
+ for(let k=0;k<3*N+1;k++){nt.m[k]=b1*nt.m[k]+(1-b1)*g[k];nt.v[k]=b2*nt.v[k]+(1-b2)*g[k]*g[k];const u=lr*(nt.m[k]/(1-b1**nt.it))/(Math.sqrt(nt.v[k]/(1-b2**nt.it))+1e-8);
+  if(k===3*N)nt.c-=u;else P[Math.floor(k/N)][k%N]-=u}
+ return L/Mn}
+function construct(){const f=T[$('rtg').value].f,N=net.N;return net.act==='relu'?hatsNet(f,lin(0,1,N+1)):stepsNet(f,N,5)}
+function drawTrain(){
+ const f=T[$('rtg').value].f,cn=construct(),ft=XS.map(f),tr=XS.map(x=>fwd(net,x)),cs=XS.map(cn.ev),yr=yrange([ft],0.25);
+ plot($('cTrain'),{xr:[0,1],yr,series:[{x:XS,y:ft,color:css('--tgt'),w:1.6,dash:[6,4]},{x:XS,y:cs,color:css('--cheb'),w:2},{x:XS,y:tr,color:css(net.act==='relu'?'--relu':'--sig'),w:2.6}],label:'dashed: f   green: constructed   bold: trained'});
+ const rms=ev=>Math.sqrt(XE.reduce((s,x)=>s+(f(x)-ev(x))**2,0)/XE.length);
+ $('r1').textContent=fmt(supErr(f,cn.ev));$('r2').textContent=fmt(supErr(f,x=>fwd(net,x)));
+ $('r3').textContent=fmt(rms(cn.ev));$('r4').textContent=fmt(rms(x=>fwd(net,x)));
+ $('r5').textContent=fmt(cn.maxw);$('r6').textContent=fmt(Math.max(...net.W.map(Math.abs),...net.A.map(Math.abs),...net.B.map(Math.abs)));$('r7').textContent=net.it;
+ const lx=lossH.map((_,i)=>i+1);
+ plot($('cLoss'),{xr:[1,Math.max(10,lossH.length)],yr:[1e-7,10],logy:true,logx:true,series:[{x:lx,y:lossH,color:css('--blue'),w:2}],label:'training loss (MSE) vs iteration'});
+}
+function loop(){if(!run)return;const f=T[$('rtg').value].f,lr=10**(+$('rlr').value);for(let i=0;i<40;i++){lossH.push(step(net,f,lr))}
+ drawTrain();if(net.it>=20000){run=false;$('rgo').textContent='Train';return}raf=requestAnimationFrame(loop)}
+$('rgo').addEventListener('click',()=>{run=!run;$('rgo').textContent=run?'Pause':'Train';if(run)loop()});
+$('rreset').addEventListener('click',()=>{cancelAnimationFrame(raf);initNet()});
+['rN','ract','rtg'].forEach(i=>$(i).addEventListener('input',()=>{cancelAnimationFrame(raf);initNet()}));
+$('rlr').addEventListener('input',()=>{$('rlrv').textContent=(10**+$('rlr').value).toExponential(1)});$('rlrv').textContent=(10**+$('rlr').value).toExponential(1);
+initNet();watch($('cTrain'),drawTrain);watch($('cLoss'),drawTrain);
+const themeObs=new MutationObserver(()=>{drawStep();drawApprox();drawKnots();draw2d();drawCharges();drawDepth();drawTaylor();drawTrain()});
+themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SGD and its Variants: Interactive Demos</title>
+<meta name="claude:search" content="Interactive demos on stochastic gradient descent: the region of confusion, mini-batch variance, learning-rate schedules, an optimizer race and adaptive step sizes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the Beamer "Madrid" look carried to the web. Navy title bar,
+   one tab per demo, controls in a toolbar block, large figures below. */
+:root{
+  --structure:#3333b2;
+  --structure-dark:#191959;
+  --block-bg:#e9e9f3;
+  --page:#f7f7fb;
+  --ink:#1b1b2e;
+  --muted:#5b5b78;
+  --line:#c9c9de;
+  --panel:#ffffff;
+  --alert:#b3261e;
+  --ok:#1f7a3a;
+  --font-display:"Fira Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-body:"Fira Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"Fira Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --structure:#7d7dff;--structure-dark:#0e0e33;--block-bg:#1d1d33;--page:#111120;
+    --ink:#e6e6f4;--muted:#a3a3c4;--line:#34345a;--panel:#17172a;--alert:#ff8a80;--ok:#7bd88f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --structure:#7d7dff;--structure-dark:#0e0e33;--block-bg:#1d1d33;--page:#111120;
+  --ink:#e6e6f4;--muted:#a3a3c4;--line:#34345a;--panel:#17172a;--alert:#ff8a80;--ok:#7bd88f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5}
+header{background:#3333b2;color:#fff;padding:18px clamp(16px,4vw,40px) 0}
+header h1{font-family:var(--font-display);font-weight:500;font-size:1.55rem;margin:0;text-wrap:balance}
+header p{margin:4px 0 14px;opacity:.85;font-size:.92rem}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px 8px 0 0;font-size:.92rem;background:rgba(255,255,255,.08)}
+nav a[aria-current="page"]{background:var(--page);color:var(--ink);font-weight:500}
+nav a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+main{padding:20px clamp(16px,3vw,36px) 40px;max-width:1400px;margin:0 auto}
+section.demo{display:none}
+section.demo.active{display:block}
+h2{font-family:var(--font-display);font-weight:500;font-size:1.3rem;margin:0 0 6px;text-wrap:balance}
+h4{margin:0 0 4px;font-weight:500;font-size:.95rem}
+.lead{max-width:90ch;color:var(--muted);margin:0 0 14px}
+.grid{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:18px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.block{background:var(--block-bg);border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.block>h3{margin:0;background:var(--structure);color:#fff;font-weight:400;font-size:.95rem;padding:5px 12px}
+.block.alert>h3{background:var(--alert)}
+.block.example>h3{background:var(--ok)}
+.block>.body{padding:10px 12px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.toolbar .body{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 18px;align-items:end}
+.ctrl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin-bottom:6px;font-size:.88rem}
+.ctrl output{font-family:var(--font-mono);font-size:.82rem;color:var(--structure);font-variant-numeric:tabular-nums}
+.ctrl input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--structure)}
+select,input[type=number]{font:inherit;font-size:.86rem;padding:3px 6px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-size:.88rem;border:1px solid var(--structure);background:var(--structure);color:#fff;padding:6px 14px;border-radius:6px;cursor:pointer}
+button.secondary{background:transparent;color:var(--structure)}
+button[aria-pressed="true"]{background:var(--structure);color:#fff}
+button[aria-pressed="false"]{background:transparent;color:var(--structure)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--structure);outline-offset:2px}
+.seg{display:inline-flex;gap:0;margin:0 0 14px}
+.seg button{border-radius:0}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0}
+.canvas-wrap{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
+canvas{display:block;width:100%}
+.plots{display:grid;grid-template-columns:1fr;gap:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:1000px){.two,.three{grid-template-columns:1fr}}
+.cap{font-size:.82rem;color:var(--muted);margin:6px 4px 0}
+ul.try{margin:0;padding-left:18px;font-size:.88rem}
+ul.try li{margin:3px 0}
+dl.legend{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:.86rem;align-items:center}
+dl.legend dt{white-space:nowrap}
+dl.legend dd{margin:0}
+.ln{display:inline-block;width:26px;height:0;border-top:2.5px solid;vertical-align:middle}
+.ln.dash{border-top-style:dashed}
+.tick{display:inline-block;width:2px;height:12px;background:var(--muted);vertical-align:middle;margin:0 12px}
+table.opt{border-collapse:collapse;width:100%;font-size:.84rem}
+table.opt td,table.opt th{padding:3px 4px;text-align:left;border-bottom:1px solid var(--line)}
+table.opt input[type=number]{width:78px;font-family:var(--font-mono);font-size:.8rem}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+.stats{font-family:var(--font-mono);font-size:.82rem;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:.75rem;margin-left:4px}
+.pill.bad{background:var(--alert);color:#fff}
+.panel-title{font-size:.9rem;font-weight:500;margin:0 0 4px 4px}
+.explain{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:900px){.explain{grid-template-columns:1fr}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+:root{--structure:#3333b2;--block-bg:#e7e7f8;--page:#f4f5fa;--ink:#1b1c2e;--muted:#5b5e78;--line:#dadced;--panel:#ffffff;--alert:#c23b3b;--ok:#11847a;--font-display:"IBM Plex Serif",Georgia,serif;--font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--structure:#8f8fff;--block-bg:#25264a;--page:#11121c;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--panel:#1a1b29;--alert:#ff7b72;--ok:#3cc9b6}}
+:root[data-theme="dark"]{--structure:#8f8fff;--block-bg:#25264a;--page:#11121c;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--panel:#1a1b29;--alert:#ff7b72;--ok:#3cc9b6}
+
+body{font-size:16px}
+header{background:transparent;color:var(--ink);max-width:1400px;margin:0 auto;padding:40px clamp(16px,3vw,36px) 10px}
+header h1{font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px}
+header p{opacity:1;color:var(--muted);font-size:1rem;margin:0 0 16px}
+h2{font-weight:600;font-size:23px}
+nav{gap:8px}
+nav a{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13.5px}
+nav a:hover{border-color:var(--structure);color:var(--structure)}
+nav a[aria-current="page"]{background:var(--structure);border-color:var(--structure);color:#fff;font-weight:500}
+nav a:focus-visible{outline:2px solid var(--structure);outline-offset:2px}
+.block>h3{font-weight:500}
+</style>
+</head>
+<body>
+<header>
+  <a class="hub-back" href="index.html">← All demos</a>
+  <h1>Stochastic Gradient Descent and its Variants</h1>
+  <p>Interactive demos for <em>Numerical Analysis for Machine Learning</em></p>
+  <nav id="tabs">
+    <a href="#confusion" data-tab="confusion">1 · Region of confusion</a>
+    <a href="#minibatch" data-tab="minibatch">2 · Mini-batch variance</a>
+    <a href="#schedules" data-tab="schedules">3 · Learning-rate schedules</a>
+    <a href="#race" data-tab="race">4 · Optimizer race</a>
+    <a href="#adaptive" data-tab="adaptive">5 · Adaptive step sizes</a>
+  </nav>
+</header>
+<main>
+
+<!-- ===================================================== 1 -->
+<section class="demo" id="sec-confusion">
+  <h2>Region of confusion</h2>
+  <p class="lead">Least squares f(x) = (1/n) Σ ½(aᵢᵀx − bᵢ)². Far from the solution all stochastic gradients agree; inside the region of confusion they disagree, and SGD with a constant step bounces around x*.</p>
+  <div class="seg" role="group" aria-label="View">
+    <button id="v-2d" aria-pressed="true">2D simulation</button>
+    <button id="v-1d" aria-pressed="false">1D parabolas</button>
+  </div>
+
+  <!-- 2D simulation -->
+  <div id="view-2d" class="stack">
+    <div class="block toolbar"><h3>Parameters</h3><div class="body">
+      <div class="ctrl"><label for="d-n">Samples n (lines)</label><output id="d-n-o"></output><input type="range" id="d-n" min="3" max="30" value="8"></div>
+      <div class="ctrl"><label for="d-noise">Noise in bᵢ</label><output id="d-noise-o"></output><input type="range" id="d-noise" min="0" max="2" step="0.05" value="0.5"></div>
+      <div class="ctrl"><label for="d-alpha">Step α (× 1/L)</label><output id="d-alpha-o"></output><input type="range" id="d-alpha" min="0.05" max="1.8" step="0.05" value="0.6"></div>
+      <div class="ctrl"><label for="d-t0">Decreasing: αₜ = α·t₀/(t₀+t), t₀</label><output id="d-t0-o"></output><input type="range" id="d-t0" min="1" max="200" value="20"></div>
+      <div class="ctrl"><label for="d-beta">Momentum β</label><output id="d-beta-o"></output><input type="range" id="d-beta" min="0" max="0.95" step="0.05" value="0.5"></div>
+      <div class="ctrl"><label for="d-T">Iterations</label><output id="d-T-o"></output><input type="range" id="d-T" min="50" max="2000" step="50" value="400"></div>
+      <div class="ctrl"><label for="d-speed">Animation speed (steps/frame)</label><output id="d-speed-o"></output><input type="range" id="d-speed" min="1" max="20" value="2"></div>
+      <div class="row"><button id="d-play">Play</button><button class="secondary" id="d-reset">Restart</button><button class="secondary" id="d-new">New data</button></div>
+    </div></div>
+    <div class="three">
+      <div class="canvas-wrap"><p class="panel-title">Constant step α</p><canvas id="d-c0" height="360" style="cursor:crosshair"></canvas></div>
+      <div class="canvas-wrap"><p class="panel-title">Decreasing step αₜ = α·t₀/(t₀+t)</p><canvas id="d-c1" height="360" style="cursor:crosshair"></canvas></div>
+      <div class="canvas-wrap"><p class="panel-title">Momentum (heavy ball), constant α</p><canvas id="d-c2" height="360" style="cursor:crosshair"></canvas></div>
+    </div>
+    <div class="explain">
+      <div class="canvas-wrap"><canvas id="d-loss" height="260"></canvas><p class="cap">f(xₜ) − f* on a log scale for the three runs. All three use the same sequence of sampled indices.</p></div>
+      <div class="block"><h3>How to read the panels</h3><div class="body">
+        <dl class="legend">
+          <dt><span class="ln" style="border-color:#888"></span></dt><dd>Level sets of f (ellipses around x*).</dd>
+          <dt><span class="ln dash" style="border-color:#888"></span></dt><dd>Lines aᵢᵀx = bᵢ: the minimisers of the single fᵢ. The gradient ∇fᵢ(x) is orthogonal to its line and points away from it.</dd>
+          <dt><span class="sw" style="background:rgba(217,48,37,.25)"></span></dt><dd>Region of confusion: points where 0 lies in the convex hull of the ∇fᵢ(x), so no direction decreases all fᵢ at once.</dd>
+          <dt><span class="ln" style="border-color:#e8710a;border-top-width:4px"></span></dt><dd>The line of the sample drawn at the current step, and the step taken (arrow).</dd>
+          <dt><span class="sw" style="background:#000;border-radius:50%"></span></dt><dd>x*. Click a panel to move the starting point.</dd>
+        </dl>
+        <p class="cap">Try: α = 1.2/L (bigger ball), then lower t₀ (the decreasing step slows down too early), then noise = 0 (all lines meet at x*, σ*² = 0, and constant-step SGD converges linearly).</p>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- 1D view -->
+  <div id="view-1d" class="grid" hidden>
+    <div class="stack">
+      <div class="block"><h3>Problem</h3><div class="body">
+        <div class="ctrl"><label for="c-n">Samples n</label><output id="c-n-o"></output><input type="range" id="c-n" min="3" max="60" value="8"></div>
+        <div class="ctrl"><label for="c-spread">Spread of the xᵢ*</label><output id="c-spread-o"></output><input type="range" id="c-spread" min="0" max="8" step="0.1" value="4"></div>
+        <div class="ctrl"><label for="c-x0">Starting point x₀</label><output id="c-x0-o"></output><input type="range" id="c-x0" min="-30" max="30" step="0.5" value="-24"></div>
+        <div class="row"><button class="secondary" id="c-newdata">New data</button></div>
+      </div></div>
+      <div class="block"><h3>Algorithm</h3><div class="body">
+        <div class="ctrl"><label for="c-gamma">Stepsize γ₀ (× 1/μ)</label><output id="c-gamma-o"></output><input type="range" id="c-gamma" min="0.02" max="1.9" step="0.02" value="0.2"></div>
+        <div class="ctrl"><label for="c-sched">Schedule</label>
+          <select id="c-sched"><option value="const">constant γₜ = γ₀</option><option value="inv">γₜ = γ₀ / (1 + t/50)</option><option value="sqrt">γₜ = γ₀ / √(1 + t/50)</option><option value="step">÷10 every 150 steps</option></select></div>
+        <div class="ctrl"><label for="c-samp">Sampling</label>
+          <select id="c-samp"><option value="with">with replacement</option><option value="rr">random reshuffling</option></select></div>
+        <div class="ctrl"><label for="c-m">Mini-batch size m</label><output id="c-m-o"></output><input type="range" id="c-m" min="1" max="60" value="1"></div>
+        <div class="ctrl"><label for="c-T">Iterations T</label><output id="c-T-o"></output><input type="range" id="c-T" min="50" max="2000" step="50" value="600"></div>
+        <div class="row"><button id="c-run">Animate</button><button class="secondary" id="c-reset">Reset</button></div>
+      </div></div>
+    </div>
+    <div class="plots">
+      <div class="canvas-wrap"><canvas id="c-plot1" height="320"></canvas>
+        <p class="cap">Dashed: the individual fᵢ. Solid: f. Red band: region of confusion [min xᵢ*, max xᵢ*]. Dots: the last SGD iterates.</p></div>
+      <div class="canvas-wrap"><canvas id="c-plot2" height="260"></canvas>
+        <p class="cap">|xₜ − x*|² on a log scale: one SGD run, the mean of 100 runs, full-batch GD with the same γ, and the exact stationary value for a constant step with replacement.</p></div>
+      <div class="stats" id="c-stats"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== 2 -->
+<section class="demo" id="sec-minibatch">
+  <h2>Mini-batch gradients: variance versus batch size</h2>
+  <p class="lead">n fixed gradient vectors ∇fᵢ in 2D (one point x). A mini-batch averages m of them. With replacement the variance is σ²/m; without replacement it is multiplied by the finite-population factor (n−m)/(n−1) and vanishes at m = n.</p>
+  <div class="stack">
+    <div class="block toolbar"><h3>Setup</h3><div class="body">
+      <div class="ctrl"><label for="b-n">Samples n</label><output id="b-n-o"></output><input type="range" id="b-n" min="4" max="100" value="20"></div>
+      <div class="ctrl"><label for="b-m">Batch size m</label><output id="b-m-o"></output><input type="range" id="b-m" min="1" max="20" value="10"></div>
+      <div class="ctrl"><label for="b-K">Batches drawn</label><output id="b-K-o"></output><input type="range" id="b-K" min="200" max="4000" step="100" value="1500"></div>
+      <div class="row"><button id="b-draw">Draw again</button></div>
+    </div></div>
+    <div class="two">
+      <div class="canvas-wrap"><p class="panel-title">With replacement</p><canvas id="b-w" height="480"></canvas><p class="stats" id="b-sw"></p></div>
+      <div class="canvas-wrap"><p class="panel-title">Without replacement</p><canvas id="b-wo" height="480"></canvas><p class="stats" id="b-swo"></p></div>
+    </div>
+    <p class="cap">Grey crosses: the n single gradients ∇fᵢ. Coloured dots: mini-batch gradients g̃. Black dot: the full gradient ∇f. Ellipse: 2 standard deviations predicted by the formula. Both panels use the same axes; move m towards n and the right cloud collapses onto ∇f.</p>
+    <div class="canvas-wrap"><canvas id="b-plot2" height="260"></canvas><p class="cap">Quantitative check of the two formulas: mean squared error E‖g̃ − ∇f‖² against m (log–log). Dots are measured, lines are the formulas.</p></div>
+  </div>
+</section>
+
+<!-- ===================================================== 3 -->
+<section class="demo" id="sec-schedules">
+  <h2>Learning-rate schedules</h2>
+  <p class="lead">Robbins–Monro: Σγₜ = ∞ and Σγₜ² &lt; ∞. In deep learning, step decay, cosine and warm-up are the usual choices. The lower plot runs SGD on a 1D least-squares problem (10 samples) with each schedule.</p>
+  <div class="stack">
+    <div class="block toolbar"><h3>Parameters</h3><div class="body">
+      <div class="ctrl"><label for="s-g0">Peak γ₀ (× 1/μ)</label><output id="s-g0-o"></output><input type="range" id="s-g0" min="0.05" max="1.5" step="0.05" value="0.8"></div>
+      <div class="ctrl"><label for="s-T">Total steps T</label><output id="s-T-o"></output><input type="range" id="s-T" min="100" max="3000" step="100" value="1000"></div>
+      <div class="ctrl"><label for="s-w">Warm-up steps</label><output id="s-w-o"></output><input type="range" id="s-w" min="0" max="300" step="10" value="50"></div>
+      <div class="ctrl"><label for="s-k">t₀ in γ₀/(1+t/t₀)</label><output id="s-k-o"></output><input type="range" id="s-k" min="1" max="300" value="30"></div>
+      <div class="ctrl"><label for="s-steps">Step decay: ÷10 at</label><output id="s-steps-o"></output><input type="range" id="s-steps" min="0.2" max="0.9" step="0.05" value="0.5"></div>
+    </div></div>
+    <div class="canvas-wrap"><canvas id="s-plot1" height="300"></canvas><p class="cap">γₜ / γ₀ for each schedule.</p></div>
+    <div class="canvas-wrap"><canvas id="s-plot2" height="340"></canvas><p class="cap">|xₜ − x*|², mean of 50 SGD runs (m = 1). Constant: stuck at the noise floor. 1/t with a small t₀: decays too fast and stalls. Cosine and step decay: the final drop in γ lowers the floor.</p></div>
+  </div>
+</section>
+
+<!-- ===================================================== 4 -->
+<section class="demo" id="sec-race">
+  <h2>Optimizer race on 2D test functions</h2>
+  <p class="lead">Same start, one stochastic gradient per step: g = ∇f(x) + σ·ξ with ξ ~ N(0, I). Click on the map to move the starting point. Each method keeps its own learning rate; compare them at their own best value.</p>
+  <div class="grid">
+    <div class="stack">
+      <div class="block"><h3>Landscape</h3><div class="body">
+        <div class="ctrl"><label for="r-fn">Function</label>
+          <select id="r-fn">
+            <option value="slide44">Slides: ½(x₁² + 10x₂²), GD vs heavy ball</option>
+            <option value="quad">Ill-conditioned quadratic (κ = 25)</option>
+            <option value="rquad">Rotated quadratic (κ = 25)</option>
+            <option value="rosen">Rosenbrock</option>
+            <option value="saddle">Saddle point</option>
+            <option value="himmel">Himmelblau</option>
+          </select></div>
+        <div class="ctrl"><label for="r-noise">Gradient noise σ</label><output id="r-noise-o"></output><input type="range" id="r-noise" min="0" max="3" step="0.05" value="0"></div>
+        <div class="ctrl"><label for="r-T">Iterations</label><output id="r-T-o"></output><input type="range" id="r-T" min="10" max="2000" step="10" value="300"></div>
+        <div class="row"><button id="r-run">Animate</button><button class="secondary" id="r-defaults">Default parameters</button></div>
+      </div></div>
+      <div class="block"><h3>Methods</h3><div class="body">
+        <table class="opt" id="r-table"><thead><tr><th></th><th>Method</th><th>γ</th><th>final f − f*</th></tr></thead><tbody></tbody></table>
+        <div class="ctrl" style="margin-top:8px"><label for="r-beta">Momentum β (also Adam β₁)</label><output id="r-beta-o"></output><input type="range" id="r-beta" min="0" max="0.99" step="0.0001" value="0.9"></div>
+        <div class="ctrl"><label for="r-rho">RMSprop / Adadelta ρ</label><output id="r-rho-o"></output><input type="range" id="r-rho" min="0.5" max="0.999" step="0.001" value="0.9"></div>
+        <div class="ctrl"><label for="r-b2">Adam β₂</label><output id="r-b2-o"></output><input type="range" id="r-b2" min="0.9" max="0.9999" step="0.0001" value="0.999"></div>
+        <p class="cap">Momentum is the heavy ball xₜ₊₁ = xₜ − γ∇f(xₜ) + β(xₜ − xₜ₋₁). For Adadelta, γ multiplies the update (as in PyTorch); ε = 10⁻⁶.</p>
+      </div></div>
+      <div class="block example"><h3>Things to try</h3><div class="body"><ul class="try">
+        <li>Slides case: SGD here is plain GD (σ = 0) with γ = 0.18, which zig-zags. Heavy ball uses the optimal γ = 4/(√L+√μ)², β = ((√κ−1)/(√κ+1))².</li>
+        <li>Axis-aligned vs rotated quadratic: per-coordinate methods help only when the ill-conditioning is aligned with the axes.</li>
+        <li>Saddle: start on the x-axis with σ = 0, then add noise.</li>
+        <li>Raise σ: every method stalls at a noise floor.</li>
+      </ul></div></div>
+    </div>
+    <div class="plots">
+      <div class="canvas-wrap"><canvas id="r-map" height="460" style="cursor:crosshair"></canvas><p class="cap">Level sets of f, equally spaced in log(f − f*). Darker = lower. Black star: start. White diamonds: minimisers.</p></div>
+      <div class="canvas-wrap"><canvas id="r-loss" height="260"></canvas><p class="cap">f(xₜ) − f* on a log scale.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== 5 -->
+<section class="demo" id="sec-adaptive">
+  <h2>Adaptive step sizes on a sparse problem</h2>
+  <p class="lead">Linear regression with two weights. Feature 1 is present in every sample (a bias). Feature 2 is present only with probability p, like a rare word in a text. Sample i: f_i(w) = ½(w₁ + w₂ zᵢ − yᵢ)², with zᵢ ∈ {0, 1}, P(zᵢ = 1) = p, and yᵢ = w₁* + w₂* zᵢ + noise, with w* = (1, 2). The rare weight w₂ receives a gradient only when zᵢ = 1.</p>
+  <div class="stack">
+    <div class="block toolbar"><h3>Parameters</h3><div class="body">
+      <div class="ctrl"><label for="a-p">p: frequency of the rare feature</label><output id="a-p-o"></output><input type="range" id="a-p" min="0.01" max="1" step="0.01" value="0.05"></div>
+      <div class="ctrl"><label for="a-noise">Noise in the targets yᵢ</label><output id="a-noise-o"></output><input type="range" id="a-noise" min="0" max="1" step="0.01" value="0.2"></div>
+      <div class="ctrl"><label for="a-T">Iterations</label><output id="a-T-o"></output><input type="range" id="a-T" min="200" max="5000" step="100" value="2000"></div>
+      <div class="ctrl"><label for="a-gs">γ for SGD</label><output id="a-gs-o"></output><input type="range" id="a-gs" min="0.005" max="0.5" step="0.005" value="0.05"></div>
+      <div class="ctrl"><label for="a-ga">γ for Adagrad</label><output id="a-ga-o"></output><input type="range" id="a-ga" min="0.05" max="2" step="0.05" value="0.5"></div>
+      <div class="ctrl"><label for="a-gr">γ for RMSprop and Adam</label><output id="a-gr-o"></output><input type="range" id="a-gr" min="0.001" max="0.2" step="0.001" value="0.02"></div>
+      <div class="ctrl"><label for="a-rho">RMSprop ρ</label><output id="a-rho-o"></output><input type="range" id="a-rho" min="0.5" max="0.999" step="0.001" value="0.9"></div>
+      <div class="ctrl"><label for="a-b1">Adam β₁</label><output id="a-b1-o"></output><input type="range" id="a-b1" min="0" max="0.99" step="0.01" value="0.9"></div>
+      <div class="ctrl"><label for="a-b2">Adam β₂</label><output id="a-b2-o"></output><input type="range" id="a-b2" min="0.9" max="0.9999" step="0.0001" value="0.999"></div>
+      <div class="row"><button id="a-draw">New samples</button></div>
+    </div></div>
+    <div class="seg" role="group" aria-label="Quantity shown">
+      <button id="a-show-err" aria-pressed="true">Show: error per weight</button>
+      <button id="a-show-lr" aria-pressed="false">Show: effective step size</button>
+    </div>
+    <div class="two">
+      <div class="canvas-wrap"><p class="panel-title">SGD: xₜ₊₁ = xₜ − γ gₜ</p><canvas id="a-p0" height="250"></canvas></div>
+      <div class="canvas-wrap"><p class="panel-title">Adagrad: sₜ = sₜ₋₁ + gₜ², step γ/(√sₜ + ε)</p><canvas id="a-p1" height="250"></canvas></div>
+      <div class="canvas-wrap"><p class="panel-title">RMSprop: sₜ = ρsₜ₋₁ + (1−ρ)gₜ², step γ/(√sₜ + ε)</p><canvas id="a-p2" height="250"></canvas></div>
+      <div class="canvas-wrap"><p class="panel-title">Adam: step γ/(√v̂ₜ + ε) applied to m̂ₜ</p><canvas id="a-p3" height="250"></canvas></div>
+    </div>
+    <div class="explain">
+      <div class="block"><h3>How to read the four panels</h3><div class="body">
+        <dl class="legend">
+          <dt><span class="ln" style="border-color:#3333b2"></span></dt><dd><b>w₁</b>, the frequent weight: it receives a gradient at every step.</dd>
+          <dt><span class="ln dash" style="border-color:#e8710a"></span></dt><dd><b>w₂</b>, the rare weight: it receives a gradient only when the rare feature appears.</dd>
+          <dt><span class="tick"></span></dt><dd>Grey ticks along the bottom: the steps where the rare feature appeared.</dd>
+        </dl>
+        <p class="cap"><b>Error per weight</b> shows |wⱼ,ₜ − wⱼ*| (log scale). <b>Effective step size</b> shows the multiplier applied to coordinate j: γ for SGD, γ/(√sⱼ,ₜ + ε) for Adagrad and RMSprop, γ/(√v̂ⱼ,ₜ + ε) for Adam. It is undefined until the coordinate has received its first gradient. With noisy targets the gradients stay of size ≈ noise, and Adagrad's step on w₂ stays larger than its step on w₁.</p>
+      </div></div>
+      <div class="block example"><h3>What to observe</h3><div class="body"><ul class="try">
+        <li><b>SGD</b>: w₂ moves only on the rare steps, about 1/p times slower than w₁. A larger γ would help w₂ but makes w₁ noisy.</li>
+        <li><b>Adagrad</b>: s₂ grows slowly because gradients on w₂ are rare, so w₂ keeps a larger step. Both steps decay like 1/√t.</li>
+        <li><b>RMSprop</b>: between rare events s₂ decays geometrically (factor ρ per step), so the step on w₂ jumps up. This makes the next rare update very large.</li>
+        <li><b>Adam</b>: the same normalisation, but the update uses the moving average m̂ₜ. w₂ keeps moving for a while after each rare gradient.</li>
+        <li>Set p = 1: both features are always present and the per-coordinate advantage disappears.</li>
+        <li>Set the noise to 0 (interpolation): all errors go to 0 linearly; the effective steps of RMSprop and Adam then grow, because the gradients themselves vanish.</li>
+      </ul></div></div>
+    </div>
+    <h2 style="margin-top:10px">Adam's bias correction</h2>
+    <div class="explain">
+      <div class="canvas-wrap"><canvas id="a-bias" height="300"></canvas></div>
+      <div class="block"><h3>What is plotted</h3><div class="body">
+        <p style="margin:0 0 6px;font-size:.88rem">A constant gradient gₜ = 1, so the ideal Adam step is exactly γ. The plot shows |Δxₜ|/γ for the first 5000 steps (log scales), with the β₁, β₂ chosen above.</p>
+        <dl class="legend">
+          <dt><span class="ln" style="border-color:#e8710a"></span></dt><dd><b>No correction</b>: mₜ/√vₜ. The first step is (1−β₁)/√(1−β₂) times too large (3.2 for the defaults).</dd>
+          <dt><span class="ln" style="border-color:#8e44ad"></span></dt><dd><b>Only m corrected</b>: m̂ₜ/√vₜ. The first step is 1/√(1−β₂) times too large (32 for the defaults).</dd>
+          <dt><span class="ln" style="border-color:#3333b2"></span></dt><dd><b>Both corrected</b>: m̂ₜ/√v̂ₜ = 1 from the first step.</dd>
+        </dl>
+        <p class="cap">mₜ and vₜ start at 0. After t+1 steps they equal (1−β₁ᵗ⁺¹) and (1−β₂ᵗ⁺¹) times the true moments; the corrections divide these factors out. With β₂ = 0.999 the bias in vₜ lasts for thousands of steps.</p>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+let RENDER_confusion,RENDER_minibatch,RENDER_schedules,RENDER_race,RENDER_adaptive;
+/* ---------------------------------------------------------------- utils */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function makeRng(seed){const u=mulberry32(seed);let spare=null;
+  return {u, int:n=>Math.floor(u()*n), normal(){ if(spare!==null){const s=spare;spare=null;return s;}
+    let a,b,r;do{a=2*u()-1;b=2*u()-1;r=a*a+b*b;}while(r>=1||r===0);const f=Math.sqrt(-2*Math.log(r)/r);spare=b*f;return a*f;}};}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id);
+const reduced=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function bindRange(id,fmt,cb){const el=$(id),o=$(id+"-o");const upd=()=>{if(o)o.textContent=fmt?fmt(+el.value):el.value;};upd();
+  el.addEventListener("input",()=>{upd();cb&&cb();});return el;}
+const fmtE=v=>(v===0?"0":(Math.abs(v)>=0.01&&Math.abs(v)<1e4)?(+v.toPrecision(3)).toString():v.toExponential(2));
+const PAL=["#3333b2","#e8710a","#1f9d55","#d93025","#8e44ad","#00897b","#c2185b","#795548"];
+function isDark(){const t=document.documentElement.dataset.theme;return t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);}
+
+/* ---------------------------------------------------------------- plotting */
+function setupCanvas(cv,hOverride){const dpr=window.devicePixelRatio||1;const w=cv.clientWidth||600;const h=hOverride||+cv.getAttribute("height");
+  cv.style.height=h+"px";cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);const ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);return {ctx,w,h,dpr};}
+function niceTicks(a,b,n){const span=b-a;if(!(span>0))return[a];const step0=span/n;const mag=Math.pow(10,Math.floor(Math.log10(step0)));
+  const st=[1,2,5,10].map(k=>k*mag).find(s=>s>=step0);const out=[];for(let v=Math.ceil(a/st)*st;v<=b+1e-12*span;v+=st)out.push(+v.toFixed(12));return out;}
+/* series: {x,y,color,width,dash,label,mark,alpha,r} */
+function linePlot(cv,series,o={}){
+  const {ctx,w,h}=setupCanvas(cv);const ink=css("--ink"),muted=css("--muted"),line=css("--line");
+  const m={l:58,r:o.legendRight?(o.legendWidth||160):14,t:12,b:o.xlabel?40:24};
+  const tf=v=>o.logy?Math.log10(Math.max(v,1e-300)):v; const txf=v=>o.logx?Math.log10(v):v;
+  let xmin,xmax,ymin,ymax;
+  {let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;
+    for(const s of series)for(let i=0;i<s.x.length;i++){const X=txf(s.x[i]),Y=tf(s.y[i]);if(!isFinite(X)||!isFinite(Y))continue;a=Math.min(a,X);b=Math.max(b,X);c=Math.min(c,Y);d=Math.max(d,Y);}
+    xmin=o.xmin!==undefined?txf(o.xmin):a; xmax=o.xmax!==undefined?txf(o.xmax):b;
+    ymin=o.ymin!==undefined?tf(o.ymin):c; ymax=o.ymax!==undefined?tf(o.ymax):d;
+    if(!isFinite(ymin)||!isFinite(ymax)){ymin=0;ymax=1;} if(!isFinite(xmin)||!isFinite(xmax)){xmin=0;xmax=1;}
+    if(ymax-ymin<1e-12){ymax+=0.5;ymin-=0.5;}
+    if(!o.logy&&o.ymax===undefined){const pad=0.05*(ymax-ymin);ymax+=pad;if(o.ymin===undefined)ymin-=pad;}}
+  if(o.logy){ymin=Math.floor(ymin);ymax=Math.ceil(ymax);if(o.maxDecades&&ymax-ymin>o.maxDecades)ymin=ymax-o.maxDecades;if(ymax===ymin)ymax+=1;}
+  if(o.equal){const pw=w-m.l-m.r,ph=h-m.t-m.b;const sc=Math.max((xmax-xmin)/pw,(ymax-ymin)/ph);const cx=(xmin+xmax)/2,cy=(ymin+ymax)/2;
+    xmin=cx-sc*pw/2;xmax=cx+sc*pw/2;ymin=cy-sc*ph/2;ymax=cy+sc*ph/2;}
+  const X=v=>m.l+(txf(v)-xmin)/(xmax-xmin)*(w-m.l-m.r); const Y=v=>h-m.b-(tf(v)-ymin)/(ymax-ymin)*(h-m.t-m.b);
+  ctx.clearRect(0,0,w,h);ctx.font="11px "+css("--font-body");
+  for(const b of (o.bands||[])){ctx.fillStyle=b.color;const x0=Math.max(m.l,X(b.x0)),x1=Math.min(w-m.r,X(b.x1));if(x1>x0)ctx.fillRect(x0,m.t,x1-x0,h-m.t-m.b);}
+  ctx.strokeStyle=line;ctx.fillStyle=muted;ctx.lineWidth=1;
+  let yt;if(o.logy){yt=[];const step=Math.max(1,Math.ceil((ymax-ymin)/8));for(let v=ymin;v<=ymax;v+=step)yt.push(v);}else yt=niceTicks(ymin,ymax,5);
+  ctx.textAlign="right";ctx.textBaseline="middle";
+  for(const v of yt){const yy=h-m.b-(v-ymin)/(ymax-ymin)*(h-m.t-m.b);ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(m.l,yy);ctx.lineTo(w-m.r,yy);ctx.stroke();ctx.globalAlpha=1;
+    ctx.fillText(o.logy?("1e"+v):fmtE(v),m.l-6,yy);}
+  const xt=o.logx?Array.from({length:Math.max(0,Math.floor(xmax)-Math.ceil(xmin)+1)},(_,k)=>Math.ceil(xmin)+k):niceTicks(xmin,xmax,6);
+  ctx.textAlign="center";ctx.textBaseline="top";
+  for(const v of xt){const xx=m.l+(v-xmin)/(xmax-xmin)*(w-m.l-m.r);ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,m.t);ctx.lineTo(xx,h-m.b);ctx.stroke();ctx.globalAlpha=1;
+    ctx.fillText(o.logx?fmtE(Math.pow(10,v)):fmtE(v),xx,h-m.b+5);}
+  ctx.strokeStyle=muted;ctx.strokeRect(m.l,m.t,w-m.l-m.r,h-m.t-m.b);
+  if(o.xlabel){ctx.fillStyle=ink;ctx.fillText(o.xlabel,(m.l+w-m.r)/2,h-16);}
+  if(o.ylabel){ctx.save();ctx.translate(13,(m.t+h-m.b)/2);ctx.rotate(-Math.PI/2);ctx.textAlign="center";ctx.fillStyle=ink;ctx.fillText(o.ylabel,0,0);ctx.restore();}
+  ctx.save();ctx.beginPath();ctx.rect(m.l,m.t,w-m.l-m.r,h-m.t-m.b);ctx.clip();
+  if(o.ticksX){ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.beginPath();for(const t of o.ticksX){const xx=X(t);ctx.moveTo(xx,h-m.b);ctx.lineTo(xx,h-m.b-8);}ctx.stroke();}
+  for(const s of series){ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=s.width||1.6;ctx.setLineDash(s.dash||[]);ctx.globalAlpha=s.alpha??1;
+    if(s.mark){for(let i=0;i<s.x.length;i++){const xx=X(s.x[i]),yy=Y(s.y[i]);if(!isFinite(yy)||!isFinite(xx))continue;ctx.beginPath();
+      if(s.mark==="x"){ctx.moveTo(xx-3.5,yy-3.5);ctx.lineTo(xx+3.5,yy+3.5);ctx.moveTo(xx+3.5,yy-3.5);ctx.lineTo(xx-3.5,yy+3.5);ctx.stroke();}
+      else{ctx.arc(xx,yy,s.r||2.5,0,7);ctx.fill();}}}
+    else{ctx.beginPath();let pen=false;for(let i=0;i<s.x.length;i++){const xx=X(s.x[i]),yy=Y(s.y[i]);if(!isFinite(yy)||!isFinite(xx)){pen=false;continue;}
+      const yc=Math.max(-1e4,Math.min(1e4,yy));if(!pen){ctx.moveTo(xx,yc);pen=true;}else ctx.lineTo(xx,yc);}ctx.stroke();}
+    ctx.globalAlpha=1;}
+  ctx.setLineDash([]);
+  for(const v of (o.vlines||[])){ctx.strokeStyle=v.color;ctx.setLineDash(v.dash||[4,3]);ctx.beginPath();ctx.moveTo(X(v.x),m.t);ctx.lineTo(X(v.x),h-m.b);ctx.stroke();}
+  ctx.setLineDash([]);ctx.restore();
+  const leg=series.filter(s=>s.label);
+  if(leg.length&&o.legendRight){ctx.textAlign="left";ctx.textBaseline="middle";
+    leg.forEach((s,k)=>{const yy=m.t+8+k*17;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=2;ctx.setLineDash(s.dash||[]);
+      if(s.mark){ctx.beginPath();ctx.arc(w-m.r+16,yy,3,0,7);ctx.fill();}else{ctx.beginPath();ctx.moveTo(w-m.r+8,yy);ctx.lineTo(w-m.r+26,yy);ctx.stroke();}
+      ctx.setLineDash([]);ctx.fillStyle=ink;ctx.fillText(s.label,w-m.r+32,yy);});}
+  return {X,Y,m,w,h,ctx};
+}
+/* marching squares on a grid F[j*nx+i] (row j from top), draws line segments for level c */
+function contourSegments(F,nx,ny,c,toPx,ctx){
+  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+    const a=F[j*nx+i],b=F[j*nx+i+1],d=F[(j+1)*nx+i],e=F[(j+1)*nx+i+1];
+    const idx=(a>c?8:0)|(b>c?4:0)|(e>c?2:0)|(d>c?1:0);if(idx===0||idx===15)continue;
+    const top=[i+(c-a)/(b-a),j],right=[i+1,j+(c-b)/(e-b)],bottom=[i+(c-d)/(e-d),j+1],left=[i,j+(c-a)/(d-a)];
+    const segs={1:[[left,bottom]],2:[[bottom,right]],3:[[left,right]],4:[[top,right]],5:[[left,top],[bottom,right]],6:[[top,bottom]],7:[[left,top]],
+      8:[[left,top]],9:[[top,bottom]],10:[[left,bottom],[top,right]],11:[[top,right]],12:[[left,right]],13:[[bottom,right]],14:[[left,bottom]]}[idx];
+    for(const [p,q] of segs){const P=toPx(p[0],p[1]),Q=toPx(q[0],q[1]);ctx.moveTo(P[0],P[1]);ctx.lineTo(Q[0],Q[1]);}}
+}
+function arrow(ctx,x0,y0,x1,y1,color,w){ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=w||2;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  const a=Math.atan2(y1-y0,x1-x0),L=Math.min(9,Math.hypot(x1-x0,y1-y0)*0.5);ctx.beginPath();ctx.moveTo(x1,y1);
+  ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+
+/* ================================================================ tabs */
+const TABS=["confusion","minibatch","schedules","race","adaptive"];
+function showTab(){let t=location.hash.replace("#","");if(!TABS.includes(t))t="confusion";
+  document.querySelectorAll("nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.tab===t?"page":"false"));
+  document.querySelectorAll("section.demo").forEach(s=>s.classList.toggle("active",s.id==="sec-"+t));
+  ({confusion:RENDER_confusion,minibatch:RENDER_minibatch,schedules:RENDER_schedules,race:RENDER_race,adaptive:RENDER_adaptive})[t]();}
+window.addEventListener("hashchange",showTab);
+let resizeT;window.addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(showTab,150);});
+
+/* ================================================================ 1D least squares (demos 1 and 3) */
+function makeLSQ(n,spread,seed){const r=makeRng(seed);const a=[],xs=[];
+  for(let i=0;i<n;i++){a.push(0.5+r.u());xs.push(spread*r.normal());}
+  const b=a.map((ai,i)=>ai*xs[i]);let sab=0,saa=0;for(let i=0;i<n;i++){sab+=a[i]*b[i];saa+=a[i]*a[i];}
+  const xstar=sab/saa,mu=saa/n;const c=a.map((ai,i)=>ai*ai*(xs[i]-xstar));const a2=a.map(v=>v*v);
+  return {n,a,b,xs,xstar,mu,L:mu,c,a2,f:x=>{let s=0;for(let i=0;i<n;i++)s+=0.5*(a[i]*x-b[i])**2;return s/n;},
+    fi:(i,x)=>0.5*(a[i]*x-b[i])**2, gi:(i,x)=>a[i]*(a[i]*x-b[i]), grad:x=>mu*(x-xstar)};}
+function schedFactor(kind,t){switch(kind){case"inv":return 1/(1+t/50);case"sqrt":return 1/Math.sqrt(1+t/50);case"step":return Math.pow(0.1,Math.floor(t/150));default:return 1;}}
+function runSGD1D(P,x0,gamma0,kind,samp,m,T,rng,factorFn){const out=new Float64Array(T+1);let x=x0;out[0]=(x-P.xstar)**2;let perm=[],ptr=P.n;
+  for(let t=0;t<T;t++){let g=0;
+    for(let k=0;k<m;k++){let i;
+      if(samp==="rr"){if(ptr>=P.n){perm=Array.from({length:P.n},(_,j)=>j);for(let j=P.n-1;j>0;j--){const q=rng.int(j+1);[perm[j],perm[q]]=[perm[q],perm[j]];}ptr=0;}i=perm[ptr++];}
+      else i=rng.int(P.n);g+=P.gi(i,x);}
+    g/=m;const gam=gamma0*(factorFn?factorFn(t):schedFactor(kind,t));x-=gam*g;out[t+1]=(x-P.xstar)**2;
+    if(!isFinite(x)||Math.abs(x)>1e8){for(let s=t+2;s<=T;s++)out[s]=NaN;break;}}
+  return {err:out,xlast:x};}
+
+/* ================================================================ demo 1a: 2D simulation */
+const D={seed:4,P:null,runs:null,k:0,anim:null,start:null};
+function makeLS2(n,noise,seed){const r=makeRng(seed);const A=[],b=[];
+  for(let i=0;i<n;i++){const th=Math.PI*(i+0.15+0.7*r.u())/n,rad=0.6+0.8*r.u();A.push([rad*Math.cos(th),rad*Math.sin(th)]);}
+  for(let i=0;i<n;i++)b.push(noise*r.normal()*Math.hypot(A[i][0],A[i][1]));
+  let h11=0,h12=0,h22=0,r1=0,r2=0;for(let i=0;i<n;i++){const [p,q]=A[i];h11+=p*p/n;h12+=p*q/n;h22+=q*q/n;r1+=p*b[i]/n;r2+=q*b[i]/n;}
+  const det=h11*h22-h12*h12;const xs=[(h22*r1-h12*r2)/det,(h11*r2-h12*r1)/det];
+  const f=(x,y)=>{let s=0;for(let i=0;i<n;i++)s+=0.5*(A[i][0]*x+A[i][1]*y-b[i])**2;return s/n;};
+  const gi=(i,x,y)=>{const r=A[i][0]*x+A[i][1]*y-b[i];return [A[i][0]*r,A[i][1]*r];};
+  const Lmax=Math.max(...A.map(a=>a[0]*a[0]+a[1]*a[1]));
+  // eigen of H
+  const tr=h11+h22,dd=Math.sqrt(Math.max(0,(h11-h22)**2/4+h12*h12));const l1=tr/2+dd,l2=tr/2-dd;
+  const ang=Math.atan2(l1-h11,h12||1e-12);
+  return {n,A,b,xs,f,fs:f(xs[0],xs[1]),gi,Lmax,mu:l2,eig:[l1,l2],ang};}
+function dParams(){return {n:+$("d-n").value,noise:+$("d-noise").value,af:+$("d-alpha").value,t0:+$("d-t0").value,beta:+$("d-beta").value,T:+$("d-T").value};}
+function dCompute(){const p=dParams();D.P=makeLS2(p.n,p.noise,D.seed);const P=D.P;
+  const W=Math.max(1.2,0.8+2.4*p.noise);D.W=W;
+  if(!D.start)D.start=[P.xs[0]+0.85*W,P.xs[1]+0.7*W];
+  const rng=makeRng(D.seed*13+7);const idx=[];for(let t=0;t<p.T;t++)idx.push(rng.int(P.n));D.idx=idx;
+  const alpha=p.af/P.Lmax;D.alpha=alpha;
+  const runs=[[],[],[]];
+  for(let k=0;k<3;k++){let x=D.start[0],y=D.start[1],vx=0,vy=0;runs[k].push([x,y,-1]);
+    for(let t=0;t<p.T;t++){const g=P.gi(idx[t],x,y);let a=alpha;if(k===1)a=alpha*p.t0/(p.t0+t);
+      if(k===2){vx=p.beta*vx+a*g[0];vy=p.beta*vy+a*g[1];x-=vx;y-=vy;}else{x-=a*g[0];y-=a*g[1];}
+      if(!isFinite(x)||Math.abs(x)>1e6){runs[k].diverged=true;break;}
+      runs[k].push([x,y,idx[t]]);}}
+  D.runs=runs;
+  // confusion mask grid (0 in convex hull of gradients <=> max angular gap <= pi)
+  const N=220;D.mask={N,data:new Uint8Array(N*N)};
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=P.xs[0]-W+2*W*(i+0.5)/N,y=P.xs[1]+W-2*W*(j+0.5)/N;
+    const angs=[];for(let q=0;q<P.n;q++){const g=P.gi(q,x,y);if(g[0]*g[0]+g[1]*g[1]<1e-18)continue;angs.push(Math.atan2(g[1],g[0]));}
+    angs.sort((u,v)=>u-v);let gap=0;for(let q=0;q<angs.length;q++){const nx=q+1<angs.length?angs[q+1]:angs[0]+2*Math.PI;gap=Math.max(gap,nx-angs[q]);}
+    D.mask.data[j*N+i]=(angs.length>1&&gap<=Math.PI)?1:0;}
+}
+function dDrawPanel(k){const cv=$("d-c"+k);const {ctx,w,h}=setupCanvas(cv,cv.clientWidth);const P=D.P,W=D.W;
+  const cx=P.xs[0],cy=P.xs[1];const X=x=>(x-(cx-W))/(2*W)*w,Y=y=>((cy+W)-y)/(2*W)*h;
+  ctx.fillStyle=css("--panel");ctx.fillRect(0,0,w,h);
+  // confusion region
+  const N=D.mask.N;ctx.fillStyle="rgba(217,48,37,0.16)";
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++)if(D.mask.data[j*N+i])ctx.fillRect(i*w/N,j*h/N,w/N+0.6,h/N+0.6);
+  // level sets: ellipses
+  ctx.strokeStyle=isDark()?"rgba(200,200,255,0.35)":"rgba(60,60,120,0.35)";ctx.lineWidth=1;
+  const [l1,l2]=P.eig,an=P.ang;
+  for(let q=0;q<9;q++){const c=0.02*Math.pow(2.2,q);const r1=Math.sqrt(2*c/l1),r2=Math.sqrt(2*c/l2);ctx.beginPath();
+    for(let s=0;s<=80;s++){const th=2*Math.PI*s/80;const u=r1*Math.cos(th),v=r2*Math.sin(th);
+      const x=cx+u*Math.cos(an)-v*Math.sin(an),y=cy+u*Math.sin(an)+v*Math.cos(an);s?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y));}ctx.stroke();}
+  // lines a_i^T x = b_i
+  const run=D.runs[k];const kk=Math.min(D.k,run.length-1);const cur=run[kk][2];
+  for(let i=0;i<P.n;i++){const [p,q]=P.A[i];let pts;
+    if(Math.abs(q)>Math.abs(p)){const x0=cx-W,x1=cx+W;pts=[[x0,(P.b[i]-p*x0)/q],[x1,(P.b[i]-p*x1)/q]];}
+    else{const y0=cy-W,y1=cy+W;pts=[[(P.b[i]-q*y0)/p,y0],[(P.b[i]-q*y1)/p,y1]];}
+    const on=(i===cur);ctx.strokeStyle=on?"#e8710a":css("--muted");ctx.lineWidth=on?3:1;ctx.setLineDash(on?[]:[5,4]);ctx.globalAlpha=on?1:0.7;
+    ctx.beginPath();ctx.moveTo(X(pts[0][0]),Y(pts[0][1]));ctx.lineTo(X(pts[1][0]),Y(pts[1][1]));ctx.stroke();}
+  ctx.setLineDash([]);ctx.globalAlpha=1;
+  // path
+  const col=["#3333b2","#1f9d55","#8e44ad"][k];
+  ctx.strokeStyle=col;ctx.globalAlpha=0.25;ctx.lineWidth=1;ctx.beginPath();for(let t=0;t<=kk;t++){const [x,y]=run[t];t?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y));}ctx.stroke();
+  ctx.globalAlpha=1;const from=Math.max(0,kk-40);ctx.lineWidth=1.6;ctx.beginPath();for(let t=from;t<=kk;t++){const [x,y]=run[t];t>from?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y));}ctx.stroke();
+  if(kk>0){const [x0,y0]=run[kk-1],[x1,y1]=run[kk];arrow(ctx,X(x0),Y(y0),X(x1),Y(y1),"#e8710a",2.5);}
+  ctx.fillStyle=col;ctx.beginPath();ctx.arc(X(run[kk][0]),Y(run[kk][1]),5,0,7);ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=1.2;ctx.stroke();
+  ctx.fillStyle="#000";ctx.beginPath();ctx.arc(X(cx),Y(cy),4.5,0,7);ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();
+  ctx.fillStyle=css("--ink");ctx.font="12px "+css("--font-body");ctx.textAlign="left";ctx.textBaseline="top";
+  const fv=P.f(run[kk][0],run[kk][1])-P.fs;ctx.fillText(`t = ${kk}   f − f* = ${fmtE(Math.max(fv,0))}`+(run.diverged?"  (diverged: lower α)":""),8,8);
+  cv.onclick=e=>{const r=cv.getBoundingClientRect();D.start=[cx-W+2*W*(e.clientX-r.left)/r.width,cy+W-2*W*(e.clientY-r.top)/r.height];dReset();};
+}
+function dDraw(){for(let k=0;k<3;k++)dDrawPanel(k);const P=D.P;const names=["constant α","decreasing αₜ","momentum"],cols=["#3333b2","#1f9d55","#8e44ad"];
+  const series=D.runs.map((run,k)=>{const n=Math.min(D.k,run.length-1)+1;const xs=[],ys=[];for(let t=0;t<n;t++){xs.push(t);ys.push(Math.max(P.f(run[t][0],run[t][1])-P.fs,1e-16));}
+    return {x:xs,y:ys,color:cols[k],width:1.8,label:names[k]};});
+  linePlot($("d-loss"),series,{logy:true,maxDecades:12,xmin:0,xmax:+$("d-T").value,xlabel:"iteration t",ylabel:"f(xₜ) − f*",legendRight:true,legendWidth:130});}
+function dReset(){if(D.anim){cancelAnimationFrame(D.anim);D.anim=null;$("d-play").textContent="Play";}dCompute();D.k=reduced()?+$("d-T").value:0;dDraw();}
+function dPlay(){if(D.anim){cancelAnimationFrame(D.anim);D.anim=null;$("d-play").textContent="Play";return;}
+  const T=+$("d-T").value;if(D.k>=T)D.k=0;$("d-play").textContent="Pause";
+  const tick=()=>{D.k=Math.min(T,D.k+(+$("d-speed").value));dDraw();if(D.k<T)D.anim=requestAnimationFrame(tick);else{D.anim=null;$("d-play").textContent="Play";}};tick();}
+["d-n","d-noise","d-alpha","d-t0","d-beta","d-T"].forEach(id=>bindRange(id,id==="d-alpha"?(v=>v.toFixed(2)+"/L"):null,()=>{if(id==="d-n"||id==="d-noise")D.start=null;dReset();}));
+bindRange("d-speed",null,null);
+$("d-play").onclick=dPlay;$("d-reset").onclick=dReset;$("d-new").onclick=()=>{D.seed=Math.floor(Math.random()*1e6);D.start=null;dReset();};
+
+/* ================================================================ demo 1b: 1D */
+const C={seed:7,P:null,anim:null,iter:[]};
+function cParams(){return {n:+$("c-n").value,spread:+$("c-spread").value,x0:+$("c-x0").value,gfac:+$("c-gamma").value,
+  sched:$("c-sched").value,samp:$("c-samp").value,m:Math.min(+$("c-m").value,+$("c-n").value),T:+$("c-T").value};}
+function cCompute(){const p=cParams();C.P=makeLSQ(p.n,p.spread,C.seed);const P=C.P;const gamma=p.gfac/P.L;
+  const rng=makeRng(C.seed*31+1);const iters=[p.x0];let x=p.x0;let perm=[],ptr=P.n;
+  for(let t=0;t<p.T;t++){let g=0;for(let k=0;k<p.m;k++){let i;if(p.samp==="rr"){if(ptr>=P.n){perm=Array.from({length:P.n},(_,j)=>j);for(let j=P.n-1;j>0;j--){const q=rng.int(j+1);[perm[j],perm[q]]=[perm[q],perm[j]];}ptr=0;}i=perm[ptr++];}else i=rng.int(P.n);g+=P.gi(i,x);}
+    g/=p.m;x-=gamma*schedFactor(p.sched,t)*g;iters.push(x);if(!isFinite(x)||Math.abs(x)>1e8)break;}
+  C.iter=iters;
+  const R=100,mean=new Float64Array(p.T+1);const rr=makeRng(C.seed*17+3);
+  for(let r=0;r<R;r++){const e=runSGD1D(P,p.x0,gamma,p.sched,p.samp,p.m,p.T,rr).err;for(let t=0;t<=p.T;t++)mean[t]+=e[t]/R;}
+  C.mean=mean;const gd=new Float64Array(p.T+1);x=p.x0;for(let t=0;t<=p.T;t++){gd[t]=(x-P.xstar)**2;x-=gamma*schedFactor(p.sched,t)*P.grad(x);}C.gd=gd;
+  let Ec2=0,Ea2=0,Ea4=0;for(let i=0;i<P.n;i++){Ec2+=P.c[i]**2/P.n;Ea2+=P.a2[i]/P.n;Ea4+=P.a2[i]**2/P.n;}
+  const den=1-(1-gamma*P.mu)**2-gamma*gamma*(Ea4-Ea2*Ea2)/p.m;C.floor=(den>0)?gamma*gamma*Ec2/p.m/den:NaN;C.sigma2=Ec2;C.p=p;C.gamma=gamma;}
+function cDraw(k){const p=C.p,P=C.P;if(k===undefined)k=C.iter.length-1;
+  const lo=Math.min(...P.xs),hi=Math.max(...P.xs);const R=Math.max(30,Math.abs(p.x0)+2,Math.abs(lo)+3,Math.abs(hi)+3);
+  const xsArr=[];for(let i=0;i<=300;i++)xsArr.push(-R+2*R*i/300);
+  const series=[];const nShow=Math.min(P.n,12);
+  for(let i=0;i<nShow;i++)series.push({x:xsArr,y:xsArr.map(x=>P.fi(i,x)),color:PAL[i%PAL.length],width:1,dash:[4,3],alpha:.55});
+  const fmin=P.f(P.xstar);const ymax=Math.max(fmin*4,P.f(lo-2)*1.3,P.f(hi+2)*1.3,10);
+  series.push({x:xsArr,y:xsArr.map(P.f),color:css("--ink"),width:2.5,label:"f"});
+  const from=Math.max(0,k-40);const tx=C.iter.slice(from,k+1);
+  series.push({x:tx,y:tx.map(P.f),color:"#d93025",mark:"o",r:2.5,alpha:.5});
+  series.push({x:[C.iter[k]],y:[P.f(C.iter[k])],color:"#d93025",mark:"o",r:5,label:"xₜ"});
+  series.push({x:[P.xstar],y:[fmin],color:css("--ink"),mark:"o",r:4,label:"x*"});
+  linePlot($("c-plot1"),series,{xmin:-R,xmax:R,ymin:0,ymax,xlabel:"x",ylabel:"loss",
+    bands:[{x0:lo,x1:hi,color:"rgba(217,48,37,0.10)"},{x0:-R,x1:lo,color:"rgba(31,157,85,0.08)"},{x0:hi,x1:R,color:"rgba(31,157,85,0.08)"}],legendRight:true});
+  const T=p.T,ts=Array.from({length:T+1},(_,t)=>t);const single=Array.from(C.iter.slice(0,k+1),x=>(x-P.xstar)**2);
+  const s2=[{x:ts,y:Array.from(C.gd),color:css("--muted"),width:1.5,label:"GD"},
+    {x:ts.slice(0,single.length),y:single,color:"#e8710a",width:1,alpha:.8,label:"SGD (1 run)"},
+    {x:ts,y:Array.from(C.mean),color:"#3333b2",width:2.2,label:"SGD (mean)"}];
+  if(p.sched==="const"&&p.samp==="with"&&isFinite(C.floor))s2.push({x:[0,T],y:[C.floor,C.floor],color:"#d93025",dash:[6,4],width:1.5,label:"stationary value"});
+  linePlot($("c-plot2"),s2,{logy:true,maxDecades:14,xmin:0,xmax:T,xlabel:"iteration t",ylabel:"|xₜ − x*|²",legendRight:true});
+  const div=!isFinite(C.iter[C.iter.length-1]);
+  $("c-stats").innerHTML=`x* = ${fmtE(P.xstar)} · μ = ${fmtE(P.mu)} · γ = ${fmtE(C.gamma)} · σ*² = ${fmtE(C.sigma2)} · confusion interval [${fmtE(lo)}, ${fmtE(hi)}]`+(div?' <span class="pill bad">diverged: lower γ</span>':"");}
+function cUpdate(){if(C.anim){cancelAnimationFrame(C.anim);C.anim=null;}cCompute();cDraw();}
+["c-n","c-spread","c-x0","c-gamma","c-m","c-T"].forEach(id=>bindRange(id,id==="c-gamma"?(v=>v.toFixed(2)+"/μ"):null,cUpdate));
+["c-sched","c-samp"].forEach(id=>$(id).addEventListener("change",cUpdate));
+$("c-newdata").onclick=()=>{C.seed=Math.floor(Math.random()*1e6);cUpdate();};$("c-reset").onclick=cUpdate;
+$("c-run").onclick=()=>{if(C.anim)cancelAnimationFrame(C.anim);let k=0;const N=C.iter.length-1;const step=Math.max(1,Math.round(N/240));
+  if(reduced()){cDraw();return;}const tick=()=>{k=Math.min(N,k+step);cDraw(k);if(k<N)C.anim=requestAnimationFrame(tick);else C.anim=null;};tick();};
+let view1="2d";
+function setView(v){view1=v;$("v-2d").setAttribute("aria-pressed",v==="2d");$("v-1d").setAttribute("aria-pressed",v==="1d");
+  $("view-2d").hidden=v!=="2d";$("view-1d").hidden=v!=="1d";RENDER_confusion();}
+$("v-2d").onclick=()=>setView("2d");$("v-1d").onclick=()=>setView("1d");
+RENDER_confusion=()=>{if(view1==="2d"){if(!D.runs){dCompute();D.k=reduced()?+$("d-T").value:Math.min(60,+$("d-T").value);}dDraw();}else{if(!C.p)cCompute();cDraw();}};
+
+/* ================================================================ demo 2 */
+const B={seed:11};
+function ellipse(mean,S,k){const a=S[0],b=S[1],d=S[2];const tr=a+d,dd=Math.sqrt(Math.max(0,(a-d)**2/4+b*b));const l1=tr/2+dd,l2=Math.max(tr/2-dd,0);
+  const an=Math.atan2(l1-a,b||1e-12);const xs=[],ys=[];for(let s=0;s<=100;s++){const th=2*Math.PI*s/100;const u=k*Math.sqrt(l1)*Math.cos(th),v=k*Math.sqrt(l2)*Math.sin(th);
+    xs.push(mean[0]+u*Math.cos(an)-v*Math.sin(an));ys.push(mean[1]+u*Math.sin(an)+v*Math.cos(an));}return {xs,ys};}
+function bDraw(){const n=+$("b-n").value;const mEl=$("b-m");mEl.max=n;if(+mEl.value>n)mEl.value=n;$("b-m-o").textContent=mEl.value;
+  const m=+mEl.value,K=+$("b-K").value;const r=makeRng(B.seed);
+  const G=[];for(let i=0;i<n;i++){const u=r.normal(),v=r.normal();G.push([1+1.6*u+0.6*v,0.5+0.7*v]);}
+  const mean=[0,0];G.forEach(g=>{mean[0]+=g[0]/n;mean[1]+=g[1]/n;});
+  const S=[0,0,0];G.forEach(g=>{const dx=g[0]-mean[0],dy=g[1]-mean[1];S[0]+=dx*dx/n;S[1]+=dx*dy/n;S[2]+=dy*dy/n;});const s2=S[0]+S[2];
+  const rr=makeRng(B.seed+99);
+  function batch(mm,repl){let a=0,b=0;if(repl){for(let k=0;k<mm;k++){const g=G[rr.int(n)];a+=g[0];b+=g[1];}}
+    else{const idx=Array.from({length:n},(_,j)=>j);for(let k=0;k<mm;k++){const q=k+rr.int(n-k);[idx[k],idx[q]]=[idx[q],idx[k]];const g=G[idx[k]];a+=g[0];b+=g[1];}}
+    return [a/mm,b/mm];}
+  const cw=[],cwo=[];for(let k=0;k<K;k++){cw.push(batch(m,true));cwo.push(batch(m,false));}
+  const fpc=n>1?(n-m)/(n-1):0;
+  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;G.forEach(g=>{xmin=Math.min(xmin,g[0]);xmax=Math.max(xmax,g[0]);ymin=Math.min(ymin,g[1]);ymax=Math.max(ymax,g[1]);});
+  const pad=0.3;const box={xmin:xmin-pad,xmax:xmax+pad,ymin:ymin-pad,ymax:ymax+pad};
+  const draw=(id,cloud,col,Sc,label)=>{const el=ellipse(mean,Sc,2);
+    linePlot($(id),[{x:G.map(g=>g[0]),y:G.map(g=>g[1]),color:css("--muted"),mark:"x"},
+      {x:cloud.map(g=>g[0]),y:cloud.map(g=>g[1]),color:col,mark:"o",r:1.8,alpha:.35},
+      {x:el.xs,y:el.ys,color:col,width:2},
+      {x:[mean[0]],y:[mean[1]],color:css("--ink"),mark:"o",r:5}],{...box,equal:true,xlabel:"gradient component 1",ylabel:"gradient component 2"});};
+  draw("b-w",cw,"#3333b2",[S[0]/m,S[1]/m,S[2]/m]);
+  draw("b-wo",cwo,"#e8710a",[S[0]/m*fpc,S[1]/m*fpc,S[2]/m*fpc]);
+  const emp=c=>c.reduce((s,g)=>s+(g[0]-mean[0])**2+(g[1]-mean[1])**2,0)/c.length;
+  $("b-sw").textContent=`E‖g̃ − ∇f‖²: measured ${fmtE(emp(cw))}, formula σ²/m = ${fmtE(s2/m)}`;
+  $("b-swo").textContent=`E‖g̃ − ∇f‖²: measured ${fmtE(emp(cwo))}, formula σ²/m·(n−m)/(n−1) = ${fmtE(s2/m*fpc)}`;
+  const ms=[];for(let mm=1;mm<=n;mm=Math.max(mm+1,Math.round(mm*1.3)))ms.push(mm);if(ms[ms.length-1]!==n)ms.push(n);
+  const ew=[],ewo=[];const K2=Math.min(K,1500);for(const mm of ms){let a=0,b=0;for(let k=0;k<K2;k++){const g=batch(mm,true);a+=(g[0]-mean[0])**2+(g[1]-mean[1])**2;
+      const h=batch(mm,false);b+=(h[0]-mean[0])**2+(h[1]-mean[1])**2;}ew.push(a/K2);ewo.push(b/K2);}
+  const mf=[];for(let mm=1;mm<n;mm++)mf.push(mm);
+  linePlot($("b-plot2"),[
+    {x:mf.concat([n]),y:mf.concat([n]).map(mm=>s2/mm),color:"#3333b2",width:1.8,label:"σ²/m"},
+    {x:mf,y:mf.map(mm=>s2/mm*(n-mm)/(n-1)),color:"#e8710a",width:1.8,label:"σ²/m·(n−m)/(n−1)"},
+    {x:ms,y:ew,color:"#3333b2",mark:"o",r:3,label:"measured, with"},
+    {x:ms.filter((_,i)=>ewo[i]>0),y:ewo.filter(v=>v>0),color:"#e8710a",mark:"o",r:3,label:"measured, without"}],
+    {logx:true,logy:true,xlabel:"batch size m (log scale)",ylabel:"E‖g̃ − ∇f‖²",legendRight:true,legendWidth:170,ymin:s2/n/20,ymax:s2*1.5,
+     vlines:[{x:m,color:css("--muted")}]});
+}
+RENDER_minibatch=bDraw;
+bindRange("b-n",null,bDraw);bindRange("b-m",null,bDraw);bindRange("b-K",null,bDraw);
+$("b-draw").onclick=()=>{B.seed=Math.floor(Math.random()*1e6);bDraw();};
+
+/* ================================================================ demo 3 */
+function schedFns(){const T=+$("s-T").value,w=+$("s-w").value,k=+$("s-k").value,sd=+$("s-steps").value;
+  const warm=(t,f)=>t<w?(t+1)/w:f(t);
+  return [
+    {name:"constant",color:css("--muted"),f:t=>1},
+    {name:"γ₀/(1+t/t₀)",color:"#3333b2",f:t=>1/(1+t/k)},
+    {name:"γ₀/√(1+t/t₀)",color:"#00897b",f:t=>1/Math.sqrt(1+t/k)},
+    {name:"step decay",color:"#d93025",f:t=>t<sd*T?1:(t<(sd+(1-sd)/2)*T?0.1:0.01)},
+    {name:"cosine",color:"#1f9d55",f:t=>0.5*(1+Math.cos(Math.PI*t/T))},
+    {name:"warm-up + cosine",color:"#8e44ad",f:t=>warm(t,t=>0.5*(1+Math.cos(Math.PI*(t-w)/Math.max(1,T-w))))}];}
+function sDraw(){const T=+$("s-T").value;const F=schedFns();const ts=Array.from({length:T+1},(_,t)=>t);
+  linePlot($("s-plot1"),F.map(s=>({x:ts,y:ts.map(s.f),color:s.color,width:2,label:s.name})),{xmin:0,xmax:T,ymin:0,ymax:1.05,xlabel:"iteration t",ylabel:"γₜ/γ₀",legendRight:true});
+  const P=makeLSQ(10,4,7);const g0=+$("s-g0").value/P.L;const R=50;
+  const series=F.map(s=>{const mean=new Float64Array(T+1);const rng=makeRng(5);
+    for(let r=0;r<R;r++){const e=runSGD1D(P,-20,g0,"","with",1,T,rng,s.f).err;for(let t=0;t<=T;t++)mean[t]+=e[t]/R;}
+    return {x:ts,y:Array.from(mean),color:s.color,width:2,label:s.name};});
+  linePlot($("s-plot2"),series,{logy:true,maxDecades:10,xmin:0,xmax:T,xlabel:"iteration t",ylabel:"|xₜ − x*|²",legendRight:true});}
+RENDER_schedules=sDraw;
+["s-g0","s-T","s-w","s-k","s-steps"].forEach(id=>bindRange(id,id==="s-g0"?(v=>v.toFixed(2)+"/μ"):(id==="s-steps"?(v=>Math.round(v*100)+"% of T"):null),sDraw));
+
+/* ================================================================ demo 4 */
+const th=Math.PI/5,cs_=Math.cos(th),sn_=Math.sin(th);
+const kap10=Math.sqrt(10);
+const FUNCS={
+  slide44:{name:"slide44",dom:[-0.5,2.3,-1,1],start:[1.9,0.6],fmin:0,mins:[[0,0]],T:40,beta:+(((kap10-1)/(kap10+1))**2).toFixed(4),
+    f:(x,y)=>0.5*(x*x+10*y*y),g:(x,y)=>[x,10*y],
+    lr:{sgd:0.18,mom:+(4/(1+kap10)**2).toFixed(4),nag:0.1,adagrad:0.3,rmsprop:0.05,adadelta:1,adam:0.1}},
+  quad:{name:"quad",dom:[-3,3,-2,2],start:[-2.6,1.4],fmin:0,mins:[[0,0]],
+    f:(x,y)=>0.5*(x*x+25*y*y),g:(x,y)=>[x,25*y],
+    lr:{sgd:0.075,mom:0.008,nag:0.008,adagrad:0.6,rmsprop:0.03,adadelta:1,adam:0.08}},
+  rquad:{name:"rquad",dom:[-3,3,-2,2],start:[-2.6,1.4],fmin:0,mins:[[0,0]],
+    f:(x,y)=>{const u=cs_*x+sn_*y,v=-sn_*x+cs_*y;return 0.5*(u*u+25*v*v);},
+    g:(x,y)=>{const u=cs_*x+sn_*y,v=-sn_*x+cs_*y;const gu=u,gv=25*v;return [cs_*gu-sn_*gv,sn_*gu+cs_*gv];},
+    lr:{sgd:0.075,mom:0.008,nag:0.008,adagrad:0.6,rmsprop:0.03,adadelta:1,adam:0.08}},
+  rosen:{name:"rosen",dom:[-2,2,-1,3],start:[-1.2,1],T:1500,fmin:0,mins:[[1,1]],
+    f:(x,y)=>(1-x)**2+100*(y-x*x)**2,g:(x,y)=>[-2*(1-x)-400*x*(y-x*x),200*(y-x*x)],
+    lr:{sgd:0.0015,mom:0.0003,nag:0.0003,adagrad:0.5,rmsprop:0.003,adadelta:1,adam:0.05}},
+  saddle:{name:"saddle",dom:[-2.5,2.5,-2,2],start:[2.2,0.001],fmin:-0.25,mins:[[0,1],[0,-1]],
+    f:(x,y)=>0.5*x*x+0.25*y**4-0.5*y*y,g:(x,y)=>[x,y**3-y],
+    lr:{sgd:0.1,mom:0.02,nag:0.02,adagrad:0.4,rmsprop:0.02,adadelta:1,adam:0.05}},
+  himmel:{name:"himmel",dom:[-5,5,-5,5],start:[-0.3,-0.9],fmin:0,mins:[[3,2],[-2.805118,3.131312],[-3.779310,-3.283186],[3.584428,-1.848126]],
+    f:(x,y)=>(x*x+y-11)**2+(x+y*y-7)**2,g:(x,y)=>[4*x*(x*x+y-11)+2*(x+y*y-7),2*(x*x+y-11)+4*y*(x+y*y-7)],
+    lr:{sgd:0.01,mom:0.002,nag:0.002,adagrad:1,rmsprop:0.05,adadelta:1,adam:0.1}}};
+const METHODS=[
+  {id:"sgd",name:"SGD",color:"#555577"},{id:"mom",name:"Momentum",color:"#e8710a"},{id:"nag",name:"Nesterov",color:"#d93025"},
+  {id:"adagrad",name:"Adagrad",color:"#1f9d55"},{id:"rmsprop",name:"RMSprop",color:"#00897b"},{id:"adadelta",name:"Adadelta",color:"#8e44ad"},{id:"adam",name:"Adam",color:"#3333b2"}];
+const RC={start:null,paths:null,anim:null,bg:null,bgKey:""};
+function rFn(){return FUNCS[$("r-fn").value];}
+function buildTable(){const tb=$("r-table").querySelector("tbody");tb.innerHTML="";
+  METHODS.forEach(M=>{const tr=document.createElement("tr");
+    tr.innerHTML=`<td><input type="checkbox" id="r-on-${M.id}" checked aria-label="show ${M.name}"></td><td><span class="sw" style="background:${M.color}"></span>${M.name}</td>`+
+      `<td><input type="number" id="r-lr-${M.id}" step="any" min="0" aria-label="learning rate ${M.name}"></td><td class="stats" id="r-res-${M.id}"></td>`;
+    tb.appendChild(tr);});
+  METHODS.forEach(M=>{$("r-on-"+M.id).addEventListener("change",rUpdate);$("r-lr-"+M.id).addEventListener("change",rUpdate);});}
+function setDefaults(){const F=rFn();METHODS.forEach(M=>$("r-lr-"+M.id).value=F.lr[M.id]);RC.start=F.start.slice();
+  $("r-T").value=F.T||300;$("r-T-o").textContent=$("r-T").value;$("r-beta").value=F.beta??0.9;$("r-beta-o").textContent=$("r-beta").value;}
+function runOpt(id,F,lr,T,beta,rho,b2,sigma,rng,start){
+  let x=start[0],y=start[1];const P=[[x,y]];const noisy=(a,b)=>{const g=F.g(a,b);return [g[0]+sigma*rng.normal(),g[1]+sigma*rng.normal()];};
+  let v=[0,0],s=[0,0],m=[0,0],d=[0,0];const eps=1e-8,epsD=1e-6;
+  for(let t=0;t<T;t++){let g,dx=[0,0];
+    if(id==="nag"){g=noisy(x-beta*v[0],y-beta*v[1]);}else g=noisy(x,y);
+    switch(id){
+      case"sgd":dx=[-lr*g[0],-lr*g[1]];break;
+      case"mom":case"nag":v=[beta*v[0]+lr*g[0],beta*v[1]+lr*g[1]];dx=[-v[0],-v[1]];break;
+      case"adagrad":s=[s[0]+g[0]*g[0],s[1]+g[1]*g[1]];dx=[-lr*g[0]/(Math.sqrt(s[0])+eps),-lr*g[1]/(Math.sqrt(s[1])+eps)];break;
+      case"rmsprop":s=[rho*s[0]+(1-rho)*g[0]*g[0],rho*s[1]+(1-rho)*g[1]*g[1]];dx=[-lr*g[0]/(Math.sqrt(s[0])+eps),-lr*g[1]/(Math.sqrt(s[1])+eps)];break;
+      case"adadelta":{s=[rho*s[0]+(1-rho)*g[0]*g[0],rho*s[1]+(1-rho)*g[1]*g[1]];
+        const u=[-Math.sqrt(d[0]+epsD)/Math.sqrt(s[0]+epsD)*g[0],-Math.sqrt(d[1]+epsD)/Math.sqrt(s[1]+epsD)*g[1]];
+        d=[rho*d[0]+(1-rho)*u[0]*u[0],rho*d[1]+(1-rho)*u[1]*u[1]];dx=[lr*u[0],lr*u[1]];break;}
+      case"adam":{const b1=beta;m=[b1*m[0]+(1-b1)*g[0],b1*m[1]+(1-b1)*g[1]];s=[b2*s[0]+(1-b2)*g[0]*g[0],b2*s[1]+(1-b2)*g[1]*g[1]];
+        const c1=1-Math.pow(b1,t+1),c2=1-Math.pow(b2,t+1);
+        dx=[-lr*(m[0]/c1)/(Math.sqrt(s[0]/c2)+eps),-lr*(m[1]/c1)/(Math.sqrt(s[1]/c2)+eps)];break;}}
+    x+=dx[0];y+=dx[1];P.push([x,y]);
+    if(!isFinite(x)||!isFinite(y)||Math.abs(x)>1e6||Math.abs(y)>1e6){P.diverged=true;break;}}
+  return P;}
+function rCompute(){if(!RC.start)setDefaults();const F=rFn();const T=+$("r-T").value,beta=+$("r-beta").value,rho=+$("r-rho").value,b2=+$("r-b2").value,sigma=+$("r-noise").value;
+  RC.paths={};METHODS.forEach((M,k)=>{if(!$("r-on-"+M.id).checked)return;const lr=+$("r-lr-"+M.id).value;
+    RC.paths[M.id]=runOpt(M.id,F,lr,T,beta,rho,b2,sigma,makeRng(1000+k),RC.start);});}
+function mapHeight(F,w){const [x0,x1,y0,y1]=F.dom;return Math.round(Math.max(260,Math.min(560,w*(y1-y0)/(x1-x0))));}
+function bgLayer(F,w,h,dpr){const key=[F.name,w,h,dpr,isDark()].join("|");if(RC.bgKey===key)return RC.bg;
+  const W=Math.round(w*dpr),H=Math.round(h*dpr);const off=document.createElement("canvas");off.width=W;off.height=H;const c=off.getContext("2d");
+  const [x0,x1,y0,y1]=F.dom;
+  // fine grid for colors and contours
+  const nx=Math.min(520,Math.round(w*1.2)),ny=Math.max(40,Math.round(nx*h/w));const G=new Float64Array(nx*ny);let lo=Infinity,hi=-Infinity;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=x0+i/(nx-1)*(x1-x0),y=y1-j/(ny-1)*(y1-y0);const v=Math.log(Math.max(F.f(x,y)-F.fmin,0)+1e-4);G[j*nx+i]=v;lo=Math.min(lo,v);hi=Math.max(hi,v);}
+  // smooth shading on the grid then scale up with smoothing
+  const sm=document.createElement("canvas");sm.width=nx;sm.height=ny;const sc=sm.getContext("2d");const img=sc.createImageData(nx,ny);const dark=isDark();
+  for(let k=0;k<nx*ny;k++){const q=(G[k]-lo)/(hi-lo);let r,g,b;if(dark){r=18+70*q;g=18+70*q;b=45+120*q;}else{r=70+180*q;g=70+180*q;b=160+92*q;}
+    img.data[4*k]=r;img.data[4*k+1]=g;img.data[4*k+2]=b;img.data[4*k+3]=255;}
+  sc.putImageData(img,0,0);c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";c.drawImage(sm,0,0,W,H);
+  // contour lines at device resolution
+  c.strokeStyle=dark?"rgba(220,220,255,0.45)":"rgba(25,25,89,0.45)";c.lineWidth=1*dpr;c.beginPath();
+  const toPx=(i,j)=>[i/(nx-1)*W,j/(ny-1)*H];const L=22;
+  for(let q=1;q<L;q++)contourSegments(G,nx,ny,lo+(hi-lo)*q/L,toPx,c);
+  c.stroke();RC.bg=off;RC.bgKey=key;return off;}
+function rDraw(k){const cv=$("r-map");const F=rFn();const w0=cv.clientWidth||800;const {ctx,w,h,dpr}=setupCanvas(cv,mapHeight(F,w0));const [x0,x1,y0,y1]=F.dom;
+  ctx.drawImage(bgLayer(F,w,h,dpr),0,0,w,h);
+  const X=x=>(x-x0)/(x1-x0)*w,Y=y=>(y1-y)/(y1-y0)*h;
+  ctx.fillStyle="#fff";ctx.strokeStyle="#000";ctx.lineWidth=1;F.mins.forEach(p=>{ctx.save();ctx.translate(X(p[0]),Y(p[1]));ctx.rotate(Math.PI/4);ctx.fillRect(-4,-4,8,8);ctx.strokeRect(-4,-4,8,8);ctx.restore();});
+  for(const M of METHODS){const P=RC.paths[M.id];if(!P)continue;const n=Math.min(P.length,(k??Infinity)+1);
+    ctx.strokeStyle=M.color;ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<n;i++){const a=X(P[i][0]),b=Y(P[i][1]);
+      const ac=Math.max(-50,Math.min(w+50,a)),bc=Math.max(-50,Math.min(h+50,b));i?ctx.lineTo(ac,bc):ctx.moveTo(ac,bc);}ctx.stroke();
+    if(F.T&&F.T<=60){ctx.fillStyle=M.color;for(let i=0;i<n;i++){ctx.beginPath();ctx.arc(X(P[i][0]),Y(P[i][1]),2.2,0,7);ctx.fill();}}
+    const last=P[n-1];ctx.fillStyle=M.color;ctx.beginPath();ctx.arc(X(last[0]),Y(last[1]),4.5,0,7);ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.stroke();}
+  const sx=X(RC.start[0]),sy=Y(RC.start[1]);ctx.fillStyle="#000";ctx.strokeStyle="#fff";ctx.beginPath();
+  for(let i=0;i<10;i++){const rr=i%2?3.5:8,a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(sx+rr*Math.cos(a),sy+rr*Math.sin(a));}ctx.closePath();ctx.fill();ctx.stroke();
+  const T=+$("r-T").value;const series=[];
+  for(const M of METHODS){const P=RC.paths[M.id];if(!P)continue;const n=Math.min(P.length,(k??Infinity)+1);
+    series.push({x:P.slice(0,n).map((_,i)=>i),y:P.slice(0,n).map(p=>Math.max(F.f(p[0],p[1])-F.fmin,1e-16)),color:M.color,width:1.8,label:M.name});
+    const fin=P[P.length-1];const val=F.f(fin[0],fin[1])-F.fmin;
+    $("r-res-"+M.id).innerHTML=P.diverged?'<span class="pill bad">diverged</span>':fmtE(Math.max(val,0));}
+  METHODS.forEach(M=>{if(!RC.paths[M.id])$("r-res-"+M.id).textContent="–";});
+  linePlot($("r-loss"),series,{logy:true,maxDecades:16,xmin:0,xmax:T,xlabel:"iteration t",ylabel:"f(xₜ) − f*",legendRight:true,legendWidth:120});}
+function rUpdate(){if(RC.anim){cancelAnimationFrame(RC.anim);RC.anim=null;}rCompute();rDraw();}
+RENDER_race=()=>{if(!RC.paths){setDefaults();rCompute();}rDraw();};
+buildTable();
+$("r-fn").addEventListener("change",()=>{setDefaults();rUpdate();});
+["r-noise","r-T","r-beta","r-rho","r-b2"].forEach(id=>bindRange(id,null,rUpdate));
+$("r-defaults").onclick=()=>{setDefaults();rUpdate();};
+$("r-map").addEventListener("click",e=>{const r=e.currentTarget.getBoundingClientRect();const F=rFn();const [x0,x1,y0,y1]=F.dom;
+  RC.start=[x0+(e.clientX-r.left)/r.width*(x1-x0),y1-(e.clientY-r.top)/r.height*(y1-y0)];rUpdate();});
+$("r-run").onclick=()=>{if(RC.anim)cancelAnimationFrame(RC.anim);const N=+$("r-T").value;let k=0;const step=Math.max(1,Math.round(N/200));
+  if(reduced()){rDraw();return;}const delay=N<=60?6:1;let fr=0;
+  const tick=()=>{if(++fr%delay===0)k=Math.min(N,k+step);rDraw(k);if(k<N)RC.anim=requestAnimationFrame(tick);else RC.anim=null;};tick();};
+
+/* ================================================================ demo 5 */
+const AD={seed:3,show:"err"};
+function aRun(){const p=+$("a-p").value,T=+$("a-T").value,noise=+$("a-noise").value;const ws=[1,2];
+  const r=makeRng(AD.seed);const Z=[],Y=[];for(let t=0;t<T;t++){const z=r.u()<p?1:0;Z.push(z);Y.push(ws[0]+ws[1]*z+noise*r.normal());}
+  const rare=[];Z.forEach((z,t)=>{if(z)rare.push(t);});
+  const gS=+$("a-gs").value,gA=+$("a-ga").value,gR=+$("a-gr").value,rho=+$("a-rho").value,b1=+$("a-b1").value,b2=+$("a-b2").value,eps=1e-8;
+  const meth=["sgd","adagrad","rmsprop","adam"];const out={};
+  for(const M of meth){let w=[0,0],s=[0,0],m=[0,0],v=[0,0];const err=[[],[]],lr=[[],[]];const seen=[false,false];
+    for(let t=0;t<T;t++){const res=w[0]+w[1]*Z[t]-Y[t];const g=[res,res*Z[t]];if(Z[t])seen[1]=true;seen[0]=true;
+      for(let j=0;j<2;j++){let step,eff;
+        if(M==="sgd"){eff=gS;step=gS*g[j];}
+        else if(M==="adagrad"){s[j]+=g[j]*g[j];eff=gA/(Math.sqrt(s[j])+eps);step=eff*g[j];}
+        else if(M==="rmsprop"){s[j]=rho*s[j]+(1-rho)*g[j]*g[j];eff=gR/(Math.sqrt(s[j])+eps);step=eff*g[j];}
+        else{m[j]=b1*m[j]+(1-b1)*g[j];v[j]=b2*v[j]+(1-b2)*g[j]*g[j];const mh=m[j]/(1-Math.pow(b1,t+1)),vh=v[j]/(1-Math.pow(b2,t+1));eff=gR/(Math.sqrt(vh)+eps);step=eff*mh;}
+        w[j]-=step;err[j].push(Math.max(Math.abs(w[j]-ws[j]),1e-12));lr[j].push(seen[j]?eff:NaN);}}
+    out[M]={err,lr};}
+  return {out,rare,T};}
+function aDraw(){const R=aRun();const ts=Array.from({length:R.T},(_,t)=>t+1);const names=["sgd","adagrad","rmsprop","adam"];
+  const isErr=AD.show==="err";
+  let lo=Infinity,hi=-Infinity;names.forEach(M=>{const arr=isErr?R.out[M].err:R.out[M].lr;arr.forEach(a=>a.forEach(v=>{if(isFinite(v)&&v>0){lo=Math.min(lo,v);hi=Math.max(hi,v);}}));});
+  const ymin=isErr?Math.max(lo,1e-4):Math.max(lo,1e-6),ymax=isErr?3:Math.min(hi*1.5,1e4);
+  names.forEach((M,k)=>{const d=isErr?R.out[M].err:R.out[M].lr;
+    linePlot($("a-p"+k),[{x:ts,y:d[0],color:"#3333b2",width:1.6,label:"w₁ (frequent)"},{x:ts,y:d[1],color:"#e8710a",width:2,dash:[6,4],label:"w₂ (rare)"}],
+      {logy:true,xmin:1,xmax:R.T,ymin,ymax,xlabel:"iteration t",ylabel:isErr?"|wⱼ − wⱼ*|":"effective step",ticksX:R.rare,legendRight:true,legendWidth:110});});
+  // bias correction
+  const b1=+$("a-b1").value,b2=+$("a-b2").value;const T2=5000;const t2=[],nc=[],om=[],bc=[];let m=0,v=0;
+  for(let t=0;t<T2;t++){m=b1*m+(1-b1);v=b2*v+(1-b2);t2.push(t+1);nc.push(m/Math.sqrt(v));om.push((m/(1-Math.pow(b1,t+1)))/Math.sqrt(v));bc.push((m/(1-Math.pow(b1,t+1)))/Math.sqrt(v/(1-Math.pow(b2,t+1))));}
+  linePlot($("a-bias"),[{x:t2,y:om,color:"#8e44ad",width:2,label:"only m corrected"},{x:t2,y:nc,color:"#e8710a",width:2,label:"no correction"},{x:t2,y:bc,color:"#3333b2",width:2.4,label:"both corrected"}],
+    {logx:true,logy:true,xmin:1,xmax:T2,ymin:0.3,ymax:Math.max(40,1.3/Math.sqrt(1-b2)),xlabel:"number of steps t+1 (log scale)",ylabel:"|Δxₜ| / γ",legendRight:true,legendWidth:140});}
+RENDER_adaptive=aDraw;
+["a-p","a-noise","a-T","a-gs","a-ga","a-gr","a-rho","a-b1","a-b2"].forEach(id=>bindRange(id,null,aDraw));
+$("a-draw").onclick=()=>{AD.seed=Math.floor(Math.random()*1e6);aDraw();};
+const setShow=s=>{AD.show=s;$("a-show-err").setAttribute("aria-pressed",s==="err");$("a-show-lr").setAttribute("aria-pressed",s==="lr");aDraw();};
+$("a-show-err").onclick=()=>setShow("err");$("a-show-lr").onclick=()=>setShow("lr");
+
+showTab();
+</script>
+</body>
+</html>

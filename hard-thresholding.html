@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optimal hard thresholding, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on optimal hard thresholding of singular values. See how noise inflates singular values and rotates singular vectors, compare noise spectra with the Marchenko-Pastur law, sweep the threshold against the reconstruction error, explore the Gavish-Donoho curves lambda star and omega, and denoise an image with an unknown noise level.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<style>
+.imgs canvas{aspect-ratio:4/3;height:auto}
+</style>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Optimal Hard Thresholding for SVD</div>
+  <h1>Optimal hard thresholding, visualized</h1>
+  <p>Five live experiments that follow the lecture: what noise does to singular values and vectors, the Marchenko–Pastur bulk of pure noise, choosing the threshold, the curves λ*(β) and ω(β), and denoising an image without knowing the noise level. Notation follows the slides: Y = X + γZ ∈ ℝ<sup>m×n</sup>, m ≤ n, β = m/n, rank(X) = r; singular values are often shown in units of √n γ.</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#noise">What noise does</a><a href="#bulk">The noise bulk</a><a href="#threshold">Choosing τ</a><a href="#curves">λ*(β) and ω(β)</a><a href="#image">Denoising an image</a>
+</div></nav>
+<main>
+
+<section class="demo" id="noise">
+  <div class="txt">
+    <span class="tag">The effect of noise</span>
+    <h2>Values inflated, vectors rotated, rank hidden</h2>
+    <p>X has rank 5 with singular values t·√n for t = 4, 3, 2.2, 1.5, 0.8, plus noise γZ. Left, the spectrum of Y in units of √n γ: the true values (dots), the inflated observed ones (bars) and the asymptotic prediction √((t + 1/t)(t + β/t)) (rings), where t is now measured in units of √n γ.</p>
+    <p>Right, how well the singular vectors of Y align with those of X. Below the BBP transition t = β<sup>1/4</sup> a signal value melts into the bulk and its vectors carry no information; just above, the vectors are still mostly noise.</p>
+    <p class="try">Try: raise γ. The weakest components cross into the bulk one after the other, and their alignment drops to zero along the predicted curves.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvN" style="height:300px" aria-label="Singular values of the noisy matrix with thresholds"></canvas>
+      <canvas id="cvNa" style="height:300px" aria-label="Alignment of singular vectors versus signal strength"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>σ<sup>Y</sup> ≥ τ*</span><span><i style="background:var(--accent-soft)"></i>discarded</span><span><i style="background:var(--ink)"></i>σ<sup>X</sup></span><span><i style="background:var(--muted)"></i>bulk edge 1 + √β</span><span><i style="background:var(--neg)"></i>τ* = λ*(β)</span><span><i style="background:var(--pos)"></i>|⟨u<sup>Y</sup>, u<sup>X</sup>⟩|, |⟨v<sup>Y</sup>, v<sup>X</sup>⟩|</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="nG">γ</label><input id="nG" type="range" min="0.3" max="3" step="0.05" value="1"><output id="oNG"></output></div>
+      <div class="ctl"><label for="nB">β = m/n</label><select id="nB"><option value="1">1 (150 × 150)</option><option value="0.5">0.5 (75 × 150)</option><option value="0.2">0.2 (30 × 150)</option></select></div>
+      <button id="nNew">New noise</button>
+    </div>
+    <div class="readout" id="nRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="bulk">
+  <div class="txt">
+    <span class="tag">Random matrix theory · Marchenko–Pastur</span>
+    <h2>Pure noise has a predictable spectrum</h2>
+    <p>The singular values of Z/√n fill a bulk whose density is fixed by β alone: for β = 1 it is the quarter circle √(4 − s²)/π. The largest one concentrates at the edge 1 + √β, so σ<sub>edge</sub> ≈ γ(√m + √n).</p>
+    <p>The median is just as predictable. Since noise dominates the bulk, the median singular value of Y estimates √n γ even when a low-rank signal is present: that is how τ is set when γ is unknown.</p>
+    <p class="try">Try: lower β. The bulk shrinks toward 1 and moves away from zero; with larger n the histogram hugs the curve and the top value hugs the edge.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvM" style="height:290px" aria-label="Histogram of noise singular values and Marchenko-Pastur density"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>singular values of Z/√n</span><span><i style="background:var(--ink)"></i>Marchenko–Pastur density</span><span><i style="background:var(--neg)"></i>edge 1 + √β</span><span><i style="background:var(--pos)"></i>median</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="mB">β</label><input id="mB" type="range" min="0.05" max="1" step="0.05" value="1"><output id="oMB"></output></div>
+      <div class="ctl"><label for="mN">n</label><select id="mN"><option>50</option><option selected>120</option><option>200</option></select></div>
+      <button id="mNew">New Z</button>
+    </div>
+    <div class="readout" id="mRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="threshold">
+  <div class="txt">
+    <span class="tag">Hard thresholding · The optimal τ</span>
+    <h2>Cut above the edge, not at it</h2>
+    <p>η<sub>H</sub>(σ; τ) keeps σ if σ ≥ τ and sets it to 0 otherwise; r̂ counts what is kept. Here β = 1, n = 150 and X has t = 4, 3, 2.2, 1.5, as in the slide's schematic: component 4 lands above the bulk edge 2 but below τ* = 4/√3 ≈ 2.31.</p>
+    <p>Keeping a component with observed value y and alignments c, c̃ adds y² + t² − 2tycc̃ to the error, against t² for dropping it. Keeping pays only when y &lt; 2tcc̃, which holds exactly for the components whose observed value y exceeds λ*. The right panel shows the actual error ‖X̂ − X‖²<sub>F</sub>/‖X‖²<sub>F</sub> as τ sweeps.</p>
+    <p class="try">Try: compare the three buttons. Cutting at the bulk edge keeps component 4 and costs more than discarding it.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvT" style="height:290px" aria-label="Spectrum with the chosen threshold"></canvas>
+      <canvas id="cvTe" style="height:290px" aria-label="Reconstruction error versus threshold"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>kept</span><span><i style="background:var(--accent-soft)"></i>discarded</span><span><i style="background:var(--ink)"></i>your τ</span><span><i style="background:var(--muted)"></i>bulk edge</span><span><i style="background:var(--neg)"></i>τ* (known γ)</span><span><i style="background:var(--warn)"></i>τ̂ = ω·median (unknown γ)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="tT">τ / (√n γ)</label><input id="tT" type="range" min="0.5" max="5" step="0.01" value="2.31"><output id="oTT"></output></div>
+      <button id="tEdge">τ = bulk edge</button><button id="tStar" class="primary">τ = τ*</button><button id="tHat">τ = ω·median</button><button id="tNew">New noise</button>
+    </div>
+    <div class="readout" id="tRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="curves">
+  <div class="txt">
+    <span class="tag">Gavish–Donoho · Known and unknown γ</span>
+    <h2>Two numbers per aspect ratio</h2>
+    <p>Known γ: τ* = λ*(β)√n γ with λ*(β) = √(2(β + 1) + 8β/((β + 1) + √(β² + 14β + 1))). For square matrices λ*(1) = 4/√3 ≈ 2.309, about 15 % above the bulk edge.</p>
+    <p>Unknown γ: τ̂ = ω(β)·σ<sup>Y</sup><sub>med</sub>. Exactly, ω(β) = λ*(β)/√μ<sub>β</sub>, where μ<sub>β</sub> is the median of the Marchenko–Pastur law; the slide's cubic 0.56β³ − 0.95β² + 1.82β + 1.43 approximates it. The readout computes both.</p>
+    <p class="try">Try: move β across (0, 1]. The cubic stays within 0.5 % of the exact ω.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvL" style="height:300px" aria-label="Lambda star, omega and bulk edge as functions of beta"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>ω(β), cubic</span><span><i style="background:var(--ink)"></i>ω(β), exact</span><span><i style="background:var(--neg)"></i>λ*(β)</span><span><i style="background:var(--muted)"></i>bulk edge 1 + √β</span><span><i style="background:var(--pos)"></i>BBP β<sup>1/4</sup></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="lB">β</label><input id="lB" type="range" min="0.02" max="1" step="0.01" value="1"><output id="oLB"></output></div>
+    </div>
+    <div class="readout" id="lRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="image">
+  <div class="txt">
+    <span class="tag">The denoising algorithm · An image</span>
+    <h2>One SVD, no tuning</h2>
+    <p>The algorithm: SVD of Y, β = m/n, τ̂ = ω(β)·median(σ<sup>Y</sup>), keep the singular values above τ̂, reconstruct. Here the image is 96 × 128 (β = 0.75) and the noise level is treated as unknown.</p>
+    <p>The tartan has exact rank 5, so the estimated rank r̂ can be checked. The drawn scene is only approximately low-rank: thresholding keeps as many components as the noise allows. For comparison, the readout reports the best fixed rank found by an oracle that knows X.</p>
+    <p class="try">Try: raise the noise. r̂ drops as weak components sink into the bulk, and the error stays close to the oracle's.</p>
+  </div>
+  <div class="stage">
+    <div class="three imgs">
+      <div><canvas id="cvX" aria-label="Clean image"></canvas><div class="cap">X (unknown in practice)</div></div>
+      <div><canvas id="cvY" aria-label="Noisy image"></canvas><div class="cap" id="capY">Y = X + γZ</div></div>
+      <div><canvas id="cvH" aria-label="Denoised image"></canvas><div class="cap" id="capH">X̂</div></div>
+    </div>
+    <canvas id="cvHs" style="height:180px" aria-label="Spectrum of the noisy image with the threshold"></canvas>
+    <div class="controls">
+      <div class="ctl"><label for="hI">image</label><select id="hI"><option value="t">tartan (rank 5)</option><option value="s">drawn scene</option></select></div>
+      <div class="ctl"><label for="hG">noise γ</label><input id="hG" type="range" min="0.02" max="0.8" step="0.01" value="0.2"><output id="oHG"></output></div>
+      <button id="hNew">New noise</button>
+    </div>
+    <div class="readout" id="hRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "Optimal Hard Thresholding for SVD: Denoising and Rank Estimation in the Presence of Noise" (Numerical Analysis for Machine Learning). All computations, including every SVD, run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- fast dense helpers (rows are Float64Array) ---------- */
+const zeros=(m,n)=>[...Array(m)].map(()=>new Float64Array(n));
+const toArr=A=>A.map(r=>Array.from(r));
+function gauss(r,m,n){const A=zeros(m,n);for(const row of A)for(let j=0;j<n;j++)row[j]=r.n();return A;}
+function mmF(A,B){const m=A.length,k=B.length,n=B[0].length,C=zeros(m,n);for(let i=0;i<m;i++){const a=A[i],c=C[i];for(let l=0;l<k;l++){const s=a[l];if(s===0)continue;const b=B[l];for(let j=0;j<n;j++)c[j]+=s*b[j];}}return C;}
+function tF(A){const m=A.length,n=A[0].length,B=zeros(n,m);for(let i=0;i<m;i++){const a=A[i];for(let j=0;j<n;j++)B[j][i]=a[j];}return B;}
+/* orthonormal basis of the columns of Y (m×l) by modified Gram–Schmidt, applied twice */
+function orth(Y){const m=Y.length,l=Y[0].length,C=[...Array(l)].map((_,j)=>Float64Array.from(Y,r=>r[j]));
+  for(let pass=0;pass<2;pass++)for(let j=0;j<l;j++){const b=C[j];for(let i=0;i<j;i++){const a=C[i];let d=0;for(let t=0;t<m;t++)d+=a[t]*b[t];for(let t=0;t<m;t++)b[t]-=d*a[t];}
+    let nr=0;for(let t=0;t<m;t++)nr+=b[t]*b[t];nr=Math.sqrt(nr);if(nr>1e-300)for(let t=0;t<m;t++)b[t]/=nr;}
+  return tF(C);}
+function fro2(A){let s=0;for(const r of A)for(const v of r)s+=v*v;return s;}
+function subF(A,B){return A.map((r,i)=>r.map((v,j)=>v-B[i][j]));}
+/* largest singular value by power iteration on AᵀA */
+function spec(A,it=60){const n=A[0].length;let v=new Float64Array(n).map((_,j)=>Math.sin(1.3*j+1));let s=0;
+  for(let k=0;k<it;k++){const u=A.map(r=>{let t=0;for(let j=0;j<n;j++)t+=r[j]*v[j];return t;});const w=new Float64Array(n);A.forEach((r,i)=>{const a=u[i];for(let j=0;j<n;j++)w[j]+=a*r[j];});
+    let nw=0;for(const x of w)nw+=x*x;nw=Math.sqrt(nw);if(!nw)return 0;s=Math.sqrt(nw);v=w.map(x=>x/nw);}return s;}
+function lgamma(x){const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  if(x<0.5)return Math.log(Math.PI/Math.sin(Math.PI*x))-lgamma(1-x);x-=1;let a=c[0];const t=x+7.5;for(let i=1;i<9;i++)a+=c[i]/(x+i);return 0.5*Math.log(2*Math.PI)+(x+0.5)*Math.log(t)-t+Math.log(a);}
+const sup=e=>{const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','.':'·'};return String(e).split('').map(c=>m[c]||c).join('');};
+const sci=v=>{if(!Number.isFinite(v))return '∞';if(v===0)return '0';const e=Math.floor(Math.log10(Math.abs(v))),m=v/10**e;return e>=-2&&e<5?(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):v.toPrecision(3)):`${m.toFixed(2)}·10${sup(e)}`;};
+function hist(vals,lo,hi,nb){const h=new Array(nb).fill(0),w=(hi-lo)/nb;vals.forEach(v=>{const b=Math.floor((v-lo)/w);if(b>=0&&b<nb)h[b]++;});return h.map(c=>c/(vals.length*w));}
+function bars(ctx,X,Y,h,lo,hi,col){const w=(hi-lo)/h.length;ctx.fillStyle=col;h.forEach((c,i)=>{const x0=X(lo+i*w),x1=X(lo+(i+1)*w);ctx.fillRect(x0,Y(c),Math.max(1,x1-x0-0.6),Y(0)-Y(c));});}
+function paintGray(cv,M,lo=0,hi=1){const {ctx,w,h}=fit(cv),n=M.length,m=M[0].length,off=document.createElement('canvas');off.width=m;off.height=n;
+  const g=off.getContext('2d'),im=g.createImageData(m,n);for(let i=0;i<n;i++)for(let j=0;j<m;j++){const v=Math.round(255*Math.max(0,Math.min(1,(M[i][j]-lo)/(hi-lo)))),o=4*(i*m+j);im.data[o]=im.data[o+1]=im.data[o+2]=v;im.data[o+3]=255;}
+  g.putImageData(im,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(off,0,0,w,h);ctx.strokeStyle=tok('--line');ctx.strokeRect(0.5,0.5,w-1,h-1);}
+</script>
+<script>
+"use strict";
+function deb(fn,ms=60){let t=null;return()=>{clearTimeout(t);t=setTimeout(fn,ms);};}
+const lamStar=b=>Math.sqrt(2*(b+1)+8*b/((b+1)+Math.sqrt(b*b+14*b+1)));
+const omegaPoly=b=>0.56*b**3-0.95*b*b+1.82*b+1.43;
+const edgeOf=b=>1+Math.sqrt(b),bbp=b=>Math.pow(b,0.25);
+/* Marchenko–Pastur law (eigenvalues of ZZᵀ/n, ratio b = m/n ≤ 1): density and median */
+const mpDens=(b,l)=>{const a=(1-Math.sqrt(b))**2,c=(1+Math.sqrt(b))**2;return l<=a||l>=c?0:Math.sqrt((c-l)*(l-a))/(2*Math.PI*b*l);};
+const mpMed=(()=>{const cache={};return b=>{const k=b.toFixed(4);if(cache[k])return cache[k];const a=(1-Math.sqrt(b))**2,c=(1+Math.sqrt(b))**2,N=4000,L=[],C=[];let s=0;
+  for(let i=0;i<N;i++){const th=(i+0.5)/N*Math.PI,l=a+(c-a)*(1-Math.cos(th))/2;s+=((c-a)/2)**2*Math.sin(th)**2/(2*Math.PI*b*l)*(Math.PI/N);L.push(l);C.push(s);}
+  const i=C.findIndex(v=>v>=s/2);return cache[k]=L[i];};})();
+const omegaExact=b=>lamStar(b)/Math.sqrt(mpMed(b));
+/* asymptotic predictions, signal t in units of √n γ */
+const yOf=(t,b)=>t>bbp(b)?Math.sqrt((t+1/t)*(t+b/t)):edgeOf(b);
+const cU=(t,b)=>t>bbp(b)?Math.sqrt((t**4-b)/(t**4+b*t*t)):0,cV=(t,b)=>t>bbp(b)?Math.sqrt((t**4-b)/(t**4+t*t)):0;
+const median=a=>{const s=a.slice().sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2;};
+/* low-rank signal X = Σ t_k √n u_k v_kᵀ plus noise γZ, with its SVD */
+function model(m,n,ts,gam,seedZ){const r=RNG(5),k=ts.length,U=orth(gauss(r,m,k)),V=orth(gauss(r,n,k)),X=zeros(m,n);
+  for(let q=0;q<k;q++){const s=ts[q]*Math.sqrt(n);for(let i=0;i<m;i++){const a=s*U[i][q];for(let j=0;j<n;j++)X[i][j]+=a*V[j][q];}}
+  const Z=gauss(RNG(seedZ),m,n),Y=X.map((row,i)=>row.map((v,j)=>v+gam*Z[i][j]));return{X,Y,U,V,D:svdJ(toArr(Y))};}
+/* error of keeping the first k components, for k = 0..K */
+function errCurve(X,D,K){const x2=fro2(X);let e=x2;const out=[e];for(let i=0;i<K;i++){const u=D.U[i],v=D.V[i];let c=0;X.forEach((row,a)=>{let t=0;for(let j=0;j<row.length;j++)t+=row[j]*v[j];c+=u[a]*t;});e+=D.S[i]*D.S[i]-2*D.S[i]*c;out.push(e);}return out.map(v=>v/x2);}
+
+/* ---------- 1. what noise does ---------- */
+(function(){
+  const cl=$('cvN'),cr=$('cvNa'),ts=[4,3,2.2,1.5,0.8],n=150;let seed=1,M=null;
+  function compute(){const b=+$('nB').value,m=Math.round(b*n),g=+$('nG').value;M=model(m,n,ts,g,seed);M.b=b;M.m=m;M.g=g;}
+  function draw(){
+    const g=show('nG','oNG'),b=M.b,p=P(),sc=Math.sqrt(n)*M.g,y=M.D.S.map(s=>s/sc),te=ts.map(t=>t/M.g),ls=lamStar(b),ed=edgeOf(b),K=Math.min(30,y.length);
+    {const top=Math.max(y[0],te[0])*1.12,{ctx,w,h}=fit(cl),X=lin(0.4,K+0.6,36,w-10),Y=lin(0,top,h-22,10),yt=[];for(let v=0;v<=top;v+=top>8?2:1)yt.push(v);
+     axes(ctx,X,Y,0.4,K+0.6,0,top,p,{xt:[1,5,10,15,20,25,30].filter(v=>v<=K),yt});
+     y.slice(0,K).forEach((v,i)=>{ctx.fillStyle=v>=ls?p.acc:p.soft;ctx.fillRect(X(i+1)-4,Y(v),8,Y(0)-Y(v));ctx.strokeStyle=p.acc;ctx.lineWidth=1;ctx.strokeRect(X(i+1)-4,Y(v),8,Y(0)-Y(v));});
+     te.forEach((t,i)=>{dot(ctx,X(i+1),Y(t),3.6,p.ink);dot(ctx,X(i+1),Y(yOf(t,b)),5.5,null,p.warn,1.6);});
+     seg(ctx,X(0.4),Y(ed),X(K+0.6),Y(ed),p.muted,1.4,[5,4]);seg(ctx,X(0.4),Y(ls),X(K+0.6),Y(ls),p.neg,1.6);seg(ctx,X(0.4),Y(bbp(b)),X(K+0.6),Y(bbp(b)),rgba(p.pos,0.8),1,[2,3]);
+     label(ctx,'τ*',X(K+0.6)-4,Y(ls)-5,p.neg,p,'right');label(ctx,'edge',X(K+0.6)-4,Y(ed)+13,p.muted,p,'right');label(ctx,'BBP',X(K+0.6)-4,Y(bbp(b))+13,p.pos,p,'right');label(ctx,'σ_i/(√n γ); rings: predicted',40,14,p.muted,p);}
+    {const {ctx,w,h}=fit(cr),X=lin(0,5,36,w-10),Y=lin(0,1.05,h-22,10);axes(ctx,X,Y,0,5,0,1.05,p,{xt:[0,1,2,3,4,5],yt:[0,0.5,1]});
+     curve(ctx,X,Y,t=>cU(t,b),0.01,5,p.pos,2.2);curve(ctx,X,Y,t=>cV(t,b),0.01,5,p.pos,1.6,[5,4]);seg(ctx,X(bbp(b)),Y(0),X(bbp(b)),Y(1.05),p.muted,1,[3,3]);
+     te.forEach((t,k)=>{if(t>5)return;const u=Math.abs(M.D.U[k].reduce((s,v,i)=>s+v*M.U[i][k],0)),v=Math.abs(M.D.V[k].reduce((s,x,j)=>s+x*M.V[j][k],0));dot(ctx,X(t),Y(u),4.5,p.ink);dot(ctx,X(t),Y(v),4.5,null,p.ink,1.6);label(ctx,String(k+1),X(t)+6,Y(u)-6,p.ink,p);});
+     label(ctx,'alignment vs t/γ: solid u (left), dashed v (right)',40,14,p.muted,p);}
+    const kept=y.filter(v=>v>=ls).length,above=y.filter(v=>v>ed*1.02).length;
+    $('nRead').innerHTML=`signal strengths t/γ = ${te.map(t=>t.toFixed(2)).join(', ')} (in units of √n γ) &nbsp; BBP level β<sup>1/4</sup> = ${bbp(b).toFixed(3)}, bulk edge ${ed.toFixed(3)}, τ*/(√nγ) = λ*(β) = ${ls.toFixed(3)}<br>above the edge: ${above} &nbsp; kept by τ*: <b>r̂ = ${kept}</b> of the true r = 5 &nbsp; largest inflation: σ<sup>Y</sup>₁/σ<sup>X</sup>₁ = ${(y[0]/te[0]).toFixed(3)} (predicted ${(yOf(te[0],b)/te[0]).toFixed(3)})`;
+  }
+  const go=deb(()=>{compute();draw();},80);onAny(['nG','nB'],()=>{show('nG','oNG');go();});$('nNew').addEventListener('click',()=>{seed++;compute();draw();});compute();redraws.push(draw);
+})();
+
+/* ---------- 2. the noise bulk ---------- */
+(function(){
+  const cv=$('cvM');let seed=1,S=null;
+  function compute(){const b=+$('mB').value,n=+$('mN').value,m=Math.max(2,Math.round(b*n)),Z=gauss(RNG(300+seed),m,n);S=sv(toArr(Z)).map(v=>v/Math.sqrt(n));S.b=m/n;S.m=m;S.n=n;}
+  function draw(){
+    show('mB','oMB');const b=S.b,p=P(),ed=edgeOf(b),hi=ed*1.2,lo=0,nb=Math.max(12,Math.min(40,Math.round(S.length/4))),hh=hist(S,lo,hi,nb),g=s=>2*s*mpDens(b,s*s);
+    let gm=0;for(let i=1;i<300;i++)gm=Math.max(gm,g(hi*i/300));const top=Math.max(gm,...hh)*1.15,{ctx,w,h}=fit(cv),X=lin(lo,hi,40,w-10),Y=lin(0,top,h-22,10);
+    axes(ctx,X,Y,lo,hi,0,top,p,{xt:[0,0.5,1,1.5,2].filter(v=>v<=hi),yt:[0,+(top/2).toFixed(2)]});bars(ctx,X,Y,hh,lo,hi,rgba(p.acc,0.75));curve(ctx,X,Y,g,lo+1e-4,hi,p.ink,2.2);
+    seg(ctx,X(ed),Y(0),X(ed),Y(top),p.neg,1.6,[5,4]);const md=median(S),tm=Math.sqrt(mpMed(b));seg(ctx,X(tm),Y(0),X(tm),Y(top),p.pos,1.6,[5,4]);dot(ctx,X(md),Y(0),5,p.pos,p.bg,2);
+    label(ctx,'singular values of Z/√n',44,14,p.muted,p);
+    $('mRead').innerHTML=`${S.m} × ${S.n}, β = ${b.toFixed(3)} &nbsp; largest singular value <b>${S[0].toFixed(3)}</b> vs edge 1 + √β = <b>${ed.toFixed(3)}</b> &nbsp; smallest ${S[S.length-1].toFixed(3)} vs 1 − √β = ${(1-Math.sqrt(b)).toFixed(3)}<br>median <b>${md.toFixed(3)}</b> vs √μ<sub>β</sub> = ${tm.toFixed(3)} (median of the Marchenko–Pastur law) &nbsp; so σ<sup>Y</sup><sub>med</sub> ≈ ${tm.toFixed(3)}·√n γ`;
+  }
+  const go=deb(()=>{compute();draw();},100);onAny(['mB','mN'],()=>{show('mB','oMB');go();});$('mNew').addEventListener('click',()=>{seed++;compute();draw();});compute();redraws.push(draw);
+})();
+
+/* ---------- 3. choosing τ ---------- */
+(function(){
+  const cl=$('cvT'),cr=$('cvTe'),n=150,ts=[4,3,2.2,1.5],b=1;let seed=3,M=null,E=null,y=null,th=null;
+  function compute(){M=model(n,n,ts,1,40+seed);y=M.D.S.map(s=>s/Math.sqrt(n));E=errCurve(M.X,M.D,40);th=omegaPoly(1)*median(y);}
+  const kAt=t=>y.filter(v=>v>=t).length;
+  function draw(){
+    const tau=show('tT','oTT'),p=P(),K=40,ed=edgeOf(b),ls=lamStar(b);
+    {const {ctx,w,h}=fit(cl),top=y[0]*1.1,X=lin(0.4,K+0.6,36,w-10),Y=lin(0,top,h-22,10);axes(ctx,X,Y,0.4,K+0.6,0,top,p,{xt:[1,10,20,30,40],yt:[0,1,2,3,4,5].filter(v=>v<=top)});
+     y.slice(0,K).forEach((v,i)=>{ctx.fillStyle=v>=tau?p.acc:p.soft;ctx.fillRect(X(i+1)-3,Y(v),6,Y(0)-Y(v));});
+     [[ed,p.muted,[5,4]],[ls,p.neg,[]],[th,p.warn,[3,3]],[tau,p.ink,[]]].forEach(([v,c,d])=>seg(ctx,X(0.4),Y(v),X(K+0.6),Y(v),c,1.6,d));
+     label(ctx,'σ_i/(√n γ), β = 1',40,14,p.muted,p);label(ctx,'component 4',X(4)+6,Y(y[3])-4,p.ink,p);}
+    {const {ctx,w,h}=fit(cr),X=lin(0.5,5,36,w-10),top=1.2,Y=lin(0,top,h-22,10);axes(ctx,X,Y,0.5,5,0,top,p,{xt:[1,2,3,4,5],yt:[0,0.25,0.5,0.75,1]});
+     ctx.strokeStyle=p.acc;ctx.lineWidth=2.4;ctx.beginPath();for(let i=0;i<=450;i++){const t=0.5+4.5*i/450,v=Math.min(top,E[Math.min(40,kAt(t))]);i?ctx.lineTo(X(t),Y(v)):ctx.moveTo(X(t),Y(v));}ctx.stroke();
+     [[ed,p.muted],[ls,p.neg],[th,p.warn],[tau,p.ink]].forEach(([t,c])=>{seg(ctx,X(t),Y(0),X(t),Y(top),c,1.2,[3,3]);dot(ctx,X(t),Y(Math.min(top,E[Math.min(40,kAt(t))])),5,c,p.bg,2);});
+     label(ctx,'‖X̂_τ − X‖²/‖X‖² vs τ/(√n γ)',40,14,p.muted,p);}
+    let bk=0;E.forEach((v,k)=>{if(v<E[bk])bk=k;});const row=(nm,t)=>`${nm}: r̂ = ${kAt(t)}, error <b>${E[Math.min(40,kAt(t))].toFixed(4)}</b>`;
+    const pred=ts.map((t,k)=>{const yy=yOf(t,b),cc=cU(t,b)*cV(t,b),keep=yy<2*t*cc;return `t = ${t}: y = ${yy.toFixed(2)} vs 2tcc̃ = ${(2*t*cc).toFixed(2)} → <b class="${keep?'ok':'bad'}">${keep?'keep':'drop'}</b>`;}).join(' · ');
+    $('tRead').innerHTML=`${row('your τ = '+tau.toFixed(2),tau)} &nbsp; ${row('bulk edge 2',ed)} &nbsp; ${row('τ* = 2.309',ls)} &nbsp; ${row('τ̂ = '+th.toFixed(3),th)}<br>oracle (knows X): best rank ${bk}, error ${E[bk].toFixed(4)} &nbsp; component 4: σ<sup>Y</sup>₄/(√nγ) = ${y[3].toFixed(3)}, between the edge and τ*<br>asymptotic rule per component: ${pred}`;
+  }
+  $('tEdge').addEventListener('click',()=>{$('tT').value=edgeOf(b);draw();});$('tStar').addEventListener('click',()=>{$('tT').value=lamStar(b);draw();});
+  $('tHat').addEventListener('click',()=>{$('tT').value=th;draw();});$('tNew').addEventListener('click',()=>{seed++;compute();draw();});onAny(['tT'],draw);compute();redraws.push(draw);
+})();
+
+/* ---------- 4. λ*(β) and ω(β) ---------- */
+(function(){
+  const cv=$('cvL'),grid=[...Array(50)].map((_,i)=>0.02+0.98*i/49),exact=grid.map(omegaExact);
+  function draw(){
+    const b=show('lB','oLB'),p=P(),{ctx,w,h}=fit(cv),X=lin(0,1,40,w-10),Y=lin(0,3.2,h-22,10);axes(ctx,X,Y,0,1,0,3.2,p,{xt:[0,0.2,0.4,0.6,0.8,1],yt:[0,0.5,1,1.5,2,2.5,3]});
+    curve(ctx,X,Y,edgeOf,0.001,1,p.muted,1.8,[5,4]);curve(ctx,X,Y,bbp,0.001,1,p.pos,1.6,[2,3]);curve(ctx,X,Y,lamStar,0.001,1,p.neg,2.4);curve(ctx,X,Y,omegaPoly,0,1,p.acc,2.6);
+    ctx.strokeStyle=p.ink;ctx.lineWidth=1.6;ctx.setLineDash([4,3]);ctx.beginPath();grid.forEach((x,i)=>i?ctx.lineTo(X(x),Y(exact[i])):ctx.moveTo(X(x),Y(exact[i])));ctx.stroke();ctx.setLineDash([]);
+    seg(ctx,X(b),Y(0),X(b),Y(3.2),p.ink,1);[[omegaPoly(b),p.acc],[lamStar(b),p.neg],[edgeOf(b),p.muted]].forEach(([v,c])=>dot(ctx,X(b),Y(v),5,c,p.bg,2));label(ctx,'β = m/n',X(0.5),h-2,p.muted,p,'center');
+    const oe=omegaExact(b),op=omegaPoly(b);
+    $('lRead').innerHTML=`β = ${b.toFixed(2)}: λ*(β) = <b>${lamStar(b).toFixed(4)}</b> &nbsp; bulk edge 1 + √β = ${edgeOf(b).toFixed(4)} (τ* is ${(100*(lamStar(b)/edgeOf(b)-1)).toFixed(1)} % above it) &nbsp; BBP β<sup>1/4</sup> = ${bbp(b).toFixed(4)}<br>ω(β): cubic <b>${op.toFixed(4)}</b>, exact λ*/√μ<sub>β</sub> = <b>${oe.toFixed(4)}</b> (μ<sub>β</sub> = ${mpMed(b).toFixed(4)}), difference ${(100*(op/oe-1)).toFixed(2)} %`;
+  }
+  onAny(['lB'],draw);redraws.push(draw);
+})();
+
+/* ---------- 5. denoising an image ---------- */
+(function(){
+  const m=96,n=128,b=m/n;let seed=1,R=null;const cache={};
+  function clean(kind){if(cache[kind])return cache[kind];let X;
+    if(kind==='t'){const st=(i,P,ph)=>Math.tanh(3*Math.sin(2*Math.PI*i/P+ph)),A=[[24,0],[13,1],[40,2],[9,0.5]],B=[[32,0.3],[17,1.2],[50,2.5],[11,0.2]],s=[0.22,0.12,0.16,0.08];
+      X=[...Array(m)].map((_,i)=>Float64Array.from({length:n},(_,j)=>0.5+s.reduce((a,sk,k)=>a+sk*st(i,A[k][0],A[k][1])*st(j,B[k][0],B[k][1]),0)));}
+    else{const c=document.createElement('canvas');c.width=n;c.height=m;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,m);gr.addColorStop(0,'#e9edf7');gr.addColorStop(1,'#6a7194');g.fillStyle=gr;g.fillRect(0,0,n,m);
+      g.fillStyle='#fff4c8';g.beginPath();g.arc(100,22,12,0,7);g.fill();g.fillStyle='#4a5072';g.beginPath();g.moveTo(0,74);g.lineTo(32,46);g.lineTo(56,64);g.lineTo(84,40);g.lineTo(128,70);g.lineTo(128,96);g.lineTo(0,96);g.fill();
+      g.fillStyle='#22243a';g.fillRect(14,56,28,40);g.fillRect(76,62,32,34);g.fillStyle='#f0e3a0';for(let a=0;a<3;a++)for(let q=0;q<3;q++)g.fillRect(18+q*8,62+a*9,4,4);for(let a=0;a<3;a++)for(let q=0;q<3;q++)g.fillRect(81+q*9,68+a*9,4,4);
+      const d=g.getImageData(0,0,n,m).data;X=[...Array(m)].map((_,i)=>Float64Array.from({length:n},(_,j)=>{const o=4*(i*n+j);return(0.299*d[o]+0.587*d[o+1]+0.114*d[o+2])/255;}));}
+    return cache[kind]={X,sX:sv(toArr(X))};}
+  function compute(){const kind=$('hI').value,g=+$('hG').value,{X,sX}=clean(kind),Z=gauss(RNG(700+seed),m,n),Y=X.map((r,i)=>r.map((v,j)=>v+g*Z[i][j])),D=svdJ(toArr(Y));
+    const tau=omegaPoly(b)*median(D.S),ts=lamStar(b)*Math.sqrt(n)*g,rh=D.S.filter(v=>v>=tau).length,Xh=lowRank(D,rh,m,n),E=errCurve(X,D,60);let bk=0;E.forEach((v,k)=>{if(v<E[bk])bk=k;});
+    R={X,sX,Y,D,tau,ts,rh,Xh,E,bk,g,kind,ey:fro2(subF(Y,X))/fro2(X)};}
+  function draw(){
+    show('hG','oHG');const p=P(),r=R;paintGray($('cvX'),r.X);paintGray($('cvY'),r.Y);paintGray($('cvH'),r.Xh);
+    $('capY').textContent=`Y = X + γZ, error ${(100*Math.sqrt(r.ey)).toFixed(1)} %`;$('capH').textContent=`X̂ at τ̂, r̂ = ${r.rh}, error ${(100*Math.sqrt(r.E[r.rh])).toFixed(1)} %`;
+    const {ctx,w,h}=fit($('cvHs')),K=60,lg=v=>Math.log10(Math.max(v,1e-3)),top=Math.ceil(lg(r.D.S[0])),X=lin(0.4,K+0.6,40,w-10),Y=lin(-1,top,h-20,10);
+    axes(ctx,X,Y,0.4,K+0.6,-1,top,p,{xt:[1,10,20,30,40,50,60],yt:[-1,0,1,2].filter(v=>v<=top),yf:v=>'1e'+v});
+    r.D.S.slice(0,K).forEach((v,i)=>{ctx.fillStyle=v>=r.tau?p.acc:p.soft;ctx.fillRect(X(i+1)-3,Y(lg(v)),6,Y(-1)-Y(lg(v)));});
+    r.sX.slice(0,K).forEach((v,i)=>{if(v>0.1)dot(ctx,X(i+1),Y(lg(v)),2.6,p.ink);});
+    seg(ctx,X(0.4),Y(lg(r.tau)),X(K+0.6),Y(lg(r.tau)),p.warn,1.8,[4,3]);seg(ctx,X(0.4),Y(lg(r.ts)),X(K+0.6),Y(lg(r.ts)),p.neg,1.4);label(ctx,'σ^Y_i (bars), σ^X_i (dots), τ̂ (dashed), τ* (red)',44,14,p.muted,p);
+    $('hRead').innerHTML=`β = 0.75, ω(β) = ${omegaPoly(b).toFixed(3)}, median σ<sup>Y</sup> = ${median(r.D.S).toFixed(3)} → <b>τ̂ = ${r.tau.toFixed(3)}</b> &nbsp; with γ known: τ* = λ*(β)√n γ = ${r.ts.toFixed(3)} &nbsp; estimated rank <b>r̂ = ${r.rh}</b>${r.kind==='t'?' (true rank 5)':''}<br>relative error: noisy Y ${Math.sqrt(r.ey).toFixed(3)} → thresholded X̂ <b class="ok">${Math.sqrt(r.E[r.rh]).toFixed(3)}</b> &nbsp; oracle best fixed rank ${r.bk}: ${Math.sqrt(r.E[r.bk]).toFixed(3)}`;
+  }
+  const go=deb(()=>{compute();draw();},80);onAny(['hG','hI'],()=>{show('hG','oHG');go();});$('hNew').addEventListener('click',()=>{seed++;compute();draw();});compute();redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numerical Analysis for Machine Learning: interactive demos</title>
+<meta name="claude:search" content="Course hub with 20 interactive demo pages for Numerical Analysis for Machine Learning: linear algebra, matrix norms, PCA, SVD and low-rank methods, least squares, regularization, kernels, support vector machines, optimization, automatic differentiation and neural networks. Each card opens a live, browser-based companion to one lecture.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f5fa;--surface:#fff;--ink:#1b1c2e;--muted:#5b5e78;--line:#dadced;--accent:#3333b2;--soft:#e7e7f8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11121c;--surface:#1a1b29;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--soft:#25264a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#11121c;--surface:#1a1b29;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--soft:#25264a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2{font-family:"IBM Plex Serif",Georgia,serif;font-weight:600;text-wrap:balance}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--accent);color:#fff}
+:root[data-theme="dark"] header{background:#25264a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) header{background:#25264a}}
+header .in{max-width:1240px;margin:0 auto;padding:52px 20px 44px;text-align:center}
+header h1{font-size:clamp(30px,4.6vw,50px);line-height:1.1;margin:0 auto 12px;max-width:30ch}
+header .sub{margin:0 0 18px;font-family:"IBM Plex Serif",Georgia,serif;font-size:clamp(20px,2.4vw,26px);font-weight:500;color:#fff}
+header .by{margin:0;color:#dedeff;font-size:16px}
+header .by span{white-space:nowrap}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav .in{max-width:1240px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;align-items:center;overflow-x:auto}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav{background:var(--bg)}}
+nav a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav a:hover,nav a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+nav input{margin-left:auto;flex:none;width:220px;font:inherit;font-size:16px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink)}
+nav input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:700px){nav input{width:160px}}
+</style>
+<header><div class="in">
+<h1>“Numerical Analysis for Machine Learning A.Y.&nbsp;26-27”</h1>
+<p class="sub">Interactive demos</p>
+<p class="by">Prof. Edie Miglio <span>(developed with the help of Claude)</span></p>
+</div></header>
+<nav aria-label="Parts"><div class="in"><a href="#part-1">Linear algebra and its applications</a><a href="#part-2">Low rank and dimensionality reduction</a><a href="#part-3">Least squares and kernels</a><a href="#part-4">Optimization</a><a href="#part-5">Neural networks</a><input id="q" type="search" placeholder="Search demos" aria-label="Search demos"></div></nav>
+<style>
+main{max-width:1240px;margin:0 auto;padding:12px 20px 56px}
+.part{padding-top:30px}
+.ph{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;margin-bottom:14px}
+.ph h2{font-size:clamp(23px,2.6vw,28px);line-height:1.2;margin:0}
+.ph p{margin:0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.card{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+.card:hover,.card:focus-visible{border-color:var(--accent);transform:translateY(-2px);outline:none}
+.card:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.pic{display:block;aspect-ratio:16/10;background:var(--soft);border-bottom:1px solid var(--line)}
+.pic img{display:block;width:100%;height:100%;object-fit:cover}
+.pic .dk{display:none}
+:root[data-theme="dark"] .pic .lt{display:none}:root[data-theme="dark"] .pic .dk{display:block}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pic .lt{display:none}:root:not([data-theme="light"]) .pic .dk{display:block}}
+.tx{display:grid;gap:6px;padding:14px 16px 16px;flex:1;align-content:start}
+.tx b{font-family:"IBM Plex Serif",Georgia,serif;font-size:19px;font-weight:600;line-height:1.25}
+.tx span{color:var(--muted);font-size:14.5px}
+.tx i{font-style:normal;font-size:13px;color:var(--accent);margin-top:2px}
+.none{color:var(--muted);padding:30px 0}
+footer{max-width:1240px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:14px}
+</style>
+<main>
+<section class="part" id="part-1"><div class="ph"><h2>Linear algebra and its applications</h2><p>Vectors, matrices, norms and eigenvectors: the language of every later lecture.</p></div>
+<div class="grid"><a class="card" href="linear-algebra.html" data-q="linear algebra ax as a mix of columns, the four fundamental subspaces in 3d, outer products, transformations, eigenvectors and the svd. linear algebra and its applications">
+<span class="pic"><img class="lt" src="thumbs/linear-algebra.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/linear-algebra-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Linear algebra</b><span>Ax as a mix of columns, the four fundamental subspaces in 3D, outer products, transformations, eigenvectors and the SVD.</span><i>10 sections</i></span></a><a class="card" href="matrix-norms.html" data-q="matrix norms induced 1, 2 and ∞ norms as the largest stretch of the unit ball; frobenius, nuclear and spectral norms on the svd ellipse. linear algebra and its applications">
+<span class="pic"><img class="lt" src="thumbs/matrix-norms.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/matrix-norms-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Matrix norms</b><span>Induced 1, 2 and ∞ norms as the largest stretch of the unit ball; Frobenius, nuclear and spectral norms on the SVD ellipse.</span><i>6 sections</i></span></a><a class="card" href="random-surfer.html" data-q="random surfer (pagerank) surfers walk a link graph in 3d; damping, dangling pages and power iteration on the google matrix. linear algebra and its applications">
+<span class="pic"><img class="lt" src="thumbs/random-surfer.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/random-surfer-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Random surfer (PageRank)</b><span>Surfers walk a link graph in 3D; damping, dangling pages and power iteration on the Google matrix.</span><i>4 sections</i></span></a></div></section><section class="part" id="part-2"><div class="ph"><h2>Low rank and dimensionality reduction</h2><p>What the singular value decomposition keeps, what it throws away, and how to compute it fast.</p></div>
+<div class="grid"><a class="card" href="pca.html" data-q="principal component analysis rotate a cloud to its principal axes, sweep a projection direction, and compare the svd with the normal equations. low rank and dimensionality reduction">
+<span class="pic"><img class="lt" src="thumbs/pca.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/pca-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Principal component analysis</b><span>Rotate a cloud to its principal axes, sweep a projection direction, and compare the SVD with the normal equations.</span><i>7 sections</i></span></a><a class="card" href="eckart-young.html" data-q="eckart–young–mirsky the truncated svd as the best rank-k approximation: image compression, error landscapes and the proof in 3d. low rank and dimensionality reduction">
+<span class="pic"><img class="lt" src="thumbs/eckart-young.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/eckart-young-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Eckart–Young–Mirsky</b><span>The truncated SVD as the best rank-k approximation: image compression, error landscapes and the proof in 3D.</span><i>5 sections</i></span></a><a class="card" href="rsvd.html" data-q="randomized svd sketch, project, decompose: why random sketches find the dominant singular directions, with oversampling and power iterations. low rank and dimensionality reduction">
+<span class="pic"><img class="lt" src="thumbs/rsvd.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/rsvd-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Randomized SVD</b><span>Sketch, project, decompose: why random sketches find the dominant singular directions, with oversampling and power iterations.</span><i>7 sections</i></span></a><a class="card" href="jl.html" data-q="johnson–lindenstrauss random projections with gaussian, sign and sparse matrices; distortion histograms, tail bounds and the union bound. low rank and dimensionality reduction">
+<span class="pic"><img class="lt" src="thumbs/jl.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/jl-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Johnson–Lindenstrauss</b><span>Random projections with Gaussian, sign and sparse matrices; distortion histograms, tail bounds and the union bound.</span><i>5 sections</i></span></a><a class="card" href="hard-thresholding.html" data-q="optimal hard thresholding noise inflates singular values and rotates singular vectors; the marchenko–pastur law and the optimal cut-off. low rank and dimensionality reduction">
+<span class="pic"><img class="lt" src="thumbs/hard-thresholding.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/hard-thresholding-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Optimal hard thresholding</b><span>Noise inflates singular values and rotates singular vectors; the Marchenko–Pastur law and the optimal cut-off.</span><i>5 sections</i></span></a><a class="card" href="svt-inpainting.html" data-q="svt inpainting delete pixels from an image and fill them back in by shrinking singular values: matrix completion, live. low rank and dimensionality reduction">
+<span class="pic"><img class="lt" src="thumbs/svt-inpainting.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/svt-inpainting-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>SVT inpainting</b><span>Delete pixels from an image and fill them back in by shrinking singular values: matrix completion, live.</span><i>one lab</i></span></a></div></section><section class="part" id="part-3"><div class="ph"><h2>Least squares and kernels</h2><p>Fitting data: projections, conditioning, regularization, the kernel trick and support vector machines.</p></div>
+<div class="grid"><a class="card" href="least-squares.html" data-q="least squares drag points and watch the squares; projection in 3d, the cost bowl, qr, conditioning, rank deficiency and the pseudoinverse. least squares and kernels">
+<span class="pic"><img class="lt" src="thumbs/least-squares.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/least-squares-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Least squares</b><span>Drag points and watch the squares; projection in 3D, the cost bowl, QR, conditioning, rank deficiency and the pseudoinverse.</span><i>7 sections</i></span></a><a class="card" href="regularization.html" data-q="regularization small singular values amplify noise; ridge as a soft filter, the ridge path, minimum norm, and l1 against l2 geometry. least squares and kernels">
+<span class="pic"><img class="lt" src="thumbs/regularization.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/regularization-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Regularization</b><span>Small singular values amplify noise; ridge as a soft filter, the ridge path, minimum norm, and L1 against L2 geometry.</span><i>6 sections</i></span></a><a class="card" href="kernel-methods.html" data-q="kernel methods lift data with feature maps, separate a circle with a plane, test gram matrices and solve kernel ridge regression. least squares and kernels">
+<span class="pic"><img class="lt" src="thumbs/kernel-methods.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/kernel-methods-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Kernel methods</b><span>Lift data with feature maps, separate a circle with a plane, test Gram matrices and solve kernel ridge regression.</span><i>10 sections</i></span></a><a class="card" href="svm/index.html" data-q="support vector machines thirteen figures on svr and svc: ε-tubes, outliers, dual forces, margins, slack, the role of c, kernels and overfitting, trained live with smo. least squares and kernels">
+<span class="pic"><img class="lt" src="thumbs/svm.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/svm-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Support vector machines</b><span>Thirteen figures on SVR and SVC: ε-tubes, outliers, dual forces, margins, slack, the role of C, kernels and overfitting, trained live with SMO.</span><i>13 figures</i></span></a></div></section><section class="part" id="part-4"><div class="ph"><h2>Optimization</h2><p>From plain gradient steps to curvature, noise and derivatives computed by the machine.</p></div>
+<div class="grid"><a class="card" href="gradient-descent.html" data-q="gradient descent convexity, the l and μ bounds, step sizes, convergence rates and backtracking line search. optimization">
+<span class="pic"><img class="lt" src="thumbs/gradient-descent.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/gradient-descent-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Gradient descent</b><span>Convexity, the L and μ bounds, step sizes, convergence rates and backtracking line search.</span><i>6 sections</i></span></a><a class="card" href="sgd.html" data-q="stochastic gradient descent the region of confusion, mini-batch variance, learning-rate schedules, an optimizer race and adaptive steps. optimization">
+<span class="pic"><img class="lt" src="thumbs/sgd.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/sgd-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Stochastic gradient descent</b><span>The region of confusion, mini-batch variance, learning-rate schedules, an optimizer race and adaptive steps.</span><i>5 sections</i></span></a><a class="card" href="newton.html" data-q="newton and quasi-newton newton steps and their basins, bfgs learning the hessian, wolfe line search, gauss–newton and levenberg–marquardt. optimization">
+<span class="pic"><img class="lt" src="thumbs/newton.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/newton-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Newton and quasi-Newton</b><span>Newton steps and their basins, BFGS learning the Hessian, Wolfe line search, Gauss–Newton and Levenberg–Marquardt.</span><i>8 sections</i></span></a><a class="card" href="autodiff.html" data-q="automatic differentiation finite differences against ad; wengert lists in forward and reverse mode, dual numbers, backprop and hessian-vector products. optimization">
+<span class="pic"><img class="lt" src="thumbs/autodiff.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/autodiff-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Automatic differentiation</b><span>Finite differences against AD; Wengert lists in forward and reverse mode, dual numbers, backprop and Hessian-vector products.</span><i>11 sections</i></span></a></div></section><section class="part" id="part-5"><div class="ph"><h2>Neural networks</h2><p>How networks compute, why they can approximate anything, and the analysis behind the theorem.</p></div>
+<div class="grid"><a class="card" href="neural-networks.html" data-q="neural networks in motion neurons, activations, forward passes and training, animated step by step. neural networks">
+<span class="pic"><img class="lt" src="thumbs/neural-networks.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/neural-networks-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Neural networks in motion</b><span>Neurons, activations, forward passes and training, animated step by step.</span><i>9 sections</i></span></a><a class="card" href="functional-analysis.html" data-q="functional analysis norms, completeness, density, measures, l^p spaces and hahn–banach: the tools of cybenko’s proof. neural networks">
+<span class="pic"><img class="lt" src="thumbs/functional-analysis.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/functional-analysis-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Functional analysis</b><span>Norms, completeness, density, measures, L^p spaces and Hahn–Banach: the tools of Cybenko’s proof.</span><i>16 sections</i></span></a><a class="card" href="universal-approximation.html" data-q="universal approximation build functions from sigmoid and relu neurons, probe the discriminatory property, and compare depth with width. neural networks">
+<span class="pic"><img class="lt" src="thumbs/universal-approximation.jpg" alt="" loading="lazy" width="640" height="400"><img class="dk" src="thumbs/universal-approximation-dark.jpg" alt="" loading="lazy" width="640" height="400"></span>
+<span class="tx"><b>Universal approximation</b><span>Build functions from sigmoid and ReLU neurons, probe the discriminatory property, and compare depth with width.</span><i>8 sections</i></span></a></div></section>
+<p class="none" id="none" hidden>No demo matches this search.</p>
+</main>
+<footer>Numerical Analysis for Machine Learning. Every demo computes its numbers live in your browser; each page has a link back to this index.</footer>
+<script>
+{
+const q=document.getElementById('q'),cards=[...document.querySelectorAll('.card')],parts=[...document.querySelectorAll('.part')],none=document.getElementById('none');
+q.addEventListener('input',()=>{const t=q.value.trim().toLowerCase();let any=0;
+ cards.forEach(c=>{const on=!t||c.dataset.q.includes(t);c.hidden=!on;any+=on;});
+ parts.forEach(p=>p.hidden=![...p.querySelectorAll('.card')].some(c=>!c.hidden));none.hidden=!!any;});
+}
+</script>
+</body>
+</html>

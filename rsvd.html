@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Randomized SVD, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on the randomized SVD. Explore the projector QQ transpose, step through the two-stage algorithm, see why random sketches find dominant singular directions, compress an image with exact and randomized SVD, re-run the power-iteration accuracy experiment, see why re-orthonormalization matters and why B and QB share singular values.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<style>
+.mats .op{color:var(--muted);font-size:16px}
+.mats .t{display:grid;gap:4px;justify-items:center}
+.mats .t .cap{margin:0}
+.imgs canvas{aspect-ratio:4/3;height:auto}
+.steps{display:grid;gap:4px;font-size:13.5px;margin:0;padding:0;list-style:none}
+.steps li{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:8px;padding:5px 8px;border-radius:6px;color:var(--muted)}
+.steps li.on{background:var(--accent-soft);color:var(--ink)}
+.steps li b{font-family:var(--mono);font-weight:500}
+.steps li span:last-child{font-family:var(--mono);font-size:12.5px}
+</style>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · The Randomized SVD</div>
+  <h1>The randomized SVD, visualized</h1>
+  <p>Seven live experiments that follow the lecture: the projector QQᵀ, the two stages of the algorithm, why a random sketch finds the dominant directions, an image compressed both ways, the accuracy experiment with power iterations, why re-orthonormalization matters, and why B and QB share Σ and V. Notation follows the slides: target rank r, oversampling p, sketch size ℓ = r + p, power iterations q, Y = AΩ = QR, B = QᵀA.</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#projector">QQᵀ ≠ I</a><a href="#stages">Six steps</a><a href="#sketch">Why the sketch works</a><a href="#image">An image</a><a href="#accuracy">Accuracy</a><a href="#caveat">Re-orthonormalize</a><a href="#invariance">Same Σ and V</a>
+</div></nav>
+<main>
+
+<section class="demo" id="projector">
+  <div class="txt">
+    <span class="tag">Idea 1 · Appendix A</span>
+    <h2>QᵀQ = I, but QQᵀ is a projector</h2>
+    <p>Q ∈ ℝ<sup>m×ℓ</sup> is tall with orthonormal columns. Q<sup>⊤</sup>Q = I<sub>ℓ</sub> holds, but QQ<sup>⊤</sup> = Σq<sub>i</sub>q<sub>i</sub><sup>⊤</sup> has rank ℓ &lt; m: it is the orthogonal projector P onto range(Q). P² = P, Pᵀ = P, and every vector orthogonal to the q<sub>i</sub> is sent to zero.</p>
+    <p>So A ≈ QQᵀA keeps the part of each column inside range(Q) and drops (I − QQᵀ)A, the part outside. That residual is what the error bounds control.</p>
+    <p class="try">Try: azimuth and elevation 0 with ℓ = 1 is the slide's example Q = (1, 0, 0)ᵀ: QQᵀ keeps the first component and kills the other two.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvP" style="height:320px" aria-label="Projection of a vector onto range of Q in three dimensions"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>range(Q)</span><span><i style="background:var(--ink)"></i>v</span><span><i style="background:var(--pos)"></i>QQᵀv</span><span><i style="background:var(--neg)"></i>(I − QQᵀ)v</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="pl">ℓ</label><select id="pl"><option value="1">1 (a line)</option><option value="2">2 (a plane)</option></select></div>
+      <div class="ctl"><label for="pa">azimuth</label><input id="pa" type="range" min="0" max="180" step="1" value="0"><output id="oPA"></output></div>
+      <div class="ctl"><label for="pe">elevation</label><input id="pe" type="range" min="-90" max="90" step="1" value="0"><output id="oPE"></output></div>
+      <div class="ctl"><label for="pv1">v</label><input id="pv1" type="range" min="-2" max="2" step="0.05" value="1.2"><input id="pv2" type="range" min="-2" max="2" step="0.05" value="1"><input id="pv3" type="range" min="-2" max="2" step="0.05" value="0.8"></div>
+    </div>
+    <div class="mats" id="pMats"></div>
+    <div class="readout" id="pRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="stages">
+  <div class="txt">
+    <span class="tag">The algorithm · Two stages, six steps</span>
+    <h2>Only products with A touch the big matrix</h2>
+    <p>Stage A finds the subspace: Y = AΩ, then a thin QR, Y = QR. It is the only random step. Stage B decomposes on it: B = QᵀA has only ℓ rows, so its SVD is cheap; lifting back with U = QŨ leaves Σ and V unchanged.</p>
+    <p>The blocks are drawn to scale for the sizes you choose. The counts on the right add up to O(mnℓ), against O(mn·min(m, n)) for a full SVD.</p>
+    <p class="try">Try: step through with m = 200, n = 150, r = 10, p = 5. Two of the six steps (1 and 3) are matrix products with A; the SVD in step 4 acts on a 15 × 150 matrix.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvB" style="height:250px" aria-label="Block diagram of the current step"></canvas>
+    <ol class="steps" id="bSteps"></ol>
+    <div class="controls">
+      <div class="ctl"><label for="bS">step</label><input id="bS" type="range" min="1" max="6" step="1" value="1"><output id="oBS"></output></div>
+      <div class="ctl"><label for="bM">m</label><input id="bM" type="range" min="40" max="300" step="10" value="200"><output id="oBM"></output></div>
+      <div class="ctl"><label for="bN">n</label><input id="bN" type="range" min="40" max="300" step="10" value="150"><output id="oBN"></output></div>
+      <div class="ctl"><label for="bR">r</label><input id="bR" type="range" min="1" max="40" step="1" value="10"><output id="oBR"></output></div>
+      <div class="ctl"><label for="bP">p</label><input id="bP" type="range" min="0" max="15" step="1" value="5"><output id="oBP"></output></div>
+      <button id="bRun" class="primary">Animate</button>
+    </div>
+    <div class="readout" id="bRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="sketch">
+  <div class="txt">
+    <span class="tag">Idea 2 · Probe A with random vectors</span>
+    <h2>Large singular values win the lottery</h2>
+    <p>Y = AΩ = Σσ<sub>i</sub>u<sub>i</sub>(v<sub>i</sub>ᵀΩ), and VᵀΩ is again Gaussian: every direction u<sub>i</sub> gets a random weight, amplified by σ<sub>i</sub>. With q power iterations the amplification becomes σ<sub>i</sub><sup>2q+1</sup>. Left, the weights |σ<sub>i</sub><sup>2q+1</sup>g<sub>i</sub>| that one random column puts on each u<sub>i</sub>.</p>
+    <p>Right, for a 200 × 150 matrix with this spectrum, how much of each u<sub>i</sub> the computed Q captures, ‖Qᵀu<sub>i</sub>‖ (1 = fully inside range(Q)). The first r should be close to 1.</p>
+    <p class="try">Try: a slow decay (exponent 0.3) with q = 0 leaves the last few of the r directions poorly captured; q = 1 or a larger p repairs them.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvS" style="height:260px" aria-label="Random weights on each singular direction"></canvas>
+      <canvas id="cvSc" style="height:260px" aria-label="Captured fraction of each left singular vector"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>|σ<sub>i</sub><sup>2q+1</sup>g<sub>i</sub>|, normalized</span><span><i style="background:var(--pos)"></i>‖Qᵀu<sub>i</sub>‖, i ≤ r</span><span><i style="background:var(--muted)"></i>i &gt; r</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="sA">decay σ<sub>i</sub> = i^−</label><input id="sA" type="range" min="0.1" max="3" step="0.05" value="0.6"><output id="oSA"></output></div>
+      <div class="ctl"><label for="sR">r</label><input id="sR" type="range" min="2" max="30" step="1" value="10"><output id="oSR"></output></div>
+      <div class="ctl"><label for="sP">p</label><input id="sP" type="range" min="0" max="15" step="1" value="5"><output id="oSP"></output></div>
+      <div class="ctl"><label for="sQ">q</label><input id="sQ" type="range" min="0" max="3" step="1" value="0"><output id="oSQ"></output></div>
+      <button id="sNew">New Ω</button>
+    </div>
+    <div class="readout" id="sRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="image">
+  <div class="txt">
+    <span class="tag">Use case · Image compression</span>
+    <h2>Same picture, a fraction of the work</h2>
+    <p>A 120 × 160 grayscale image, drawn in your browser. The middle panel is the optimal rank-r approximation from the full SVD (Eckart–Young–Mirsky); the right one comes from the rSVD with ℓ = r + p random probes and q power iterations.</p>
+    <p>Both run in plain JavaScript, so the timings compare like with like. The full SVD is computed once; the rSVD reruns whenever you move a slider.</p>
+    <p class="try">Try: r = 20 with q = 0, then q = 1: the rSVD error drops to within a few percent of the optimum. Press "New Ω": the result changes slightly from run to run.</p>
+  </div>
+  <div class="stage">
+    <div class="three imgs">
+      <div><canvas id="cvI0" aria-label="Original image"></canvas><div class="cap">A (120 × 160)</div></div>
+      <div><canvas id="cvI1" aria-label="Truncated SVD"></canvas><div class="cap" id="capI1">exact SVD, rank r</div></div>
+      <div><canvas id="cvI2" aria-label="Randomized SVD"></canvas><div class="cap" id="capI2">rSVD, rank r</div></div>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="iR">r</label><input id="iR" type="range" min="1" max="50" step="1" value="12"><output id="oIR"></output></div>
+      <div class="ctl"><label for="iP">p</label><input id="iP" type="range" min="0" max="15" step="1" value="5"><output id="oIP"></output></div>
+      <div class="ctl"><label for="iQ">q</label><input id="iQ" type="range" min="0" max="3" step="1" value="0"><output id="oIQ"></output></div>
+      <button id="iNew">New Ω</button>
+    </div>
+    <div class="readout" id="iRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="accuracy">
+  <div class="txt">
+    <span class="tag">How accurate is it? · Power iterations</span>
+    <h2>The slide's experiment, re-run live</h2>
+    <p>A matrix with prescribed slow decay σ<sub>i</sub> = i<sup>−0.6</sup>, r = 20, p = 5, as on the slide but 300 × 240 instead of 1000 × 800. The plot compares the leading singular values with those returned by the rSVD for q = 0, 1, 2.</p>
+    <p>The Halko–Martinsson–Tropp bound E‖A − QQᵀA‖<sub>F</sub> ≤ (1 + r/(p − 1))<sup>1/2</sup>(Σ<sub>j&gt;r</sub>σ<sub>j</sub>²)<sup>1/2</sup> sits just above the optimum. The table gives the spectral error relative to the optimum σ<sub>r+1</sub>; the slide reports 2.57, 1.13, 1.04.</p>
+    <p class="try">Try: a faster decay (exponent 2): even q = 0 is nearly optimal. A flat spectrum (0.1) is the hard case.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvA" style="height:290px" aria-label="Exact and randomized singular values"></canvas>
+    <div class="legend"><span><i style="background:var(--ink)"></i>exact σ<sub>i</sub></span><span><i style="background:var(--neg)"></i>rSVD, q = 0</span><span><i style="background:var(--warn)"></i>q = 1</span><span><i style="background:var(--pos)"></i>q = 2</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="aA">decay exponent</label><input id="aA" type="range" min="0.1" max="2" step="0.05" value="0.6"><output id="oAA"></output></div>
+      <div class="ctl"><label for="aR">r</label><input id="aR" type="range" min="5" max="40" step="1" value="20"><output id="oAR"></output></div>
+      <div class="ctl"><label for="aP">p</label><input id="aP" type="range" min="2" max="15" step="1" value="5"><output id="oAP"></output></div>
+      <button id="aNew" class="primary">New Ω</button>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="aTab"></table></div>
+    <div class="readout" id="aRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="caveat">
+  <div class="txt">
+    <span class="tag">Numerical caveat</span>
+    <h2>Never form (AAᵀ)<sup>q</sup>AΩ directly</h2>
+    <p>Powering multiplies each direction by σ<sub>i</sub><sup>2q+1</sup>. In floating point, once σ<sub>i</sub><sup>2q+1</sup>/σ₁<sup>2q+1</sup> falls below about 10⁻¹⁶, the small directions vanish from the columns of Y: they all collapse onto u₁, and the QR at the end cannot recover what was rounded away.</p>
+    <p>The fix costs nothing extra: re-orthonormalize after every product with A or Aᵀ. Here σ<sub>i</sub> = 10<sup>−(i−1)/4</sup> on a 300 × 240 matrix; the plot shows the relative error of each computed σ<sub>i</sub>.</p>
+    <p class="try">Try: raise q. The naive curve breaks from the right, then everywhere; the stable one stays at roundoff level.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvC" style="height:280px" aria-label="Relative error of computed singular values, naive versus stable"></canvas>
+    <div class="legend"><span><i style="background:var(--neg)"></i>naive (AAᵀ)<sup>q</sup>AΩ, one QR</span><span><i style="background:var(--pos)"></i>QR after every product</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="cQ">q</label><input id="cQ" type="range" min="0" max="8" step="1" value="3"><output id="oCQ"></output></div>
+    </div>
+    <div class="readout" id="cRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="invariance">
+  <div class="txt">
+    <span class="tag">Appendix B · Why Σ and V are unchanged</span>
+    <h2>B and QB share Σ and V; A only approximately</h2>
+    <p>(QB)ᵀ(QB) = Bᵀ(QᵀQ)B = BᵀB: the Gram matrix is the same, so are its eigenvectors V and eigenvalues Σ². Q only places the ℓ-dimensional column space inside ℝ<sup>m</sup>.</p>
+    <p>Compared with A itself, AᵀA = BᵀB + Aᵀ(I − QQᵀ)A. The rSVD computes the exact SVD of QQᵀA; it is an approximate SVD of A, as accurate as the residual is small.</p>
+    <p class="try">Try: raise ℓ to 4 = rank(A). Then range(A) ⊆ range(Q), the residual vanishes, and the singular values agree exactly with those of A.</p>
+  </div>
+  <div class="stage">
+    <div class="mats" id="gMats"></div>
+    <div class="controls">
+      <div class="ctl"><label for="gL">ℓ</label><input id="gL" type="range" min="1" max="4" step="1" value="2"><output id="oGL"></output></div>
+      <button id="gNew">New Ω</button>
+    </div>
+    <div class="readout" id="gRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "The Randomized SVD (rSVD): Efficient Low-Rank Matrix Approximation" (Numerical Analysis for Machine Learning). All computations, including every SVD, run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- fast dense helpers (rows are Float64Array) ---------- */
+const zeros=(m,n)=>[...Array(m)].map(()=>new Float64Array(n));
+const toArr=A=>A.map(r=>Array.from(r));
+function gauss(r,m,n){const A=zeros(m,n);for(const row of A)for(let j=0;j<n;j++)row[j]=r.n();return A;}
+function mmF(A,B){const m=A.length,k=B.length,n=B[0].length,C=zeros(m,n);for(let i=0;i<m;i++){const a=A[i],c=C[i];for(let l=0;l<k;l++){const s=a[l];if(s===0)continue;const b=B[l];for(let j=0;j<n;j++)c[j]+=s*b[j];}}return C;}
+function tF(A){const m=A.length,n=A[0].length,B=zeros(n,m);for(let i=0;i<m;i++){const a=A[i];for(let j=0;j<n;j++)B[j][i]=a[j];}return B;}
+/* orthonormal basis of the columns of Y (m×l) by modified Gram–Schmidt, applied twice */
+function orth(Y){const m=Y.length,l=Y[0].length,C=[...Array(l)].map((_,j)=>Float64Array.from(Y,r=>r[j]));
+  for(let pass=0;pass<2;pass++)for(let j=0;j<l;j++){const b=C[j];for(let i=0;i<j;i++){const a=C[i];let d=0;for(let t=0;t<m;t++)d+=a[t]*b[t];for(let t=0;t<m;t++)b[t]-=d*a[t];}
+    let nr=0;for(let t=0;t<m;t++)nr+=b[t]*b[t];nr=Math.sqrt(nr);if(nr>1e-300)for(let t=0;t<m;t++)b[t]/=nr;}
+  return tF(C);}
+function fro2(A){let s=0;for(const r of A)for(const v of r)s+=v*v;return s;}
+function subF(A,B){return A.map((r,i)=>r.map((v,j)=>v-B[i][j]));}
+/* largest singular value by power iteration on AᵀA */
+function spec(A,it=60){const n=A[0].length;let v=new Float64Array(n).map((_,j)=>Math.sin(1.3*j+1));let s=0;
+  for(let k=0;k<it;k++){const u=A.map(r=>{let t=0;for(let j=0;j<n;j++)t+=r[j]*v[j];return t;});const w=new Float64Array(n);A.forEach((r,i)=>{const a=u[i];for(let j=0;j<n;j++)w[j]+=a*r[j];});
+    let nw=0;for(const x of w)nw+=x*x;nw=Math.sqrt(nw);if(!nw)return 0;s=Math.sqrt(nw);v=w.map(x=>x/nw);}return s;}
+function lgamma(x){const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  if(x<0.5)return Math.log(Math.PI/Math.sin(Math.PI*x))-lgamma(1-x);x-=1;let a=c[0];const t=x+7.5;for(let i=1;i<9;i++)a+=c[i]/(x+i);return 0.5*Math.log(2*Math.PI)+(x+0.5)*Math.log(t)-t+Math.log(a);}
+const sup=e=>{const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','.':'·'};return String(e).split('').map(c=>m[c]||c).join('');};
+const sci=v=>{if(!Number.isFinite(v))return '∞';if(v===0)return '0';const e=Math.floor(Math.log10(Math.abs(v))),m=v/10**e;return e>=-2&&e<5?(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):v.toPrecision(3)):`${m.toFixed(2)}·10${sup(e)}`;};
+function hist(vals,lo,hi,nb){const h=new Array(nb).fill(0),w=(hi-lo)/nb;vals.forEach(v=>{const b=Math.floor((v-lo)/w);if(b>=0&&b<nb)h[b]++;});return h.map(c=>c/(vals.length*w));}
+function bars(ctx,X,Y,h,lo,hi,col){const w=(hi-lo)/h.length;ctx.fillStyle=col;h.forEach((c,i)=>{const x0=X(lo+i*w),x1=X(lo+(i+1)*w);ctx.fillRect(x0,Y(c),Math.max(1,x1-x0-0.6),Y(0)-Y(c));});}
+function paintGray(cv,M,lo=0,hi=1){const {ctx,w,h}=fit(cv),n=M.length,m=M[0].length,off=document.createElement('canvas');off.width=m;off.height=n;
+  const g=off.getContext('2d'),im=g.createImageData(m,n);for(let i=0;i<n;i++)for(let j=0;j<m;j++){const v=Math.round(255*Math.max(0,Math.min(1,(M[i][j]-lo)/(hi-lo)))),o=4*(i*m+j);im.data[o]=im.data[o+1]=im.data[o+2]=v;im.data[o+3]=255;}
+  g.putImageData(im,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(off,0,0,w,h);ctx.strokeStyle=tok('--line');ctx.strokeRect(0.5,0.5,w-1,h-1);}
+</script>
+<script>
+"use strict";
+const ff=(v,d=2)=>{if(Math.abs(v)<5e-13)v=0;return (v<0?'−':'')+(Number.isInteger(+v.toFixed(8))?Math.abs(Math.round(v)):Math.abs(v).toFixed(d));};
+function heat(M,p,cap){const mx=Math.max(1e-9,...M.flat().map(Math.abs));
+  return `<div class="t"><div class="mat" style="grid-template-columns:repeat(${M[0].length},auto)">${M.flat().map(v=>`<span style="background:${rgba(v<0?p.neg:p.acc,0.06+0.5*Math.abs(v)/mx)}">${ff(v)}</span>`).join('')}</div><div class="cap">${cap}</div></div>`;}
+function scene3(cv,st,L){const {ctx,w,h}=fit(cv),pr=proj3(st.yaw,st.pitch),k=Math.min(w,h)/(2.35*L),S=q=>{const r=pr(q);return[w/2+r[0]*k,h/2-r[1]*k];};return{ctx,w,h,S};}
+function arr3(ctx,S,a,b,col,lw,t,p){const A=S(a),B=S(b);if(Math.hypot(B[0]-A[0],B[1]-A[1])<2)return;arrow(ctx,A[0],A[1],B[0],B[1],col,lw);if(t)label(ctx,t,B[0]+5,B[1]-5,col,p);}
+function deb(fn,ms=60){let t=null;return()=>{clearTimeout(t);t=setTimeout(fn,ms);};}
+/* A = U diag(sig) Vᵀ with random orthonormal U (m×n) and V (n×n) */
+function makeA(m,n,sig,seed){const r=RNG(seed),U=orth(gauss(r,m,n)),V=orth(gauss(r,n,n));return{A:mmF(U.map(row=>row.map((v,k)=>v*(sig[k]||0))),tF(V)),U,V};}
+/* largest eigenvalue of a symmetric PSD matrix by power iteration with Rayleigh quotient */
+function specSym(G,it=500){const n=G.length;let v=new Float64Array(n).map((_,j)=>Math.sin(0.7*j+1)),lam=0;for(let k=0;k<it;k++){const w=G.map(r=>{let t=0;for(let j=0;j<n;j++)t+=r[j]*v[j];return t;});let nw=0,rq=0;for(let j=0;j<n;j++){nw+=w[j]*w[j];rq+=w[j]*v[j];}lam=rq;nw=Math.sqrt(nw);if(!nw)return 0;v=w.map(x=>x/nw);}return lam;}
+/* randomized SVD; stable = re-orthonormalize after every product */
+function rsvd(A,l,q,seed,stable=true){const r=RNG(seed),n=A[0].length,Om=gauss(r,n,l),At=tF(A);let Y=mmF(A,Om),Q;
+  if(stable){Q=orth(Y);for(let i=0;i<q;i++){Q=orth(mmF(A,orth(mmF(At,Q))));}}else{for(let i=0;i<q;i++)Y=mmF(A,mmF(At,Y));Q=orth(Y);}
+  const B=mmF(tF(Q),A),D=svdJ(toArr(B)),U=D.U.map(u=>Q.map(row=>row.reduce((s,v,t)=>s+v*u[t],0)));return{Q,B,S:D.S,U,V:D.V};}
+const nrm=v=>Math.sqrt(v.reduce((s,x)=>s+x*x,0));
+
+/* ---------- 1. projector ---------- */
+(function(){
+  const cv=$('cvP'),st={yaw:-0.75,pitch:0.38};
+  function draw(){
+    const l=+$('pl').value,az=+$('pa').value*Math.PI/180,el=+$('pe').value*Math.PI/180,p=P();$('oPA').textContent=$('pa').value+'°';$('oPE').textContent=$('pe').value+'°';
+    const d=[Math.cos(el)*Math.cos(az),Math.cos(el)*Math.sin(az),Math.sin(el)],v=['pv1','pv2','pv3'].map(i=>+$(i).value);
+    let Qc;if(l===1)Qc=[d];else{const a=Math.abs(d[0])<0.9?[1,0,0]:[0,1,0],c=[d[1]*a[2]-d[2]*a[1],d[2]*a[0]-d[0]*a[2],d[0]*a[1]-d[1]*a[0]],cn=nrm(c),q1=c.map(x=>x/cn),q2=[d[1]*q1[2]-d[2]*q1[1],d[2]*q1[0]-d[0]*q1[2],d[0]*q1[1]-d[1]*q1[0]];Qc=[q1,q2];}
+    const Q=[0,1,2].map(i=>Qc.map(q=>q[i])),Pm=mm(Q,T(Q)),Pv=Pm.map(r=>r.reduce((s,x,j)=>s+x*v[j],0)),Rv=v.map((x,i)=>x-Pv[i]);
+    const {ctx,S,h}=scene3(cv,st,1.9),O=[0,0,0];
+    ['x₁','x₂','x₃'].forEach((t,j)=>{const e=[0,0,0];e[j]=2.4;const a=S(e.map(x=>-x)),b=S(e);seg(ctx,a[0],a[1],b[0],b[1],p.line,1);label(ctx,t,b[0]+3,b[1]-3,p.muted,p);});
+    if(l===1){const a=S(Qc[0].map(x=>-2.6*x)),b=S(Qc[0].map(x=>2.6*x));seg(ctx,a[0],a[1],b[0],b[1],p.acc,3);}
+    else{const c=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([x,y])=>S([0,1,2].map(i=>2*(x*Qc[0][i]+y*Qc[1][i]))));ctx.beginPath();c.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=rgba(p.acc,0.14);ctx.fill();ctx.strokeStyle=rgba(p.acc,0.7);ctx.lineWidth=1.3;ctx.stroke();}
+    const a=S(v),b=S(Pv);seg(ctx,a[0],a[1],b[0],b[1],p.neg,1.4,[4,3]);
+    arr3(ctx,S,O,Pv,p.pos,2.6,'QQᵀv',p);arr3(ctx,S,O,Rv,p.neg,2.2,'(I − QQᵀ)v',p);arr3(ctx,S,O,v,p.ink,2.8,'v',p);Qc.forEach((q,i)=>arr3(ctx,S,O,q,p.acc,2.2,'q'+(i+1),p));
+    label(ctx,'drag to rotate',8,h-8,p.muted,p);
+    const QtQ=mm(T(Q),Q),PP=mm(Pm,Pm),e=Math.max(...PP.flat().map((x,i)=>Math.abs(x-Pm.flat()[i])));
+    $('pMats').innerHTML=heat(Q,p,`Q (3 × ${l})`)+heat(QtQ,p,`QᵀQ = I${l===1?'₁':'₂'}`)+heat(Pm,p,'QQᵀ (3 × 3), rank '+l);
+    $('pRead').innerHTML=`QQᵀ ≠ I₃: it has rank ${l} &lt; 3 &nbsp; ‖P² − P‖ = ${e.toExponential(1)}, P symmetric &nbsp; QQᵀv = (${Pv.map(x=>ff(x,3)).join(', ')})<br>(I − QQᵀ)v = (${Rv.map(x=>ff(x,3)).join(', ')}) is orthogonal to range(Q): q<sub>i</sub>ᵀ(I − QQᵀ)v = ${Qc.map(q=>ff(q.reduce((s,x,i)=>s+x*Rv[i],0),3)).join(', ')} &nbsp; ‖v‖² = ${ff(nrm(v)**2,3)} = ${ff(nrm(Pv)**2,3)} + ${ff(nrm(Rv)**2,3)}`;
+  }
+  dragRotate(cv,st,draw);onAny(['pl','pa','pe','pv1','pv2','pv3'],draw);redraws.push(draw);
+})();
+
+/* ---------- 2. two stages, six steps ---------- */
+(function(){
+  const cv=$('cvB');let iv=null;
+  const names=['Random sketch Y = AΩ','Orthonormal basis Y = QR','Project B = QᵀA','Small SVD B = ŨΣVᵀ','Lift back U = QŨ','Truncate to rank r'];
+  function draw(){
+    const s=show('bS','oBS',0),m=show('bM','oBM',0),n=show('bN','oBN',0),r=show('bR','oBR',0),pp=show('bP','oBP',0),l=Math.min(r+pp,m,n),p=P();
+    const fl=[2*m*n*l,2*m*l*l,2*m*n*l,n*l*l,2*m*l*l,0],full=m*n*Math.min(m,n);
+    const C={A:rgba(p.ink,0.16),R:p.warn,Q:p.acc,S:p.pos};
+    const eq={1:[['A',m,n,C.A],'×',['Ω',n,l,C.R],'=',['Y',m,l,C.R]],2:[['Y',m,l,C.R],'=',['Q',m,l,C.Q],'×',['R',l,l,C.S]],3:[['Qᵀ',l,m,C.Q],'×',['A',m,n,C.A],'=',['B',l,n,C.S]],
+      4:[['B',l,n,C.S],'=',['Ũ',l,l,C.Q],'×',['Σ',l,l,C.S],'×',['Vᵀ',l,n,C.Q]],5:[['U',m,l,C.Q],'=',['Q',m,l,C.Q],'×',['Ũ',l,l,C.Q]],6:[['A',m,n,C.A],'≈',['U_r',m,r,C.Q],'×',['Σ_r',r,r,C.S],'×',['V_rᵀ',r,n,C.Q]]}[s];
+    const {ctx,w,h}=fit(cv),blocks=eq.filter(e=>typeof e!=='string'),ops=eq.length-blocks.length,W=blocks.reduce((a,b)=>a+b[2],0),H=Math.max(...blocks.map(b=>b[1])),u=Math.min((w-30-ops*30)/W,(h-44)/H);
+    let x=15;const y0=10;ctx.font=`12px ${p.mono}`;
+    eq.forEach(e=>{if(typeof e==='string'){ctx.fillStyle=p.muted;ctx.font=`18px ${p.body}`;ctx.textAlign='center';ctx.fillText(e,x+15,y0+Math.min(H*u,120)/2+6);x+=30;return;}
+      const [nm,R,Cc,col]=e,bw=Cc*u,bh=R*u;ctx.fillStyle=col;ctx.fillRect(x,y0,bw,bh);ctx.strokeStyle=p.ink;ctx.lineWidth=1.2;ctx.strokeRect(x,y0,bw,bh);
+      if(nm==='Σ'||nm==='Σ_r'){ctx.strokeStyle=p.bg;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y0);ctx.lineTo(x+bw,y0+bh);ctx.stroke();}
+      ctx.fillStyle=p.ink;ctx.font=`12px ${p.mono}`;ctx.textAlign='center';ctx.fillText(`${nm} ${R}×${Cc}`,x+bw/2,y0+bh+15);x+=bw;});
+    $('bSteps').innerHTML=names.map((t,i)=>`<li class="${i+1===s?'on':''}"><b>${i+1}</b><span>${t}${i<2?' (stage A)':i<5?' (stage B)':''}</span><span>${i===5?'—':(i===3?'~nℓ² = ':i===1||i===4?'2mℓ² = ':'2mnℓ = ')+(i===5?'':sci(fl[i]))}</span></li>`).join('');
+    const tot=fl.reduce((a,b)=>a+b,0);
+    $('bRead').innerHTML=`ℓ = r + p = <b>${l}</b> &nbsp; total ≈ <b>${sci(tot)}</b> flops, dominated by the two products with A (2 × 2mnℓ) &nbsp; full SVD ≈ mn·min(m, n) = ${sci(full)}, about ${(full/tot).toFixed(1)}× more<br>at scale: m = n = 10⁶, ℓ = 25 needs ≈ ${sci(4e12*25)} flops for the products, against ≈ 10¹⁸ for the full SVD`;
+  }
+  function run(){if(iv)clearInterval(iv);$('bS').value=1;draw();let k=1;iv=setInterval(()=>{k++;$('bS').value=k;draw();if(k>=6){clearInterval(iv);iv=null;}},RM?60:1100);}
+  onAny(['bS','bM','bN','bR','bP'],draw);$('bRun').addEventListener('click',run);redraws.push(draw);
+})();
+
+/* ---------- 3. why the sketch works ---------- */
+(function(){
+  const cl=$('cvS'),cr=$('cvSc'),m=200,n=150;let seed=1,M=null,mk='',cap=null;
+  function build(){const a=+$('sA').value,k=String(a);if(k===mk)return;mk=k;M=makeA(m,n,[...Array(n)].map((_,i)=>Math.pow(i+1,-a)),31);}
+  function compute(){build();const r=+$('sR').value,pp=+$('sP').value,q=+$('sQ').value,R=rsvd(M.A,r+pp,q,seed),QtU=mmF(tF(R.Q),M.U);
+    cap=[...Array(60)].map((_,i)=>Math.sqrt(QtU.reduce((s,row)=>s+row[i]*row[i],0)));
+    const res=fro2(M.A)-fro2(R.B),opt=[...Array(n)].map((_,i)=>Math.pow(i+1,-2*+$('sA').value)).slice(r).reduce((a,b)=>a+b,0);cap.err=Math.sqrt(Math.max(0,res)/opt);}
+  function draw(){
+    const a=show('sA','oSA'),r=show('sR','oSR',0),pp=show('sP','oSP',0),q=show('sQ','oSQ',0),p=P(),g=(()=>{const rr=RNG(seed+400);return[...Array(60)].map(()=>Math.abs(rr.n()));})();
+    const wts=g.map((x,i)=>Math.pow(i+1,-a*(2*q+1))*x),mx=Math.max(...wts);
+    {const {ctx,w,h}=fit(cl),X=lin(0.5,60.5,40,w-8),Y=lin(-6,0.2,h-22,10);axes(ctx,X,Y,0.5,60.5,-6,0.2,p,{xt:[1,10,20,30,40,50,60],yt:[-6,-4,-2,0],yf:v=>'1e'+v});
+     wts.forEach((v,i)=>{const y=Y(Math.max(-6,Math.log10(v/mx)));ctx.fillStyle=i<r?p.acc:rgba(p.muted,0.5);ctx.fillRect(X(i+1)-2.5,y,5,Y(-6)-y);});
+     seg(ctx,X(r+0.5),Y(-6),X(r+0.5),Y(0.2),p.ink,1,[4,3]);label(ctx,'weight on u_i in one sketch column (log)',44,14,p.muted,p);}
+    {const {ctx,w,h}=fit(cr),X=lin(0.5,60.5,36,w-8),Y=lin(0,1.05,h-22,10);axes(ctx,X,Y,0.5,60.5,0,1.05,p,{xt:[1,10,20,30,40,50,60],yt:[0,0.5,1]});
+     cap.forEach((v,i)=>{ctx.fillStyle=i<r?p.pos:rgba(p.muted,0.5);ctx.fillRect(X(i+1)-2.5,Y(v),5,Y(0)-Y(v));});
+     seg(ctx,X(r+0.5),Y(0),X(r+0.5),Y(1.05),p.ink,1,[4,3]);seg(ctx,X(r+pp+0.5),Y(0),X(r+pp+0.5),Y(1.05),p.muted,1,[2,3]);label(ctx,'‖Qᵀu_i‖, dashed: r and ℓ',40,14,p.muted,p);}
+    const wr=cap.slice(0,r),mn=Math.min(...wr);
+    $('sRead').innerHTML=`σ<sub>i</sub> = i<sup>−${a.toFixed(2)}</sup>, ℓ = ${r+pp}, q = ${q}: the least captured of the first r directions has ‖Qᵀu<sub>i</sub>‖ = <b class="${mn>0.95?'ok':'bad'}">${mn.toFixed(3)}</b><br>‖A − QQᵀA‖<sub>F</sub> / optimal ‖A − A<sub>r</sub>‖<sub>F</sub> = <b>${cap.err.toFixed(3)}</b> &nbsp; (QQᵀA has rank ℓ = ${r+pp}, so the ratio can drop below 1)`;
+  }
+  const go=deb(()=>{compute();draw();});onAny(['sA','sR','sP','sQ'],()=>{show('sA','oSA');show('sR','oSR',0);show('sP','oSP',0);show('sQ','oSQ',0);go();});
+  $('sNew').addEventListener('click',()=>{seed++;compute();draw();});compute();redraws.push(draw);
+})();
+
+/* ---------- 4. image ---------- */
+(function(){
+  const m=120,n=160;let A=null,E=null,tE=0,seed=1,R=null,tR=0;
+  function img(){const c=document.createElement('canvas');c.width=n;c.height=m;const g=c.getContext('2d');
+    const gr=g.createLinearGradient(0,0,0,m);gr.addColorStop(0,'#e9edf7');gr.addColorStop(1,'#6a7194');g.fillStyle=gr;g.fillRect(0,0,n,m);
+    g.fillStyle='#fff4c8';g.beginPath();g.arc(124,28,15,0,7);g.fill();
+    g.fillStyle='#4a5072';g.beginPath();g.moveTo(0,92);g.lineTo(40,58);g.lineTo(70,80);g.lineTo(105,50);g.lineTo(160,88);g.lineTo(160,120);g.lineTo(0,120);g.fill();
+    g.fillStyle='#22243a';g.fillRect(18,70,34,50);g.fillRect(96,78,40,42);g.fillStyle='#f0e3a0';for(let a=0;a<4;a++)for(let b=0;b<3;b++)g.fillRect(23+b*10,76+a*10,5,5);for(let a=0;a<3;a++)for(let b=0;b<4;b++)g.fillRect(100+b*9,84+a*10,5,5);
+    g.strokeStyle='#101118';g.lineWidth=2;g.beginPath();g.moveTo(0,112);g.lineTo(160,100);g.stroke();g.fillStyle='#fff';g.font='bold 14px Georgia, serif';g.fillText('rSVD',60,30);
+    const d=g.getImageData(0,0,n,m).data;return[...Array(m)].map((_,i)=>Float64Array.from({length:n},(_,j)=>{const o=4*(i*n+j);return(0.299*d[o]+0.587*d[o+1]+0.114*d[o+2])/255;}));}
+  function recon(S,U,V,r){const B=zeros(m,n);for(let k=0;k<r;k++){const s=S[k],u=U[k],v=V[k];for(let i=0;i<m;i++){const a=s*u[i];for(let j=0;j<n;j++)B[i][j]+=a*v[j];}}return B;}
+  function draw(){
+    if(!A){A=img();const t=performance.now();E=svdJ(toArr(A));tE=performance.now()-t;}
+    const r=show('iR','oIR',0),pp=show('iP','oIP',0),q=show('iQ','oIQ',0);
+    const t=performance.now();R=rsvd(A,r+pp,q,seed);tR=performance.now()-t;
+    const Ae=recon(E.S,E.U,E.V,r),Ar=recon(R.S,R.U,R.V,r),ee=Math.sqrt(fro2(subF(A,Ae))),er=Math.sqrt(fro2(subF(A,Ar))),na=Math.sqrt(fro2(A));
+    paintGray($('cvI0'),A);paintGray($('cvI1'),Ae);paintGray($('cvI2'),Ar);
+    $('capI1').textContent=`exact SVD, rank ${r}: error ${(100*ee/na).toFixed(2)} %`;$('capI2').textContent=`rSVD, rank ${r}: error ${(100*er/na).toFixed(2)} %`;
+    $('iRead').innerHTML=`‖A − A<sub>r</sub>‖<sub>F</sub>: exact <b>${ee.toFixed(3)}</b> (the optimum), rSVD <b class="${er/ee<1.05?'ok':''}">${er.toFixed(3)}</b>, ratio ${(er/ee).toFixed(3)} &nbsp; σ<sub>r</sub>: exact ${E.S[r-1].toFixed(3)}, rSVD ${R.S[r-1].toFixed(3)}<br>time in this browser: full SVD ${tE.toFixed(0)} ms (once), rSVD with ℓ = ${r+pp}, q = ${q}: <b class="ok">${tR.toFixed(1)} ms</b> &nbsp; passes over A: 2q + 2 = ${2*q+2}`;
+  }
+  const go=deb(draw,40);onAny(['iR','iP','iQ'],()=>{show('iR','oIR',0);show('iP','oIP',0);show('iQ','oIQ',0);go();});$('iNew').addEventListener('click',()=>{seed++;draw();});redraws.push(draw);
+})();
+
+/* ---------- 5. accuracy ---------- */
+(function(){
+  const cv=$('cvA'),m=300,n=240;let M=null,mk='',seed=1,res=null,sig=null;
+  function compute(){const a=+$('aA').value,r=+$('aR').value,pp=+$('aP').value;if(String(a)!==mk){mk=String(a);sig=[...Array(n)].map((_,i)=>Math.pow(i+1,-a));M=makeA(m,n,sig,41);}
+    const fa=fro2(M.A),opt=Math.sqrt(sig.slice(r).reduce((s,v)=>s+v*v,0));
+    const G0=mmF(tF(M.A),M.A);res=[0,1,2].map(q=>{const R=rsvd(M.A,r+pp,q,seed),G=subF(G0,mmF(tF(R.B),R.B)),e2=Math.sqrt(Math.max(0,specSym(G))),ef=Math.sqrt(Math.max(0,fa-fro2(R.B)));return{S:R.S,e2,ef};});
+    res.opt=opt;res.hmt=Math.sqrt(1+r/(pp-1))*opt;res.r=r;}
+  function draw(){
+    show('aA','oAA');const r=show('aR','oAR',0),pp=show('aP','oAP',0),p=P();
+    const {ctx,w,h}=fit(cv),X=lin(0.5,r+0.5,40,w-10),Y=lin(0,1.05,h-22,10);axes(ctx,X,Y,0.5,r+0.5,0,1.05,p,{xt:[1,5,10,15,20,25,30,35,40].filter(v=>v<=r),yt:[0,0.25,0.5,0.75,1]});
+    const line=(vals,col,lw,dsh)=>{ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dsh);ctx.beginPath();vals.slice(0,r).forEach((v,i)=>i?ctx.lineTo(X(i+1),Y(v)):ctx.moveTo(X(i+1),Y(v)));ctx.stroke();ctx.setLineDash([]);vals.slice(0,r).forEach((v,i)=>dot(ctx,X(i+1),Y(v),2.6,col));};
+    line(sig,p.ink,2.4,[]);[[0,p.neg],[1,p.warn],[2,p.pos]].forEach(([q,c])=>line(res[q].S,c,1.8,[5,3]));label(ctx,'σ_i, i = 1…r',44,14,p.muted,p);
+    $('aTab').innerHTML='<tr><th></th><th class="num">q = 0</th><th class="num">q = 1</th><th class="num">q = 2</th><th class="num">slide (1000 × 800)</th></tr>'+
+      `<tr><td>‖A − QQᵀA‖₂ / σ<sub>r+1</sub> (optimum 1)</td>${res.map(x=>`<td class="num">${(x.e2/sig[r]).toFixed(2)}</td>`).join('')}<td class="num">2.57, 1.13, 1.04</td></tr>`+
+      `<tr><td>‖A − QQᵀA‖<sub>F</sub></td>${res.map(x=>`<td class="num">${x.ef.toFixed(3)}</td>`).join('')}<td class="num"></td></tr>`;
+    $('aRead').innerHTML=`optimal ‖A − A<sub>r</sub>‖<sub>F</sub> = (Σ<sub>j&gt;r</sub>σ<sub>j</sub>²)<sup>1/2</sup> = <b>${res.opt.toFixed(3)}</b> &nbsp; HMT bound on the expected error (1 + r/(p − 1))<sup>1/2</sup>× that = <b>${res.hmt.toFixed(3)}</b><br>q = 0 underestimates the trailing σ<sub>i</sub> the most; each power iteration costs two more passes over A. Ratios slightly below 1 are possible: QQᵀA has rank ℓ = r + p, not r`;
+  }
+  const go=deb(()=>{compute();draw();},80);onAny(['aA','aR','aP'],()=>{show('aA','oAA');show('aR','oAR',0);show('aP','oAP',0);go();});
+  $('aNew').addEventListener('click',()=>{seed++;compute();draw();});compute();redraws.push(draw);
+})();
+
+/* ---------- 6. re-orthonormalize ---------- */
+(function(){
+  const cv=$('cvC'),m=300,n=240,r=10,l=15,sig=[...Array(n)].map((_,i)=>Math.pow(10,-i/4)),M=makeA(m,n,sig,57);let res=null;
+  function compute(){const q=+$('cQ').value;res=[false,true].map(s=>rsvd(M.A,l,q,9,s).S);}
+  function draw(){
+    const q=show('cQ','oCQ',0),p=P(),{ctx,w,h}=fit(cv),X=lin(0.5,l+0.5,44,w-10),Y=lin(-16.5,1,h-22,10);
+    axes(ctx,X,Y,0.5,l+0.5,-16.5,1,p,{xt:[1,3,5,7,9,11,13,15],yt:[-16,-12,-8,-4,0],yf:v=>'1e'+v});
+    const er=S=>S.slice(0,l).map((v,i)=>Math.log10(Math.max(Math.abs(v-sig[i])/sig[i],1e-16)));
+    [[res[0],p.neg],[res[1],p.pos]].forEach(([S,c])=>{const e=er(S);ctx.strokeStyle=c;ctx.lineWidth=2.4;ctx.beginPath();e.forEach((v,i)=>i?ctx.lineTo(X(i+1),Y(Math.min(1,v))):ctx.moveTo(X(i+1),Y(Math.min(1,v))));ctx.stroke();e.forEach((v,i)=>dot(ctx,X(i+1),Y(Math.min(1,v)),3,c));});
+    seg(ctx,X(r+0.5),Y(-16.5),X(r+0.5),Y(1),p.ink,1,[4,3]);label(ctx,'relative error of σ_i (σ_i = 10^−(i−1)/4), dashed: r = 10',48,14,p.muted,p);
+    const bad=er(res[0]).slice(0,r).filter(v=>v>-6).length;
+    $('cRead').innerHTML=`q = ${q}: amplification σ<sub>r</sub><sup>2q+1</sup>/σ₁<sup>2q+1</sup> = ${sci(Math.pow(sig[r-1],2*q+1))} for i = r = 10 &nbsp; naive: <b class="${bad?'bad':'ok'}">${bad}</b> of the first 10 singular values wrong beyond 10⁻⁶ &nbsp; stable: worst error ${sci(Math.max(...res[1].slice(0,r).map((v,i)=>Math.abs(v-sig[i])/sig[i])))}`;
+  }
+  onAny(['cQ'],()=>{compute();draw();});compute();redraws.push(draw);
+})();
+
+/* ---------- 7. same Σ and V ---------- */
+(function(){
+  let seed=1;const M=makeA(6,4,[3,1.5,0.3,0.05],12),A=M.A;
+  function draw(){
+    const l=show('gL','oGL',0),p=P(),r=RNG(seed),Q=orth(mmF(A,gauss(r,4,l))),B=mmF(tF(Q),A),QB=mmF(Q,B),G1=mmF(tF(B),B),G2=mmF(tF(QB),QB),G0=mmF(tF(A),A);
+    const sB=svdJ(toArr(B)).S,sQB=svdJ(toArr(QB)).S.slice(0,l),sA=[3,1.5,0.3,0.05];
+    $('gMats').innerHTML=heat(toArr(B),p,`B = QᵀA (${l} × 4)`)+heat(toArr(QB),p,'QB = QQᵀA (6 × 4)')+heat(toArr(G1),p,'BᵀB')+'<span class="op">=</span>'+heat(toArr(G2),p,'(QB)ᵀ(QB)')+'<span class="op">vs</span>'+heat(toArr(G0),p,'AᵀA');
+    const dG=Math.sqrt(fro2(subF(G0,G1))),res=Math.sqrt(fro2(subF(A,QB)));
+    $('gRead').innerHTML=`σ(B) = (${sB.map(v=>v.toFixed(4)).join(', ')}) &nbsp; σ(QB) = (${sQB.map(v=>v.toFixed(4)).join(', ')}) <b class="ok">identical</b> &nbsp; σ(A) = (${sA.join(', ')})<br>‖AᵀA − BᵀB‖<sub>F</sub> = ‖Aᵀ(I − QQᵀ)A‖<sub>F</sub> = <b class="${dG<1e-10?'ok':''}">${sci(dG)}</b> &nbsp; residual ‖(I − QQᵀ)A‖<sub>F</sub> = ${sci(res)}${l===4?' &nbsp; <b class="ok">ℓ = rank(A): exact SVD of A</b>':''}`;
+  }
+  onAny(['gL'],draw);$('gNew').addEventListener('click',()=>{seed++;draw();});redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

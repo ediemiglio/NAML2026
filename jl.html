@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Johnson–Lindenstrauss, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on random projections and the Johnson-Lindenstrauss lemma. Project point clouds with Gaussian, sign and sparse matrices, see distortion histograms, tail bounds and the union bound, check that the target dimension does not depend on the original one, compare structured data and test nearest-neighbour search.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Random Projections</div>
+  <h1>The Johnson–Lindenstrauss lemma, visualized</h1>
+  <p>Five live experiments that follow the lecture: a random projection of a real point cloud, why one vector is enough to understand it, why the target dimension k does not depend on d, what changes for structured data, and nearest neighbours in the compressed space. Notation follows the slides: N points in ℝ<sup>d</sup>, f(x) = Rx/√k with R ∈ ℝ<sup>k×d</sup>, distortion ε.</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#experiment">Project a cloud</a><a href="#onevec">One vector</a><a href="#independent">k vs N and d</a><a href="#structure">Structured data</a><a href="#nn">Nearest neighbours</a>
+</div></nav>
+<main>
+
+<section class="demo" id="experiment">
+  <div class="txt">
+    <span class="tag">Construction · A numerical experiment</span>
+    <h2>A shadow that keeps every distance</h2>
+    <p>N Gaussian points in ℝ<sup>d</sup> are mapped by f(x) = Rx/√k, with R drawn before looking at the data. Left, every pair: projected distance against original distance. Right, the histogram of the ratios ‖f(u) − f(v)‖/‖u − v‖.</p>
+    <p>For Gaussian R each ratio is distributed as √(χ²<sub>k</sub>/k), the dashed curve, whatever the points: the spread shrinks like 1/√k. The lemma asks for (1 − ε) ≤ ratio² ≤ 1 + ε on all pairs at once.</p>
+    <p class="try">Try: k = 50 and k = 500, as in the slide's experiment (here with fewer points, so it runs in your browser). Then switch to random signs or the sparse matrix: the histograms barely change.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvE" style="height:300px" aria-label="Projected versus original pairwise distances"></canvas>
+      <canvas id="cvEh" style="height:300px" aria-label="Histogram of distortion ratios"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>pairs</span><span><i style="background:var(--neg)"></i>bounds √(1 ± ε)</span><span><i style="background:var(--muted)"></i>density of √(χ²<sub>k</sub>/k)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="eK">k</label><input id="eK" type="range" min="2" max="500" step="1" value="50"><output id="oEK"></output></div>
+      <div class="ctl"><label for="eEps">ε</label><input id="eEps" type="range" min="0.05" max="0.9" step="0.01" value="0.3"><output id="oEEps"></output></div>
+      <div class="ctl"><label for="eN">N</label><select id="eN"><option>50</option><option selected>100</option><option>200</option></select></div>
+      <div class="ctl"><label for="eD">d</label><select id="eD"><option>200</option><option selected>1000</option><option>3000</option></select></div>
+      <div class="ctl"><label for="eT">R</label><select id="eT"><option value="g">Gaussian</option><option value="s">random signs ±1</option><option value="a">sparse (Achlioptas)</option></select></div>
+      <button id="eNew">New R</button>
+    </div>
+    <div class="readout" id="eRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="onevec">
+  <div class="txt">
+    <span class="tag">Why it works · One vector, then a union bound</span>
+    <h2>Preserved on average, rarely far off</h2>
+    <p>f is linear, so f(u) − f(v) = f(u − v): it is enough to understand one fixed vector x. With Gaussian R, ‖f(x)‖²/‖x‖² ~ χ²<sub>k</sub>/k. Its mean is 1, so E‖f(x)‖² = ‖x‖², and its variance is 2/k.</p>
+    <p>The tail is exponentially small: P(|‖f(x)‖²/‖x‖² − 1| &gt; ε) ≤ 2e<sup>−(k/2)(ε²/2 − ε³/3)</sup> (Dasgupta–Gupta). A union bound over the N(N − 1)/2 pairs gives the lemma: with k ≥ 4 ln N/(ε²/2 − ε³/3) the chance that some pair fails is at most 1 − 1/N.</p>
+    <p class="try">Try: compare the empirical tail (red) with the bound (grey) as k grows. The bound is loose but has the right exponential shape.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvV" style="height:280px" aria-label="Histogram of squared norm ratios"></canvas>
+      <canvas id="cvVt" style="height:280px" aria-label="Tail probability versus epsilon"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>‖f(x)‖²/‖x‖² over 20 000 draws of R</span><span><i style="background:var(--neg)"></i>empirical tail</span><span><i style="background:var(--muted)"></i>bound 2e<sup>−(k/2)(ε²/2 − ε³/3)</sup></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="vK">k</label><input id="vK" type="range" min="1" max="400" step="1" value="50"><output id="oVK"></output></div>
+      <div class="ctl"><label for="vE">ε</label><input id="vE" type="range" min="0.05" max="0.9" step="0.01" value="0.3"><output id="oVE"></output></div>
+      <div class="ctl"><label for="vN">N = 10^</label><input id="vN" type="range" min="1" max="9" step="0.1" value="4"><output id="oVN"></output></div>
+    </div>
+    <div class="readout" id="vRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="independent">
+  <div class="txt">
+    <span class="tag">The surprising part · k does not depend on d</span>
+    <h2>Logarithmic in N, blind to d</h2>
+    <p>The bound k ≥ 4 ln N/(ε²/2 − ε³/3) involves only N and ε. Left, it is plotted against N for the four ε of the slide's table: going from 10³ to 10⁹ points only triples k.</p>
+    <p>Right, an experiment: N = 60 points and k = 100 fixed, for six values of d from 50 to 5000. The worst distortion over all 1770 pairs stays at the same level whatever d is.</p>
+    <p class="try">Try: N = 10⁴, ε = 0.3 gives about 1000 dimensions, whether d = 10⁴ or 10⁶. Press "Run again" a few times: the bars move together, not with d.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvI" style="height:290px" aria-label="Johnson-Lindenstrauss bound versus number of points"></canvas>
+      <canvas id="cvId" style="height:290px" aria-label="Worst distortion versus original dimension"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--neg)"></i>ε = 0.1</span><span><i style="background:var(--warn)"></i>ε = 0.2</span><span><i style="background:var(--accent)"></i>ε = 0.3</span><span><i style="background:var(--pos)"></i>ε = 0.5</span><span><i style="background:var(--ink)"></i>your ε</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="iN">N = 10^</label><input id="iN" type="range" min="1" max="9" step="0.05" value="4"><output id="oIN"></output></div>
+      <div class="ctl"><label for="iE">ε</label><input id="iE" type="range" min="0.05" max="0.95" step="0.01" value="0.3"><output id="oIE"></output></div>
+      <button id="iRun" class="primary">Run again</button>
+    </div>
+    <div class="readout" id="iRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="structure">
+  <div class="txt">
+    <span class="tag">Limitations · Structured data</span>
+    <h2>Points on a subspace need far fewer dimensions</h2>
+    <p>The JL bound is worst-case and optimal in general (Larsen–Nelson). But if the N points lie on an s-dimensional subspace, the projection only has to preserve that subspace, and the required k is governed by s, not by ln N.</p>
+    <p>Both clouds have N = 200 points in d = 1000. The curves show the worst squared distortion max|ratio² − 1| over 3000 pairs as k grows, against the ε that the JL bound guarantees for N = 200.</p>
+    <p class="try">Try: s = 1, then s = 30. The structured curve moves with s, while the generic curve stays where ln N puts it, far above.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvS" style="height:300px" aria-label="Worst distortion versus k for generic and structured data"></canvas>
+    <div class="legend"><span><i style="background:var(--neg)"></i>generic Gaussian points</span><span><i style="background:var(--pos)"></i>points on an s-dim subspace</span><span><i style="background:var(--muted)"></i>ε from the JL bound</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="sS">s</label><input id="sS" type="range" min="1" max="30" step="1" value="3"><output id="oSS"></output></div>
+      <button id="sNew">New R</button>
+    </div>
+    <div class="readout" id="sRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="nn">
+  <div class="txt">
+    <span class="tag">Applications · Approximate nearest neighbours</span>
+    <h2>Search in the shadow</h2>
+    <p>Nearest-neighbour search costs O(Nd) per query. After projection it costs O(Nk), and since distances are preserved up to 1 ± ε, the neighbour found in ℝ<sup>k</sup> is the true one or nearly as close.</p>
+    <p>Here 300 points in d = 2000 form 15 clusters. For 100 queries we check whether the projected nearest neighbour is the true one, and how much farther it is when it is not.</p>
+    <p class="try">Try: lower the cluster spread. Well-separated structure is easy to keep, so a tiny k already finds the right cluster even when the exact neighbour changes.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvN" style="height:290px" aria-label="Nearest-neighbour agreement versus k"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>same nearest neighbour</span><span><i style="background:var(--pos)"></i>neighbour in the same cluster</span><span><i style="background:var(--neg)"></i>mean distance ratio found/true, minus 1</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="nS">cluster spread</label><input id="nS" type="range" min="0.1" max="1.5" step="0.05" value="0.6"><output id="oNS"></output></div>
+      <div class="ctl"><label for="nK">mark k</label><input id="nK" type="range" min="2" max="300" step="1" value="40"><output id="oNK"></output></div>
+    </div>
+    <div class="readout" id="nRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "Random Projections: The Johnson–Lindenstrauss Lemma" (Numerical Analysis for Machine Learning). All computations run in your browser, with smaller N and d than the slides so they stay fast.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- fast dense helpers (rows are Float64Array) ---------- */
+const zeros=(m,n)=>[...Array(m)].map(()=>new Float64Array(n));
+const toArr=A=>A.map(r=>Array.from(r));
+function gauss(r,m,n){const A=zeros(m,n);for(const row of A)for(let j=0;j<n;j++)row[j]=r.n();return A;}
+function mmF(A,B){const m=A.length,k=B.length,n=B[0].length,C=zeros(m,n);for(let i=0;i<m;i++){const a=A[i],c=C[i];for(let l=0;l<k;l++){const s=a[l];if(s===0)continue;const b=B[l];for(let j=0;j<n;j++)c[j]+=s*b[j];}}return C;}
+function tF(A){const m=A.length,n=A[0].length,B=zeros(n,m);for(let i=0;i<m;i++){const a=A[i];for(let j=0;j<n;j++)B[j][i]=a[j];}return B;}
+/* orthonormal basis of the columns of Y (m×l) by modified Gram–Schmidt, applied twice */
+function orth(Y){const m=Y.length,l=Y[0].length,C=[...Array(l)].map((_,j)=>Float64Array.from(Y,r=>r[j]));
+  for(let pass=0;pass<2;pass++)for(let j=0;j<l;j++){const b=C[j];for(let i=0;i<j;i++){const a=C[i];let d=0;for(let t=0;t<m;t++)d+=a[t]*b[t];for(let t=0;t<m;t++)b[t]-=d*a[t];}
+    let nr=0;for(let t=0;t<m;t++)nr+=b[t]*b[t];nr=Math.sqrt(nr);if(nr>1e-300)for(let t=0;t<m;t++)b[t]/=nr;}
+  return tF(C);}
+function fro2(A){let s=0;for(const r of A)for(const v of r)s+=v*v;return s;}
+function subF(A,B){return A.map((r,i)=>r.map((v,j)=>v-B[i][j]));}
+/* largest singular value by power iteration on AᵀA */
+function spec(A,it=60){const n=A[0].length;let v=new Float64Array(n).map((_,j)=>Math.sin(1.3*j+1));let s=0;
+  for(let k=0;k<it;k++){const u=A.map(r=>{let t=0;for(let j=0;j<n;j++)t+=r[j]*v[j];return t;});const w=new Float64Array(n);A.forEach((r,i)=>{const a=u[i];for(let j=0;j<n;j++)w[j]+=a*r[j];});
+    let nw=0;for(const x of w)nw+=x*x;nw=Math.sqrt(nw);if(!nw)return 0;s=Math.sqrt(nw);v=w.map(x=>x/nw);}return s;}
+function lgamma(x){const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  if(x<0.5)return Math.log(Math.PI/Math.sin(Math.PI*x))-lgamma(1-x);x-=1;let a=c[0];const t=x+7.5;for(let i=1;i<9;i++)a+=c[i]/(x+i);return 0.5*Math.log(2*Math.PI)+(x+0.5)*Math.log(t)-t+Math.log(a);}
+const sup=e=>{const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','.':'·'};return String(e).split('').map(c=>m[c]||c).join('');};
+const sci=v=>{if(!Number.isFinite(v))return '∞';if(v===0)return '0';const e=Math.floor(Math.log10(Math.abs(v))),m=v/10**e;return e>=-2&&e<5?(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):v.toPrecision(3)):`${m.toFixed(2)}·10${sup(e)}`;};
+function hist(vals,lo,hi,nb){const h=new Array(nb).fill(0),w=(hi-lo)/nb;vals.forEach(v=>{const b=Math.floor((v-lo)/w);if(b>=0&&b<nb)h[b]++;});return h.map(c=>c/(vals.length*w));}
+function bars(ctx,X,Y,h,lo,hi,col){const w=(hi-lo)/h.length;ctx.fillStyle=col;h.forEach((c,i)=>{const x0=X(lo+i*w),x1=X(lo+(i+1)*w);ctx.fillRect(x0,Y(c),Math.max(1,x1-x0-0.6),Y(0)-Y(c));});}
+function paintGray(cv,M,lo=0,hi=1){const {ctx,w,h}=fit(cv),n=M.length,m=M[0].length,off=document.createElement('canvas');off.width=m;off.height=n;
+  const g=off.getContext('2d'),im=g.createImageData(m,n);for(let i=0;i<n;i++)for(let j=0;j<m;j++){const v=Math.round(255*Math.max(0,Math.min(1,(M[i][j]-lo)/(hi-lo)))),o=4*(i*m+j);im.data[o]=im.data[o+1]=im.data[o+2]=v;im.data[o+3]=255;}
+  g.putImageData(im,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(off,0,0,w,h);ctx.strokeStyle=tok('--line');ctx.strokeRect(0.5,0.5,w-1,h-1);}
+</script>
+<script>
+"use strict";
+const kJL=(N,e)=>4*Math.log(N)/(e*e/2-e**3/3);
+function epsJL(N,k){let lo=1e-6,hi=0.9999;if(kJL(N,hi)>k)return 1;for(let i=0;i<60;i++){const m=(lo+hi)/2;if(kJL(N,m)>k)lo=m;else hi=m;}return hi;}
+const chiDens=(k,x)=>x<=0?0:Math.exp((k/2-1)*Math.log(x)-x/2-(k/2)*Math.log(2)-lgamma(k/2));
+/* entries of R by type, unscaled (variance 1) */
+function rEntry(r,type){if(type==='s')return r.u()<0.5?-1:1;if(type==='a'){const u=r.u();return u<1/6?-Math.sqrt(3):u<1/3?Math.sqrt(3):0;}return r.n();}
+/* P = X Rᵀ for the first K rows of R, without storing R */
+function project(X,K,type,seed){const r=RNG(seed),N=X.length,d=X[0].length,P=zeros(N,K),row=new Float64Array(d);
+  for(let k=0;k<K;k++){for(let j=0;j<d;j++)row[j]=rEntry(r,type);for(let i=0;i<N;i++){const x=X[i];let s=0;for(let j=0;j<d;j++)if(row[j])s+=x[j]*row[j];P[i][k]=s;}}return P;}
+/* squared distances along prefix of projected coordinates: pair (i,j) -> cumulative over k */
+function ratios(P,pairs,orig2,k){return pairs.map(([i,j],t)=>{let s=0;const a=P[i],b=P[j];for(let l=0;l<k;l++){const d=a[l]-b[l];s+=d*d;}return Math.sqrt(s/k/orig2[t]);});}
+function allPairs(N){const p=[];for(let i=0;i<N;i++)for(let j=i+1;j<N;j++)p.push([i,j]);return p;}
+function d2(a,b){let s=0;for(let t=0;t<a.length;t++){const d=a[t]-b[t];s+=d*d;}return s;}
+
+/* ---------- 1. project a cloud ---------- */
+(function(){
+  const cs=$('cvE'),ch=$('cvEh'),KM=500;let S=null,key='',seedR=1;
+  function data(N,d){const r=RNG(1000+N+d),C=gauss(r,5,d);return [...Array(N)].map((_,i)=>{const c=C[i%5],s=0.25+0.9*r.u(),x=new Float64Array(d);for(let j=0;j<d;j++)x[j]=0.8*c[j]+s*r.n();return x;});}
+  function prep(){const N=+$('eN').value,d=+$('eD').value,t=$('eT').value,k2=[N,d,t,seedR].join();if(k2===key)return;key=k2;
+    const X=data(N,d),pairs=allPairs(N),orig2=pairs.map(([i,j])=>d2(X[i],X[j]));S={N,d,t,pairs,orig2,P:project(X,KM,t,seedR)};}
+  function draw(){
+    prep();const k=show('eK','oEK',0),eps=show('eEps','oEEps'),p=P(),R=ratios(S.P,S.pairs,S.orig2,k),od=S.orig2.map(Math.sqrt);
+    const mn=Math.min(...R),mx=Math.max(...R),within=R.filter(v=>Math.abs(v*v-1)<=eps).length/R.length,worst=Math.max(...R.map(v=>Math.abs(v*v-1)));
+    {const {ctx,w,h}=fit(cs),M=Math.max(...od)*1.08,X=lin(0,M,44,w-10),Y=lin(0,M*1.6,h-22,10),st=M>60?20:M>30?10:5,tk=[];for(let v=0;v<=M;v+=st)tk.push(v);
+     axes(ctx,X,Y,0,M,0,M*1.6,p,{xt:tk,yt:tk.concat(tk.map(v=>v+tk[tk.length-1]+st)).filter(v=>v<=M*1.6)});
+     const step=Math.max(1,Math.floor(R.length/4000));for(let t=0;t<R.length;t+=step)dot(ctx,X(od[t]),Y(od[t]*R[t]),1.5,rgba(p.acc,0.45));
+     [1+eps,1-eps].forEach(f=>seg(ctx,X(0),Y(0),X(M),Y(M*Math.sqrt(f)),p.neg,1.6,[6,4]));seg(ctx,X(0),Y(0),X(M),Y(M),p.ink,1);
+     label(ctx,'‖f(u) − f(v)‖ vs ‖u − v‖',48,14,p.muted,p);}
+    {const lo=0.2,hi=2.2,hh=hist(R,lo,hi,80),dens=r=>2*r*k*chiDens(k,k*r*r),top=Math.max(...hh,dens(1)*1.02)*1.1,{ctx,w,h}=fit(ch),X=lin(lo,hi,40,w-10),Y=lin(0,top,h-22,10);
+     axes(ctx,X,Y,lo,hi,0,top,p,{xt:[0.4,0.8,1,1.2,1.6,2],yt:[0,top/2,top].map(v=>+v.toFixed(1))});
+     bars(ctx,X,Y,hh,lo,hi,rgba(p.acc,0.75));curve(ctx,X,Y,dens,lo,hi,p.muted,1.8,[5,4]);
+     [Math.sqrt(1-eps),Math.sqrt(1+eps)].forEach(v=>seg(ctx,X(v),Y(0),X(v),Y(top),p.neg,1.4,[4,3]));label(ctx,'ratio ‖f(u) − f(v)‖/‖u − v‖',44,14,p.muted,p);}
+    const kb=kJL(S.N,eps);
+    $('eRead').innerHTML=`${S.pairs.length.toLocaleString('en-US')} pairs, N = ${S.N}, d = ${S.d}, k = ${k}: ratio in [<b>${mn.toFixed(2)}</b>, <b>${mx.toFixed(2)}</b>], worst |ratio² − 1| = <b>${worst.toFixed(3)}</b><br>pairs with |ratio² − 1| ≤ ε = ${eps.toFixed(2)}: <b class="${within===1?'ok':'bad'}">${(100*within).toFixed(1)} %</b> &nbsp; JL bound for N = ${S.N}: k ≥ ${Math.ceil(kb)}${k>=kb?' (met: the guarantee holds with high probability)':''} &nbsp; compression d/k = ${(S.d/k).toFixed(1)}`;
+  }
+  onAny(['eK','eEps'],draw);onAny(['eN','eD','eT'],draw);$('eNew').addEventListener('click',()=>{seedR++;draw();});redraws.push(draw);
+})();
+
+/* ---------- 2. one vector ---------- */
+(function(){
+  const cl=$('cvV'),cr=$('cvVt'),T_=20000;let cacheK=-1,W=[];
+  function gamma(r,a){if(a<1)return gamma(r,a+1)*Math.pow(r.u(),1/a);const d=a-1/3,c=1/Math.sqrt(9*d);for(;;){let x,v;do{x=r.n();v=1+c*x;}while(v<=0);v=v*v*v;const u=r.u();if(u<1-0.0331*x**4||Math.log(u)<0.5*x*x+d*(1-v+Math.log(v)))return d*v;}}
+  function draw(){
+    const k=show('vK','oVK',0),eps=show('vE','oVE'),ln=+$('vN').value,N=10**ln,p=P();$('oVN').textContent=sci(N);
+    if(k!==cacheK){const r=RNG(55+k);W=[...Array(T_)].map(()=>2*gamma(r,k/2)/k).sort((a,b)=>a-b);cacheK=k;}
+    const sd=Math.sqrt(2/k),lo=Math.max(0,1-5*sd),hi=1+5*sd;
+    {const hh=hist(W,lo,hi,70),dens=x=>k*chiDens(k,k*x),top=Math.max(...hh,dens(Math.max(1-2/k,0.001)))*1.12,{ctx,w,h}=fit(cl),X=lin(lo,hi,40,w-10),Y=lin(0,top,h-22,10);
+     axes(ctx,X,Y,lo,hi,0,top,p,{xt:[lo,1,hi].map(v=>+v.toFixed(2)),yt:[0,+(top/2).toFixed(2)]});bars(ctx,X,Y,hh,lo,hi,rgba(p.acc,0.75));curve(ctx,X,Y,dens,lo+1e-6,hi,p.muted,1.8,[5,4]);
+     seg(ctx,X(1),Y(0),X(1),Y(top),p.ink,1.4);[1-eps,1+eps].forEach(v=>{if(v>lo&&v<hi)seg(ctx,X(v),Y(0),X(v),Y(top),p.neg,1.4,[4,3]);});label(ctx,'‖f(x)‖²/‖x‖²',44,14,p.muted,p);}
+    const tail=e=>{let c=0;for(const v of W)if(Math.abs(v-1)>e)c++;return c/T_;},bnd=e=>Math.min(1,2*Math.exp(-(k/2)*(e*e/2-e**3/3)));
+    {const {ctx,w,h}=fit(cr),X=lin(0,1,40,w-10),Y=lin(-5,0.2,h-22,10);axes(ctx,X,Y,0,1,-5,0.2,p,{xt:[0,0.25,0.5,0.75,1],yt:[-5,-4,-3,-2,-1,0],yf:v=>'1e'+v});
+     curve(ctx,X,Y,e=>Math.log10(bnd(e)),0.001,1,p.muted,1.8,[5,4]);
+     ctx.strokeStyle=p.neg;ctx.lineWidth=2.4;ctx.beginPath();let first=true;for(let i=1;i<=100;i++){const e=i/100,t=tail(e);if(t<=0){break;}const y=Y(Math.log10(t));first?ctx.moveTo(X(e),y):ctx.lineTo(X(e),y);first=false;}ctx.stroke();
+     seg(ctx,X(eps),Y(-5),X(eps),Y(0.2),p.ink,1);label(ctx,'P(|‖f(x)‖²/‖x‖² − 1| > ε) vs ε',44,14,p.muted,p);}
+    const mean=W.reduce((a,b)=>a+b,0)/T_,vr=W.reduce((a,b)=>a+(b-mean)**2,0)/T_,M=N*(N-1)/2,b=bnd(eps),kb=kJL(N,eps),bk=Math.min(1,2*Math.exp(-(kb/2)*(eps*eps/2-eps**3/3)));
+    $('vRead').innerHTML=`mean ${mean.toFixed(4)} (theory 1) &nbsp; variance ${vr.toFixed(4)} (theory 2/k = ${(2/k).toFixed(4)}) &nbsp; at ε = ${eps.toFixed(2)}: empirical tail <b>${sci(tail(eps))}</b>, bound <b>${sci(b)}</b><br>union bound over N(N − 1)/2 = ${sci(M)} pairs at this k: ${sci(M*b)}${M*b<1?' <b class="ok">&lt; 1</b>':' <b class="bad">≥ 1, no guarantee</b>'} &nbsp; with the JL choice k = ${Math.ceil(kb)} it is (N − 1)/N &lt; 1: a good map exists, and a random draw finds one with probability ≥ 1/N`;
+  }
+  onAny(['vK','vE','vN'],draw);redraws.push(draw);
+})();
+
+/* ---------- 3. k vs N and d ---------- */
+(function(){
+  const cl=$('cvI'),cr=$('cvId'),ds=[50,100,500,1000,2000,5000],Np=60,k=100;let run=1,res=null;
+  function sim(){const r=RNG(500+run);res=ds.map(d=>{const X=gauss(r,Np,d),P=project(X,k,'g',900+run*7+d),pairs=allPairs(Np),o=pairs.map(([i,j])=>d2(X[i],X[j]));const R=ratios(P,pairs,o,k);return{worst:Math.max(...R.map(v=>Math.abs(v*v-1))),mean:R.reduce((a,v)=>a+Math.abs(v*v-1),0)/R.length};});}
+  function draw(){
+    const ln=+$('iN').value,N=10**ln,eps=show('iE','oIE'),p=P();$('oIN').textContent=sci(N);
+    {const {ctx,w,h}=fit(cl),X=lin(1,9,48,w-10),Y=lin(0,20000,h-22,10);axes(ctx,X,Y,1,9,0,20000,p,{xt:[1,3,5,7,9],xf:v=>'1e'+v,yt:[0,5000,10000,15000,20000],yf:v=>v/1000+'k'});
+     [[0.1,p.neg],[0.2,p.warn],[0.3,p.acc],[0.5,p.pos]].forEach(([e,c])=>{curve(ctx,X,Y,l=>kJL(10**l,e),1,9,c,1.8);[3,4,6,9].forEach(l=>dot(ctx,X(l),Y(kJL(10**l,e)),2.6,c));});
+     clipRect(ctx,48,10,w-58,h-32,()=>curve(ctx,X,Y,l=>kJL(10**l,eps),1,9,p.ink,2.4,[6,3]));dot(ctx,X(ln),Y(Math.min(20000,kJL(N,eps))),5,p.ink,p.bg,2);label(ctx,'k ≥ 4 ln N/(ε²/2 − ε³/3) vs N',52,14,p.muted,p);}
+    {const {ctx,w,h}=fit(cr),top=Math.max(...res.map(r=>r.worst))*1.25,X=lin(0,ds.length,40,w-10),Y=lin(0,top,h-22,10);axes(ctx,X,Y,0,ds.length,0,top,p,{yt:[0,top/2,top].map(v=>+v.toFixed(2))});
+     res.forEach((r,i)=>{const x=X(i+0.5);ctx.fillStyle=p.acc;ctx.fillRect(x-14,Y(r.worst),28,Y(0)-Y(r.worst));ctx.fillStyle=p.pos;ctx.fillRect(x-14,Y(r.mean),28,Y(0)-Y(r.mean));label(ctx,'d='+ds[i],x,h-6,p.muted,p,'center');});
+     label(ctx,'N = 60, k = 100: worst (blue) and mean (green) |ratio² − 1|',44,14,p.muted,p);}
+    $('iRead').innerHTML=`N = ${sci(N)}, ε = ${eps.toFixed(2)}: k ≥ <b>${Math.ceil(kJL(N,eps)).toLocaleString('en-US')}</b>, for any d &nbsp; (worth it only when this is below d)<br>experiment: worst distortion ${res.map(r=>r.worst.toFixed(2)).join(', ')} for d = ${ds.join(', ')}`;
+  }
+  $('iRun').addEventListener('click',()=>{run++;sim();draw();});onAny(['iN','iE'],draw);sim();redraws.push(draw);
+})();
+
+/* ---------- 4. structured data ---------- */
+(function(){
+  const cv=$('cvS'),N=200,d=1000,KM=400,ks=[5,8,12,16,20,30,40,60,80,100,150,200,300,400];let seedR=3,G=null,Sd=null,pairs=null;
+  function prepG(){const r=RNG(71),X=gauss(r,N,d);pairs=[];const pr=RNG(72);for(let t=0;t<3000;t++){const i=Math.floor(pr.u()*N);let j=Math.floor(pr.u()*N);if(j===i)j=(i+1)%N;pairs.push([i,j]);}
+    G={X,o:pairs.map(([i,j])=>d2(X[i],X[j])),P:project(X,KM,'g',seedR)};}
+  function prepS(){const s=+$('sS').value,r=RNG(80+s),C=gauss(r,N,s),B=gauss(r,s,d).map(row=>row.map(v=>v/Math.sqrt(s))),X=mmF(C,B);
+    const BR=project(B,KM,'g',seedR);Sd={X,o:pairs.map(([i,j])=>d2(X[i],X[j])),P:mmF(C,BR)};}
+  function draw(){
+    const s=show('sS','oSS',0),p=P();const cur=ks.map(k=>[G,Sd].map(D=>Math.max(...ratios(D.P,pairs,D.o,k).map(v=>Math.abs(v*v-1)))));
+    const {ctx,w,h}=fit(cv),X=lin(Math.log10(5),Math.log10(400),44,w-10),Y=lin(0,2,h-24,22);
+    axes(ctx,X,Y,Math.log10(5),Math.log10(400),0,2,p,{xt:[5,10,20,50,100,200,400].map(Math.log10),xf:v=>Math.round(10**v),yt:[0,0.2,0.4,0.6,0.8,1,1.2,1.4]});
+    curve(ctx,X,Y,l=>epsJL(N,10**l),Math.log10(5),Math.log10(400),p.muted,1.6,[5,4]);
+    [[0,p.neg],[1,p.pos]].forEach(([q,c])=>{ctx.strokeStyle=c;ctx.lineWidth=2.4;ctx.beginPath();ks.forEach((k,i)=>{const y=Y(Math.min(2,cur[i][q]));i?ctx.lineTo(X(Math.log10(k)),y):ctx.moveTo(X(Math.log10(k)),y);});ctx.stroke();ks.forEach((k,i)=>dot(ctx,X(Math.log10(k)),Y(Math.min(2,cur[i][q])),2.8,c));});
+    label(ctx,'worst |ratio² − 1| vs k (log scale)',48,14,p.muted,p);
+    const need=q=>{const i=cur.findIndex(c=>c[q]<=0.2);return i<0?'> 400':ks[i];};
+    $('sRead').innerHTML=`worst distortion ≤ 0.2 first reached at k = <b class="bad">${need(0)}</b> for generic points, k = <b class="ok">${need(1)}</b> for points on a ${s}-dimensional subspace<br>JL bound for N = 200 and ε = 0.2: k ≥ ${Math.ceil(kJL(N,0.2))}`;
+  }
+  onAny(['sS'],()=>{prepS();draw();});$('sNew').addEventListener('click',()=>{seedR++;prepG();prepS();draw();});prepG();prepS();redraws.push(draw);
+})();
+
+/* ---------- 5. nearest neighbours ---------- */
+(function(){
+  const cv=$('cvN'),N=300,d=2000,KM=300,Q=100,ks=[2,3,5,8,12,20,30,50,80,120,200,300];let D=null;
+  function prep(){const sp=show('nS','oNS'),r=RNG(91),C=gauss(r,15,d),lab=[],X=[...Array(N)].map((_,i)=>{lab.push(i%15);const c=C[i%15],x=new Float64Array(d);for(let j=0;j<d;j++)x[j]=c[j]+sp*r.n();return x;});
+    const tn=[],td=[];for(let q=0;q<Q;q++){let b=-1,bd=Infinity;const row=[];for(let j=0;j<N;j++){const v=j===q?Infinity:d2(X[q],X[j]);row.push(v);if(v<bd){bd=v;b=j;}}tn.push(b);td.push(row);}
+    D={lab,tn,td,P:project(X,KM,'g',17)};}
+  function at(k){let same=0,clu=0,rat=0;for(let q=0;q<Q;q++){let b=-1,bd=Infinity;const a=D.P[q];for(let j=0;j<N;j++){if(j===q)continue;let s=0;const c=D.P[j];for(let l=0;l<k;l++){const t=a[l]-c[l];s+=t*t;}if(s<bd){bd=s;b=j;}}
+    if(b===D.tn[q])same++;if(D.lab[b]===D.lab[q])clu++;rat+=Math.sqrt(D.td[q][b]/D.td[q][D.tn[q]])-1;}return{same:same/Q,clu:clu/Q,rat:rat/Q};}
+  let curv=null;const sweep=()=>{curv=ks.map(at);};
+  function draw(){
+    const kk=show('nK','oNK',0),p=P(),c=at(kk),{ctx,w,h}=fit(cv),X=lin(Math.log10(2),Math.log10(300),40,w-10),Y=lin(0,1.05,h-24,10);
+    axes(ctx,X,Y,Math.log10(2),Math.log10(300),0,1.05,p,{xt:[2,5,10,20,50,100,300].map(Math.log10),xf:v=>Math.round(10**v),yt:[0,0.25,0.5,0.75,1]});
+    [['same',p.acc],['clu',p.pos],['rat',p.neg]].forEach(([f,col])=>{ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();curv.forEach((v,i)=>{const y=Y(Math.min(1.05,v[f]));i?ctx.lineTo(X(Math.log10(ks[i])),y):ctx.moveTo(X(Math.log10(ks[i])),y);});ctx.stroke();});
+    seg(ctx,X(Math.log10(kk)),Y(0),X(Math.log10(kk)),Y(1.05),p.ink,1);label(ctx,'k (log scale)',44,14,p.muted,p);
+    $('nRead').innerHTML=`k = ${kk} (d/k = ${(d/kk).toFixed(0)}× fewer coordinates): exact nearest neighbour kept for <b>${(100*c.same).toFixed(0)} %</b> of the queries, same cluster for <b class="ok">${(100*c.clu).toFixed(0)} %</b><br>when it changes, the neighbour found is on average ${(100*c.rat).toFixed(1)} % farther than the true one (in the original space)`;
+  }
+  onAny(['nS'],()=>{prep();sweep();draw();});onAny(['nK'],draw);prep();sweep();redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

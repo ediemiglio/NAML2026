@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linear algebra, visualized</title>
+<meta name="claude:search" content="Interactive companion to two linear algebra lectures. Build Ax from scaled columns, see the row space, null space and column space in 3D, sum outer products, transform shapes with rotations and reflections, find eigenvectors, classify quadratic forms, step through Gram-Schmidt, compare full and economy QR and SVD, and animate the SVD and polar decomposition.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<style>
+.part{font-family:var(--display);font-weight:600;font-size:15px;color:var(--muted);margin:14px 0 -12px;padding-left:2px}
+.mats .op{color:var(--muted);font-size:16px}
+.mats .t{display:grid;gap:4px;justify-items:center}
+.mats .t .cap{margin:0}
+</style>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Fundamentals of Linear Algebra</div>
+  <h1>Linear algebra, visualized</h1>
+  <p>Ten live experiments that follow two lectures. The first part covers spaces, rank and products: the column view of Ax, the four fundamental subspaces, rank–nullity and the outer-product view of AB. The second covers orthogonal and symmetric matrices, SPD matrices, Gram–Schmidt and QR, the SVD and the polar decomposition.</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#column">Column view</a><a href="#subspaces">Subspaces and rank</a><a href="#outer">Outer products</a>
+  <a href="#orthogonal">Orthogonal matrices</a><a href="#eigen">Symmetric and eigen</a><a href="#spd">SPD</a><a href="#gram">Gram–Schmidt</a>
+  <a href="#shapes">Full vs economy</a><a href="#svd">SVD geometry</a><a href="#polar">Polar</a>
+</div></nav>
+<main>
+<div class="part">Part 1 · Spaces, rank and products</div>
+
+<section class="demo" id="column">
+  <div class="txt">
+    <span class="tag">Matrix–vector product · Column view</span>
+    <h2>Ax is a combination of the columns</h2>
+    <p>Ax = x₁a₁ + x₂a₂ + ⋯ + x<sub>n</sub>a<sub>n</sub>: the entries of x say how much of each column to take. Placed tip to tail, the scaled columns land on the same point that the row-times-column rule computes.</p>
+    <p>The matrix is the slide example A = [1 0 −1; 2 3 4]. Its three columns live in ℝ², so many different x reach the same Ax.</p>
+    <p class="try">Try: the default x = (5, −2, 3) gives Ax = (2, 16). Then look for an x with Ax = 0: that x lies in the null space.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvC" style="height:320px" aria-label="Scaled columns added tip to tail"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>x₁a₁</span><span><i style="background:var(--pos)"></i>x₂a₂</span><span><i style="background:var(--warn)"></i>x₃a₃</span><span><i style="background:var(--ink)"></i>Ax</span><span><i style="background:var(--line)"></i>columns a<sub>j</sub></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="c1">x₁</label><input id="c1" type="range" min="-6" max="6" step="0.5" value="5"><output id="oC1"></output></div>
+      <div class="ctl"><label for="c2">x₂</label><input id="c2" type="range" min="-6" max="6" step="0.5" value="-2"><output id="oC2"></output></div>
+      <div class="ctl"><label for="c3">x₃</label><input id="c3" type="range" min="-6" max="6" step="0.5" value="3"><output id="oC3"></output></div>
+    </div>
+    <div class="readout" id="cRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="subspaces">
+  <div class="txt">
+    <span class="tag">Column space, null space · Rank–nullity</span>
+    <h2>Where x goes, and which b can be reached</h2>
+    <p>Left, the input space ℝ³: the row space C(Aᵀ) and the null space N(A) are orthogonal complements, so every x splits as x = x<sub>r</sub> + x<sub>n</sub> with Ax<sub>n</sub> = 0. Right, the output space: every Ax lies in the column space C(A).</p>
+    <p>Ax = b is solvable exactly when b ∈ C(A). Otherwise the red segment is the part of b that no combination of the columns can produce. Rank + nullity = n: the 3 input dimensions are shared between C(Aᵀ) and N(A).</p>
+    <p class="try">Try: pick the rank-2 matrix, then move b off the plane. Drag either view to rotate both together.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvD" style="height:300px" aria-label="Input space with row space and null space"></canvas>
+      <canvas id="cvR" style="height:300px" aria-label="Output space with column space"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>row space C(Aᵀ), x<sub>r</sub></span><span><i style="background:var(--neg)"></i>null space N(A), x<sub>n</sub></span><span><i style="background:var(--pos)"></i>column space C(A)</span><span><i style="background:var(--muted)"></i>left null space N(Aᵀ)</span><span><i style="background:var(--warn)"></i>b</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="sM">A</label><select id="sM"><option value="3">rank 3</option><option value="2" selected>rank 2 (row₃ = row₁ + row₂)</option><option value="1">rank 1</option></select></div>
+      <div class="ctl"><label for="sx1">x</label><input id="sx1" type="range" min="-2" max="2" step="0.05" value="1"><input id="sx2" type="range" min="-2" max="2" step="0.05" value="-0.5"><input id="sx3" type="range" min="-2" max="2" step="0.05" value="0.8"></div>
+      <div class="ctl"><label for="sb1">b</label><input id="sb1" type="range" min="-4" max="4" step="0.05" value="2"><input id="sb2" type="range" min="-4" max="4" step="0.05" value="1"><input id="sb3" type="range" min="-4" max="4" step="0.05" value="1.5"></div>
+      <button id="sIn">put b in C(A)</button>
+    </div>
+    <div class="readout" id="sRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="outer">
+  <div class="txt">
+    <span class="tag">Matrix–matrix product · Outer-product view</span>
+    <h2>AB is a sum of rank-one layers</h2>
+    <p>With columns a<sub>i</sub> of A and rows b<sub>i</sub>ᵀ of B, AB = Σ<sub>i</sub> a<sub>i</sub>b<sub>i</sub>ᵀ. Each term is an m × n matrix of rank 1, since all its columns are multiples of a<sub>i</sub>.</p>
+    <p>Add the terms one at a time and watch the partial sum fill in AB. The same idea, ordered by importance, is the SVD: A = Σσ<sub>i</sub>u<sub>i</sub>v<sub>i</sub>ᵀ.</p>
+    <p class="try">Try: the slide example gives [4 5; 8 10] + [0 0; 18 21] = [4 5; 26 31]. Then switch to a random 3 × 4 · 4 × 3 product.</p>
+  </div>
+  <div class="stage">
+    <div class="mats" id="oMats"></div>
+    <div class="controls">
+      <div class="ctl"><label for="oP">example</label><select id="oP"><option value="s">slide example (2 × 2)</option><option value="r">random 3 × 4 times 4 × 3</option></select></div>
+      <div class="ctl"><label for="oK">terms summed</label><input id="oK" type="range" min="1" max="2" step="1" value="2"><output id="oOK"></output></div>
+      <button id="oNew">New random</button>
+    </div>
+    <div class="readout" id="oRead"></div>
+  </div>
+</section>
+
+<div class="part">Part 2 · Orthogonal, symmetric and SPD matrices; QR, SVD, polar</div>
+
+<section class="demo" id="orthogonal">
+  <div class="txt">
+    <span class="tag">Orthogonal matrices</span>
+    <h2>Rigid motions: lengths and angles survive</h2>
+    <p>Q is orthogonal when QᵀQ = I, so Q⁻¹ = Qᵀ and ‖Qx‖² = xᵀQᵀQx = ‖x‖². Dot products are preserved too, so angles do not change.</p>
+    <p>In 2D these are the rotations R(θ) = [cos θ −sin θ; sin θ cos θ] with det = 1, and the reflections H(θ) = [cos 2θ sin 2θ; sin 2θ −cos 2θ] across the line at angle θ, with det = −1.</p>
+    <p class="try">Try: compare with the shear, which is not orthogonal: the house is distorted and the lengths and angle in the readout change.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvO" style="height:320px" aria-label="A shape and its image under an orthogonal matrix"></canvas>
+    <div class="legend"><span><i style="background:var(--line)"></i>original</span><span><i style="background:var(--accent)"></i>image Qx</span><span><i style="background:var(--warn)"></i>mirror line</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="oT">type</label><select id="oT"><option value="r">rotation R(θ)</option><option value="h">reflection H(θ)</option><option value="s">shear (not orthogonal)</option></select></div>
+      <div class="ctl"><label for="oA">θ</label><input id="oA" type="range" min="-180" max="180" step="1" value="35"><output id="oOA"></output></div>
+    </div>
+    <div class="readout" id="qRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="eigen">
+  <div class="txt">
+    <span class="tag">Symmetric matrices · Spectral theorem</span>
+    <h2>Directions that only get stretched</h2>
+    <p>An eigenvector keeps its direction: Av = λv. Each grey segment joins a point x of the unit circle to Ax; along the eigenvectors the segment points straight out from (or into) the origin.</p>
+    <p>For symmetric A the eigenvalues are real and the eigenvectors of distinct eigenvalues are orthogonal, so A = QΛQᵀ. Without symmetry the eigenvectors tilt toward each other, and the eigenvalues can become complex: then no real direction is preserved.</p>
+    <p class="try">Try: untick "symmetric" and raise a₂₁ − a₁₂ until the eigenvalues become complex: every segment then turns around the origin.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvE" style="height:320px" aria-label="Unit circle and its image with eigenvector directions"></canvas>
+    <div class="legend"><span><i style="background:var(--line)"></i>x → Ax</span><span><i style="background:var(--accent)"></i>image of the circle</span><span><i style="background:var(--pos)"></i>v₁, λ₁</span><span><i style="background:var(--warn)"></i>v₂, λ₂</span><span><i style="background:var(--ink)"></i>chosen x, Ax</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="e11">a₁₁</label><input id="e11" type="range" min="-3" max="3" step="0.1" value="2"><output id="oE11"></output></div>
+      <div class="ctl"><label for="e12">a₁₂</label><input id="e12" type="range" min="-3" max="3" step="0.1" value="1"><output id="oE12"></output></div>
+      <div class="ctl"><label for="e21">a₂₁</label><input id="e21" type="range" min="-3" max="3" step="0.1" value="1"><output id="oE21"></output></div>
+      <div class="ctl"><label for="e22">a₂₂</label><input id="e22" type="range" min="-3" max="3" step="0.1" value="1"><output id="oE22"></output></div>
+      <div class="ctl"><label><input type="checkbox" id="eSym" checked> symmetric</label></div>
+      <div class="ctl"><label for="eX">direction of x</label><input id="eX" type="range" min="0" max="360" step="1" value="70"><output id="oEX"></output></div>
+    </div>
+    <div class="readout" id="eRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="spd">
+  <div class="txt">
+    <span class="tag">Symmetric positive definite matrices</span>
+    <h2>A bowl, a valley or a saddle</h2>
+    <p>The quadratic form q(x) = xᵀAx is a bowl exactly when A is SPD. Writing x in the eigenbasis, y = Qᵀx, gives q = Σλ<sub>i</sub>y<sub>i</sub>²: positive for every x ≠ 0 if and only if every λ<sub>i</sub> &gt; 0.</p>
+    <p>The readout checks the four equivalent tests: xᵀAx &gt; 0 on the unit circle, positive eigenvalues, positive leading minors, and a Cholesky factor A = RᵀR with R upper triangular.</p>
+    <p class="try">Try: raise a₁₂ until a₁₂² &gt; a₁₁a₂₂. The determinant turns negative, one eigenvalue crosses zero, the bowl becomes a saddle and Cholesky fails, all at the same moment.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvP" style="height:300px" aria-label="Quadratic form as a heat map with level curves"></canvas>
+      <canvas id="cvPc" style="height:300px" aria-label="Quadratic form on the unit circle"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>q &gt; 0</span><span><i style="background:var(--neg)"></i>q &lt; 0</span><span><i style="background:var(--accent)"></i>q on the unit circle vs angle</span><span><i style="background:var(--muted)"></i>λ<sub>min</sub>, λ<sub>max</sub></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="p11">a₁₁</label><input id="p11" type="range" min="-3" max="3" step="0.05" value="2"><output id="oP11"></output></div>
+      <div class="ctl"><label for="p12">a₁₂ = a₂₁</label><input id="p12" type="range" min="-3" max="3" step="0.05" value="0.8"><output id="oP12"></output></div>
+      <div class="ctl"><label for="p22">a₂₂</label><input id="p22" type="range" min="-3" max="3" step="0.05" value="1"><output id="oP22"></output></div>
+    </div>
+    <div class="readout" id="pRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="gram">
+  <div class="txt">
+    <span class="tag">Gram–Schmidt · QR decomposition</span>
+    <h2>Normalize, subtract the projection, normalize</h2>
+    <p>q₁ = a₁/R₁₁ with R₁₁ = ‖a₁‖. Then R₁₂ = q₁ᵀa₂, v₂ = a₂ − R₁₂q₁ is orthogonal to q₁, and q₂ = v₂/R₂₂ with R₂₂ = ‖v₂‖. The result is A = QR.</p>
+    <p>The economy QR keeps Q̂ = [q₁ q₂] (3 × 2) and a 2 × 2 R̂. The full QR adds q₃, a basis of the orthogonal complement of C(A) (faint arrow), and a zero row in R.</p>
+    <p class="try">Try: step through the slide example, then pick the rank-deficient one (a₂ = 2a₁): v₂ = 0, R₂₂ = 0 and the algorithm breaks down.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvG" style="height:330px" aria-label="Gram-Schmidt steps in three dimensions"></canvas>
+    <div class="legend"><span><i style="background:var(--muted)"></i>a₁, a₂</span><span><i style="background:var(--accent)"></i>q₁, q₂</span><span><i style="background:var(--warn)"></i>projection R₁₂q₁</span><span><i style="background:var(--neg)"></i>v₂ = a₂ − R₁₂q₁</span><span><i style="background:var(--pos)"></i>span{q₁, q₂} = C(A)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="gP">A</label><select id="gP"><option value="f">slide example, full rank</option><option value="d">slide example, a₂ = 2a₁</option><option value="c">custom a₂</option></select></div>
+      <div class="ctl"><label for="gS">step</label><input id="gS" type="range" min="0" max="4" step="1" value="4"><output id="oGS"></output></div>
+      <button id="gRun" class="primary">Animate steps</button>
+    </div>
+    <div class="controls" id="gCustom">
+      <div class="ctl"><label for="g1">a₂ =</label><input id="g1" type="range" min="-2" max="2" step="0.05" value="1"><input id="g2" type="range" min="-2" max="2" step="0.05" value="1"><input id="g3" type="range" min="-2" max="2" step="0.05" value="0"><output id="oG"></output></div>
+    </div>
+    <div class="readout" id="gRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="shapes">
+  <div class="txt">
+    <span class="tag">Full vs economy · QR and SVD</span>
+    <h2>Which blocks actually matter</h2>
+    <p>For A ∈ ℝ<sup>m×n</sup> with m ≥ n, the full QR has a square Q = [Q₁ Q₂] and R = [R₁; 0]: Q₂ multiplies only zeros. The economy QR drops it and keeps Q̂ (m × n) and a square upper triangular R̂.</p>
+    <p>The full SVD has U (m × m), Σ (m × n), V (n × n). With rank r, only the first r columns of U and V meet a non-zero σ: the reduced SVD A = U<sub>r</sub>Σ<sub>r</sub>V<sub>r</sub>ᵀ = Σσ<sub>i</sub>u<sub>i</sub>v<sub>i</sub>ᵀ. The discarded columns span N(Aᵀ) and N(A).</p>
+    <p class="try">Try: make the matrix tall and thin (m = 10, n = 3) and compare the storage counts.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvB" style="height:380px" aria-label="Block shapes of full and economy factorizations"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>kept</span><span><i style="background:var(--accent-soft)"></i>only in the full form</span><span><i style="background:var(--line)"></i>zero block</span><span><i style="background:var(--pos)"></i>non-zero σ<sub>i</sub></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="bD">factorization</label><select id="bD"><option value="svd">SVD</option><option value="qr">QR</option></select></div>
+      <div class="ctl"><label for="bM">m</label><input id="bM" type="range" min="2" max="10" step="1" value="7"><output id="oBM"></output></div>
+      <div class="ctl"><label for="bN">n</label><input id="bN" type="range" min="1" max="10" step="1" value="4"><output id="oBN"></output></div>
+      <div class="ctl"><label for="bR">rank r</label><input id="bR" type="range" min="1" max="10" step="1" value="3"><output id="oBR"></output></div>
+    </div>
+    <div class="readout" id="bRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="svd">
+  <div class="txt">
+    <span class="tag">SVD · Three geometric transformations</span>
+    <h2>Rotate, stretch, rotate</h2>
+    <p>Any A = UΣVᵀ acts in three steps. Vᵀ turns the right singular vectors v<sub>1</sub>, v<sub>2</sub> onto the axes; Σ stretches the axes by σ₁ and σ₂, turning the unit circle into an ellipse; U turns the ellipse into its final position, with semi-axes σ<sub>i</sub>u<sub>i</sub>.</p>
+    <p>Existence comes from the spectral theorem: the v<sub>i</sub> are eigenvectors of AᵀA, σ<sub>i</sub> = √λ<sub>i</sub>, and u<sub>i</sub> = Av<sub>i</sub>/σ<sub>i</sub> are orthonormal, so AV = UΣ.</p>
+    <p class="try">Try: drag the stage slider slowly. With det A &lt; 0 one of the factors must be a reflection; here it appears as a sign flip inside the stretching step.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvS" style="height:320px" aria-label="Unit circle transformed step by step by V transpose, Sigma and U"></canvas>
+    <div class="legend"><span><i style="background:var(--pos)"></i>image of v₁</span><span><i style="background:var(--warn)"></i>image of v₂</span><span><i style="background:var(--accent)"></i>image of the unit circle</span><span><i style="background:var(--line)"></i>final ellipse</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="v11">a₁₁</label><input id="v11" type="range" min="-3" max="3" step="0.1" value="1.5"><output id="oV11"></output></div>
+      <div class="ctl"><label for="v12">a₁₂</label><input id="v12" type="range" min="-3" max="3" step="0.1" value="1"><output id="oV12"></output></div>
+      <div class="ctl"><label for="v21">a₂₁</label><input id="v21" type="range" min="-3" max="3" step="0.1" value="-0.4"><output id="oV21"></output></div>
+      <div class="ctl"><label for="v22">a₂₂</label><input id="v22" type="range" min="-3" max="3" step="0.1" value="1.2"><output id="oV22"></output></div>
+      <div class="ctl"><label for="vT">stage</label><input id="vT" type="range" min="0" max="3" step="0.01" value="0"><output id="oVT"></output></div>
+      <button id="vRun" class="primary">Animate</button>
+    </div>
+    <div class="readout" id="vRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="polar">
+  <div class="txt">
+    <span class="tag">Polar decomposition</span>
+    <h2>Pure stretch, then rigid motion</h2>
+    <p>Every square A = UP with U orthogonal and P symmetric positive semi-definite. From the SVD: A = (U<sub>svd</sub>Vᵀ)(VΣVᵀ). P stretches along its eigenvectors v<sub>i</sub> by σ<sub>i</sub>; U then rotates (or reflects) without any further deformation.</p>
+    <p>It is the matrix analogue of z = e<sup>iθ</sup>r. In continuum mechanics the deformation gradient splits as F = RU: R is the rigid rotation, U the strain.</p>
+    <p class="try">Try: animate a shear [1 1.5; 0 1]. The square first deforms along two orthogonal axes and only then turns.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvL" style="height:320px" aria-label="A shape deformed by P and then rotated by U"></canvas>
+    <div class="legend"><span><i style="background:var(--line)"></i>original</span><span><i style="background:var(--accent)"></i>current shape</span><span><i style="background:var(--pos)"></i>stretch axes of P</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="l11">a₁₁</label><input id="l11" type="range" min="-3" max="3" step="0.1" value="1"><output id="oL11"></output></div>
+      <div class="ctl"><label for="l12">a₁₂</label><input id="l12" type="range" min="-3" max="3" step="0.1" value="1.5"><output id="oL12"></output></div>
+      <div class="ctl"><label for="l21">a₂₁</label><input id="l21" type="range" min="-3" max="3" step="0.1" value="0"><output id="oL21"></output></div>
+      <div class="ctl"><label for="l22">a₂₂</label><input id="l22" type="range" min="-3" max="3" step="0.1" value="1"><output id="oL22"></output></div>
+      <div class="ctl"><label for="lT">stage</label><input id="lT" type="range" min="0" max="2" step="0.01" value="2"><output id="oLT"></output></div>
+      <button id="lRun" class="primary">Animate</button>
+    </div>
+    <div class="readout" id="lRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "Fundamentals of Linear Algebra: Spaces, Rank, and Products" and "SPD Matrices, QR Decomposition, Gram–Schmidt Algorithm, SVD" (Numerical Analysis for Machine Learning). All computations run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- page helpers ---------- */
+function readM(pre){const ids=['11','12','21','22'];const v=ids.map(s=>show(pre+s,'o'+pre.toUpperCase()+s,1));return[[v[0],v[1]],[v[2],v[3]]];}
+const f3=v=>{if(Math.abs(v)<5e-13)v=0;return (v<0?'−':'')+Math.abs(v).toFixed(3);};
+const ff=v=>{if(Math.abs(v)<5e-13)v=0;return (v<0?'−':'')+(Number.isInteger(+v.toFixed(6))?Math.abs(Math.round(v)):Math.abs(v).toFixed(2));};
+const mat=M=>'['+M.map(r=>r.map(ff).join(' ')).join('; ')+']';
+const vec=v=>'('+v.map(ff).join(', ')+')';
+const R2=t=>[[Math.cos(t),-Math.sin(t)],[Math.sin(t),Math.cos(t)]];
+const ap=(M,x)=>[M[0][0]*x[0]+M[0][1]*x[1],M[1][0]*x[0]+M[1][1]*x[1]];
+const dot3=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),nrm=a=>Math.sqrt(dot3(a,a)),sc3=(a,s)=>a.map(v=>v*s),sub3=(a,b)=>a.map((v,i)=>v-b[i]);
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function view2(w,h,pts,pad=26){let x0=0,x1=0,y0=0,y1=0;pts.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);});
+  const s=Math.min((w-2*pad)/((x1-x0)||1),(h-2*pad)/((y1-y0)||1)),cx=(x0+x1)/2,cy=(y0+y1)/2;return{X:x=>w/2+(x-cx)*s,Y:y=>h/2-(y-cy)*s,s,Xi:px=>(px-w/2)/s+cx,Yi:py=>cy-(py-h/2)/s};}
+function grid2(ctx,V,w,h,p){const st=[0.25,0.5,1,2,5,10,20].find(v=>v*V.s>=26)||50,a=V.Xi(0),b=V.Xi(w),c=V.Yi(h),d=V.Yi(0);
+  for(let x=Math.ceil(a/st)*st;x<=b;x+=st)seg(ctx,V.X(x),0,V.X(x),h,Math.abs(x)<1e-9?p.muted:rgba(p.line,0.8),1);
+  for(let y=Math.ceil(c/st)*st;y<=d;y+=st)seg(ctx,0,V.Y(y),w,V.Y(y),Math.abs(y)<1e-9?p.muted:rgba(p.line,0.8),1);}
+function poly2(ctx,pts,X,Y,stroke,lw,fill,close=true){ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(X(q[0]),Y(q[1])):ctx.moveTo(X(q[0]),Y(q[1])));if(close)ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}
+const circ=n=>[...Array(n+1)].map((_,i)=>[Math.cos(2*Math.PI*i/n),Math.sin(2*Math.PI*i/n)]);
+const FLAG=[[0,0],[0,0.8],[0.5,0.8],[0.5,0.64],[0.17,0.64],[0.17,0.46],[0.4,0.46],[0.4,0.3],[0.17,0.3],[0.17,0]].map(q=>[q[0]*0.75-0.2,q[1]*0.75-0.3]);
+/* 3D scene */
+function scene3(cv,st,L){const {ctx,w,h}=fit(cv),pr=proj3(st.yaw,st.pitch),k=Math.min(w,h)/(2.35*L),S=q=>{const r=pr(q);return[w/2+r[0]*k,h/2-r[1]*k];};return{ctx,w,h,S};}
+function axes3(ctx,S,L,p){['x₁','x₂','x₃'].forEach((t,j)=>{const e=[0,0,0];e[j]=L;const a=S(sc3(e,-1)),b=S(e);seg(ctx,a[0],a[1],b[0],b[1],p.line,1);label(ctx,t,b[0]+3,b[1]-3,p.muted,p);});}
+function arr3(ctx,S,a,b,col,lw,t,p){const A=S(a),B=S(b);if(Math.hypot(B[0]-A[0],B[1]-A[1])<2)return;arrow(ctx,A[0],A[1],B[0],B[1],col,lw);if(t)label(ctx,t,B[0]+5,B[1]-5,col,p);}
+function sub3d(ctx,S,basis,col,R,p){if(basis.length===1){const a=S(sc3(basis[0],-R)),b=S(sc3(basis[0],R));seg(ctx,a[0],a[1],b[0],b[1],col,3);}
+  else if(basis.length===2){const [u,v]=basis,pts=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([x,y])=>S([0,1,2].map(i=>R*(x*u[i]+y*v[i]))));ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=rgba(col,0.14);ctx.fill();ctx.strokeStyle=rgba(col,0.75);ctx.lineWidth=1.4;ctx.stroke();}}
+function solve(M,B){const n=M.length,A=M.map((r,i)=>r.concat(B[i]));for(let c=0;c<n;c++){let pv=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[pv][c]))pv=r;[A[c],A[pv]]=[A[pv],A[c]];
+  for(let r=0;r<n;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<A[0].length;k++)A[r][k]-=f*A[c][k];}}return A.map((r,i)=>r.slice(n).map(v=>v/r[i]));}
+function heat(M,p,cap,opacity=1){const mx=Math.max(1e-9,...M.flat().map(Math.abs));
+  return `<div class="t" style="opacity:${opacity}"><div class="mat" style="grid-template-columns:repeat(${M[0].length},auto)">${M.flat().map(v=>`<span style="background:${rgba(v<0?p.neg:p.acc,0.06+0.5*Math.abs(v)/mx)}">${ff(v)}</span>`).join('')}</div><div class="cap">${cap}</div></div>`;}
+const rankOf=M=>{const s=sv(M);return s.filter(v=>v>1e-9*Math.max(1,s[0])).length;};
+
+/* ---------- 1. column view ---------- */
+(function(){
+  const cv=$('cvC'),A=[[1,0,-1],[2,3,4]],a=[0,1,2].map(j=>[A[0][j],A[1][j]]);
+  function draw(){
+    const x=[1,2,3].map(i=>show('c'+i,'oC'+i,1)),p=P(),cols=[p.acc,p.pos,p.warn];
+    const ps=[[0,0]];x.forEach((xi,j)=>{const q=ps[j];ps.push([q[0]+xi*a[j][0],q[1]+xi*a[j][1]]);});
+    const {ctx,w,h}=fit(cv),V=view2(w,h,ps.concat(a),30);grid2(ctx,V,w,h,p);
+    a.forEach((c,j)=>{arrow(ctx,V.X(0),V.Y(0),V.X(c[0]),V.Y(c[1]),p.line,2);label(ctx,'a'+(j+1),V.X(c[0])+5,V.Y(c[1])+12,p.muted,p);});
+    x.forEach((xi,j)=>{const q=ps[j],r=ps[j+1];if(Math.abs(xi)>1e-9){arrow(ctx,V.X(q[0]),V.Y(q[1]),V.X(r[0]),V.Y(r[1]),cols[j],2.6);label(ctx,`${ff(xi)}·a${j+1}`,(V.X(q[0])+V.X(r[0]))/2+6,(V.Y(q[1])+V.Y(r[1]))/2,cols[j],p);}});
+    const b=ps[3];arrow(ctx,V.X(0),V.Y(0),V.X(b[0]),V.Y(b[1]),p.ink,3);dot(ctx,V.X(b[0]),V.Y(b[1]),5,p.ink,p.bg,2);label(ctx,`Ax = ${vec(b)}`,V.X(b[0])+8,V.Y(b[1])-8,p.ink,p);
+    const row=A.map((r,i)=>`row ${i+1}: ${r.map((v,j)=>`(${ff(v)})·(${ff(x[j])})`).join(' + ')} = <b>${ff(b[i])}</b>`).join('<br>');
+    $('cRead').innerHTML=`${row}<br>column view: ${ff(x[0])}·(1, 2) + ${ff(x[1])}·(0, 3) + ${ff(x[2])}·(−1, 4) = <b>${vec(b)}</b>${Math.hypot(...b)<1e-9&&x.some(v=>v)?' &nbsp; <b class="ok">x ≠ 0 with Ax = 0: x is in N(A)</b>':''}`;
+  }
+  onAny(['c1','c2','c3'],draw);redraws.push(draw);
+})();
+
+/* ---------- 2. subspaces, solvability, rank–nullity ---------- */
+(function(){
+  const cd=$('cvD'),cr=$('cvR'),st={yaw:-0.75,pitch:0.4};
+  const MS={3:[[2,1,0],[0,1,1],[1,0,2]],2:[[1,2,3],[2,1,0],[3,3,3]],1:[[1,2,1],[2,4,2],[-1,-2,-1]]};
+  let cur=null;
+  function draw(){
+    const p=P(),A=MS[$('sM').value],D=svdJ(A),r=D.S.filter(s=>s>1e-9*D.S[0]).length;
+    const rowB=D.V.slice(0,r),nulB=D.V.slice(r),colB=D.U.slice(0,r),lnB=D.U.slice(r);
+    const x=['sx1','sx2','sx3'].map(i=>+$(i).value),b=['sb1','sb2','sb3'].map(i=>+$(i).value);
+    const prj=(v,B)=>B.reduce((s,u)=>s.map((t,i)=>t+dot3(u,v)*u[i]),[0,0,0]);
+    const xr=prj(x,rowB),xn=sub3(x,xr),Ax=A.map(rw=>dot3(rw,x)),Axn=A.map(rw=>dot3(rw,xn)),bp=prj(b,colB),res=sub3(b,bp);cur={bp};
+    {const L=3,{ctx,S}=scene3(cd,st,L);axes3(ctx,S,L,p);sub3d(ctx,S,rowB,p.acc,2.2,p);sub3d(ctx,S,nulB,p.neg,2.2,p);
+     if(r===3)label(ctx,'C(Aᵀ) = ℝ³, N(A) = {0}',8,16,p.muted,p);
+     const X=S(x),Xr=S(xr);seg(ctx,X[0],X[1],Xr[0],Xr[1],p.muted,1,[3,3]);
+     arr3(ctx,S,[0,0,0],xr,p.acc,2.4,'x_r',p);arr3(ctx,S,[0,0,0],xn,p.neg,2.4,'x_n',p);arr3(ctx,S,[0,0,0],x,p.ink,2.8,'x',p);
+     label(ctx,'input ℝ³ (drag)',8,cd.getBoundingClientRect().height-8,p.muted,p);}
+    {const L=Math.max(3,nrm(Ax),nrm(b))*1.05,{ctx,S}=scene3(cr,st,L);axes3(ctx,S,L,p);sub3d(ctx,S,colB,p.pos,L*0.8,p);sub3d(ctx,S,lnB,p.muted,L*0.6,p);
+     if(r===3)label(ctx,'C(A) = ℝ³: every b is reachable',8,16,p.muted,p);
+     const B=S(b),Bp=S(bp);seg(ctx,B[0],B[1],Bp[0],Bp[1],p.neg,2.2,[4,3]);
+     arr3(ctx,S,[0,0,0],Ax,p.ink,2.8,'Ax',p);arr3(ctx,S,[0,0,0],b,p.warn,2.6,'b',p);
+     label(ctx,'output ℝ³',8,cr.getBoundingClientRect().height-8,p.muted,p);}
+    let nul='';if(r<3){const A1=A.map(rw=>rw.slice(0,r)),A2=A.map(rw=>rw.slice(r)),G=mm(T(A1),A1),Bm=solve(G,mm(T(A1),A2));
+      const X=Bm.map(rw=>rw.map(v=>-v)).concat(eye(3-r));const AX=mm(A,X),err=Math.max(...AX.flat().map(Math.abs));
+      nul=`<br>rank–nullity proof: A₂ = A₁B with B = ${mat(Bm)}; columns of X = [−B; I] = ${T(X).map(vec).join(', ')} span N(A), max |AX| = ${err.toExponential(1)}`;}
+    const dist=nrm(res);
+    $('sRead').innerHTML=`A = ${mat(A)} &nbsp; rank = <b>${r}</b>, nullity = <b>${3-r}</b>, rank + nullity = <b class="ok">3</b> = n<br>x = x<sub>r</sub> + x<sub>n</sub> with x<sub>r</sub> = ${vec(xr)}, x<sub>n</sub> = ${vec(xn)}, x<sub>r</sub>·x<sub>n</sub> = ${ff(dot3(xr,xn))} &nbsp; Ax<sub>n</sub> = ${vec(Axn)} so Ax = Ax<sub>r</sub> = ${vec(Ax)}<br>b = ${vec(b)} ∈ C(A)? <b class="${dist<1e-6?'ok':'bad'}">${dist<1e-6?'yes: Ax = b is solvable':'no: distance '+dist.toFixed(3)+' from C(A), no solution'}</b>${nul}`;
+  }
+  dragRotate(cd,st,draw);dragRotate(cr,st,draw);
+  $('sIn').addEventListener('click',()=>{if(cur)cur.bp.forEach((v,i)=>$('sb'+(i+1)).value=v);draw();});
+  onAny(['sM','sx1','sx2','sx3','sb1','sb2','sb3'],draw);redraws.push(draw);
+})();
+
+/* ---------- 3. outer products ---------- */
+(function(){
+  let seed=3,A,B;
+  function gen(){if($('oP').value==='s'){A=[[1,0],[2,3]];B=[[4,5],[6,7]];}else{const r=RNG(seed),g=()=>Math.round(r.u()*6-3);A=[0,1,2].map(()=>[0,1,2,3].map(g));B=[0,1,2,3].map(()=>[0,1,2].map(g));}
+    const k=A[0].length;$('oK').max=k;if(+$('oK').value>k||$('oP').dataset.last!==$('oP').value)$('oK').value=k;$('oP').dataset.last=$('oP').value;}
+  function draw(){
+    const p=P(),k=A[0].length,s=show('oK','oOK',0),terms=[...Array(k)].map((_,i)=>A.map(rw=>B[i].map(v=>rw[i]*v)));
+    const part=terms.slice(0,s).reduce((S,t)=>add(S,t),A.map(()=>B[0].map(()=>0))),AB=mm(A,B);
+    $('oMats').innerHTML=terms.map((t,i)=>(i?'<span class="op">+</span>':'')+heat(t,p,`a${i+1}b${i+1}ᵀ · rank ${rankOf(t)}`,i<s?1:0.3)).join('')+'<span class="op">=</span>'+heat(part,p,`first ${s} term${s>1?'s':''}`)+'<span class="op">vs</span>'+heat(AB,p,'AB');
+    const err=frob(add(AB,part,-1));
+    $('oRead').innerHTML=`A = ${mat(A)}, B = ${mat(B)}<br>rank of the partial sum = ${rankOf(part)} (at most ${s}) &nbsp; ‖AB − partial sum‖<sub>F</sub> = <b class="${err<1e-9?'ok':''}">${ff(err)}</b>${err<1e-9?' &nbsp; <b class="ok">all '+k+' rank-1 terms add up to AB</b>':''}`;
+  }
+  onAny(['oP'],()=>{gen();draw();});onAny(['oK'],draw);$('oNew').addEventListener('click',()=>{seed++;if($('oP').value==='s')$('oP').value='r';gen();draw();});
+  gen();redraws.push(draw);
+})();
+
+/* ---------- 4. orthogonal matrices ---------- */
+(function(){
+  const cv=$('cvO'),house=[[0.2,0.2],[1.2,0.2],[1.2,0.95],[0.7,1.45],[0.2,0.95]],x=[1.7,0.35],y=[0.45,1.5];
+  function draw(){
+    const ty=$('oT').value,th=+$('oA').value*Math.PI/180,p=P();$('oOA').textContent=$('oA').value+'°';
+    const Q=ty==='r'?R2(th):ty==='h'?[[Math.cos(2*th),Math.sin(2*th)],[Math.sin(2*th),-Math.cos(2*th)]]:[[1,th/(Math.PI/4)*0.8],[0,1]];
+    const {ctx,w,h}=fit(cv),G=square(w,h,-2.6,2.6,10);
+    for(let v=-2;v<=2;v++){seg(ctx,G.X(v),G.Y(-2.6),G.X(v),G.Y(2.6),v?rgba(p.line,0.7):p.muted,1);seg(ctx,G.X(-2.6),G.Y(v),G.X(2.6),G.Y(v),v?rgba(p.line,0.7):p.muted,1);}
+    poly2(ctx,circ(90),G.X,G.Y,p.muted,1.2);
+    if(ty==='h'){const d=[Math.cos(th),Math.sin(th)];seg(ctx,G.X(-3*d[0]),G.Y(-3*d[1]),G.X(3*d[0]),G.Y(3*d[1]),p.warn,1.8,[6,4]);}
+    poly2(ctx,house,G.X,G.Y,p.line,2,rgba(p.line,0.25));poly2(ctx,house.map(q=>ap(Q,q)),G.X,G.Y,p.acc,2.4,rgba(p.acc,0.16));
+    dot(ctx,G.X(ap(Q,house[3])[0]),G.Y(ap(Q,house[3])[1]),4,p.acc);
+    [[x,'x'],[y,'y']].forEach(([v,t])=>{arrow(ctx,G.X(0),G.Y(0),G.X(v[0]),G.Y(v[1]),p.line,2);const q=ap(Q,v);arrow(ctx,G.X(0),G.Y(0),G.X(q[0]),G.Y(q[1]),p.ink,2.4);label(ctx,'Q'+t,G.X(q[0])+5,G.Y(q[1])-5,p.ink,p);});
+    const QtQ=mm(T(Q),Q),det=Q[0][0]*Q[1][1]-Q[0][1]*Q[1][0],qx=ap(Q,x),qy=ap(Q,y),ang=(a,b)=>Math.acos(dot3(a.concat(0),b.concat(0))/(Math.hypot(...a)*Math.hypot(...b)))*180/Math.PI;
+    const orth=Math.abs(QtQ[0][1])<1e-12&&Math.abs(QtQ[0][0]-1)<1e-12&&Math.abs(QtQ[1][1]-1)<1e-12;
+    $('qRead').innerHTML=`Q = [${Q.map(rw=>rw.map(f3).join(' ')).join('; ')}] &nbsp; QᵀQ = [${QtQ.map(rw=>rw.map(f3).join(' ')).join('; ')}] ${orth?'<b class="ok">= I</b>':'<b class="bad">≠ I</b>'} &nbsp; det Q = <b>${f3(det)}</b>${ty==='r'?' (rotation)':ty==='h'?' (reflection)':''}<br>‖x‖ = ${Math.hypot(...x).toFixed(3)} → ‖Qx‖ = <b class="${orth?'ok':'bad'}">${Math.hypot(...qx).toFixed(3)}</b> &nbsp; ‖y‖ = ${Math.hypot(...y).toFixed(3)} → ‖Qy‖ = <b class="${orth?'ok':'bad'}">${Math.hypot(...qy).toFixed(3)}</b> &nbsp; angle(x, y) = ${ang(x,y).toFixed(1)}° → angle(Qx, Qy) = <b class="${orth?'ok':'bad'}">${ang(qx,qy).toFixed(1)}°</b>`;
+  }
+  onAny(['oT','oA'],draw);redraws.push(draw);
+})();
+
+/* ---------- 5. symmetric matrices and eigenvectors ---------- */
+(function(){
+  const cv=$('cvE');
+  function eig2(A){const tr=A[0][0]+A[1][1],dt=A[0][0]*A[1][1]-A[0][1]*A[1][0],d=tr*tr/4-dt;if(d<-1e-12)return{complex:true,re:tr/2,im:Math.sqrt(-d)};
+    const s=Math.sqrt(Math.max(0,d)),ls=[tr/2+s,tr/2-s];const vecOf=l=>{let v=Math.abs(A[0][1])>1e-12?[A[0][1],l-A[0][0]]:Math.abs(A[1][0])>1e-12?[l-A[1][1],A[1][0]]:(Math.abs(A[0][0]-l)<1e-12?[1,0]:[0,1]);const n=Math.hypot(...v);return v.map(x=>x/n);};
+    let vs=ls.map(vecOf);if(Math.abs(ls[0]-ls[1])<1e-12&&Math.abs(A[0][1])<1e-12&&Math.abs(A[1][0])<1e-12)vs=[[1,0],[0,1]];return{complex:false,ls,vs};}
+  function sync(e){if(!$('eSym').checked)return;if(e&&e.target.id==='e21')$('e12').value=$('e21').value;else $('e21').value=$('e12').value;}
+  function draw(e){sync(e);
+    const A=readM('e'),p=P(),E=eig2(A),th=+$('eX').value*Math.PI/180;$('oEX').textContent=$('eX').value+'°';
+    const pts=circ(120),img=pts.map(q=>ap(A,q)),L=Math.max(1.3,...img.map(q=>Math.hypot(...q)))*1.12;
+    const {ctx,w,h}=fit(cv),G=square(w,h,-L,L,10);
+    seg(ctx,G.X(-L),G.Y(0),G.X(L),G.Y(0),p.line,1);seg(ctx,G.X(0),G.Y(-L),G.X(0),G.Y(L),p.line,1);
+    if(!E.complex)E.vs.forEach((v,j)=>seg(ctx,G.X(-2*L*v[0]),G.Y(-2*L*v[1]),G.X(2*L*v[0]),G.Y(2*L*v[1]),j?p.warn:p.pos,1.6,[6,4]));
+    for(let i=0;i<36;i++){const a=i/36*2*Math.PI,q=[Math.cos(a),Math.sin(a)],r=ap(A,q);seg(ctx,G.X(q[0]),G.Y(q[1]),G.X(r[0]),G.Y(r[1]),rgba(p.muted,0.55),1.1);dot(ctx,G.X(r[0]),G.Y(r[1]),1.8,p.muted);}
+    poly2(ctx,pts,G.X,G.Y,p.muted,1.2);poly2(ctx,img,G.X,G.Y,p.acc,2.4,rgba(p.acc,0.08));
+    if(!E.complex)E.vs.forEach((v,j)=>{const l=E.ls[j],c=j?p.warn:p.pos;arrow(ctx,G.X(0),G.Y(0),G.X(v[0]),G.Y(v[1]),c,2.4);if(Math.abs(l)>1e-9)arrow(ctx,G.X(0),G.Y(0),G.X(l*v[0]),G.Y(l*v[1]),c,1.2);label(ctx,`λ${j+1} = ${l.toFixed(2)}`,G.X(1.05*v[0])+4,G.Y(1.05*v[1])-4,c,p);});
+    const x=[Math.cos(th),Math.sin(th)],Ax=ap(A,x);arrow(ctx,G.X(0),G.Y(0),G.X(x[0]),G.Y(x[1]),p.ink,1.6);arrow(ctx,G.X(0),G.Y(0),G.X(Ax[0]),G.Y(Ax[1]),p.ink,2.8);label(ctx,'Ax',G.X(Ax[0])+5,G.Y(Ax[1])-5,p.ink,p);
+    const cr=x[0]*Ax[1]-x[1]*Ax[0],sym=Math.abs(A[0][1]-A[1][0])<1e-12;let s='';
+    if(E.complex)s=`eigenvalues <b class="bad">complex</b>: λ = ${E.re.toFixed(3)} ± ${E.im.toFixed(3)}i, no real direction is preserved`;
+    else{const c=E.vs[0][0]*E.vs[1][0]+E.vs[0][1]*E.vs[1][1],ang=Math.acos(Math.min(1,Math.abs(c)))*180/Math.PI;
+      s=`λ₁ = <b>${E.ls[0].toFixed(3)}</b>, v₁ = (${f3(E.vs[0][0])}, ${f3(E.vs[0][1])}) &nbsp; λ₂ = <b>${E.ls[1].toFixed(3)}</b>, v₂ = (${f3(E.vs[1][0])}, ${f3(E.vs[1][1])})<br>angle between eigenvectors <b class="${Math.abs(ang-90)<0.05?'ok':'bad'}">${ang.toFixed(1)}°</b>`;
+      if(sym){const Q=[[E.vs[0][0],E.vs[1][0]],[E.vs[0][1],E.vs[1][1]]],Rc=mm(mm(Q,[[E.ls[0],0],[0,E.ls[1]]]),T(Q));s+=` &nbsp; A = QΛQᵀ with Q = [${Q.map(r=>r.map(f3).join(' ')).join('; ')}], Λ = diag(${E.ls.map(v=>v.toFixed(3)).join(', ')}) → [${Rc.map(r=>r.map(f3).join(' ')).join('; ')}]`;}}
+    $('eRead').innerHTML=`${sym?'A is symmetric':'A is not symmetric'} &nbsp; ${s}<br>chosen x: Ax = (${f3(Ax[0])}, ${f3(Ax[1])}) ${Math.abs(cr)<0.03*Math.hypot(...Ax)+1e-9?'<b class="ok">is parallel to x: x is an eigenvector</b>':'is not parallel to x'}`;
+  }
+  ['e11','e12','e21','e22','eX'].forEach(id=>{$(id).addEventListener('input',draw);});$('eSym').addEventListener('change',()=>draw());redraws.push(()=>draw());
+})();
+
+/* ---------- 6. SPD ---------- */
+(function(){
+  const cl=$('cvP'),cr=$('cvPc'),N=150;
+  function draw(){
+    const a=show('p11','oP11'),b=show('p12','oP12'),c=show('p22','oP22'),A=[[a,b],[b,c]],p=P(),E=symEig(A),l1=E.vals[0],l2=E.vals[1];
+    const q=(x,y)=>a*x*x+2*b*x*y+c*y*y,qm=Math.max(1e-6,Math.abs(l1),Math.abs(l2))*8,step=qm/9;
+    {const {ctx,w,h}=fit(cl),G=square(w,h,-2,2,10),off=document.createElement('canvas');off.width=off.height=N;const g=off.getContext('2d'),im=g.createImageData(N,N);
+     const bg=hex(p.bg),ps=hex(p.pos),ng=hex(p.neg),ik=hex(p.ink);
+     for(let i=0;i<N;i++)for(let j=0;j<N;j++){const x=-2+4*(j+0.5)/N,y=2-4*(i+0.5)/N,v=q(x,y),t=Math.min(1,Math.pow(Math.abs(v)/qm,0.6));let col=mix(bg,v>=0?ps:ng,0.12+0.7*t);
+       const fr=(Math.abs(v)/step)%1;if(fr<0.07||fr>0.93)col=mix(col,ik,0.35);const o=4*(i*N+j);im.data[o]=col[0];im.data[o+1]=col[1];im.data[o+2]=col[2];im.data[o+3]=255;}
+     g.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,G.ox,G.oy,G.S,G.S);ctx.strokeStyle=p.line;ctx.strokeRect(G.ox,G.oy,G.S,G.S);
+     clipRect(ctx,G.ox,G.oy,G.S,G.S,()=>{seg(ctx,G.X(-2),G.Y(0),G.X(2),G.Y(0),rgba(p.ink,0.3),1);seg(ctx,G.X(0),G.Y(-2),G.X(0),G.Y(2),rgba(p.ink,0.3),1);
+       E.vecs.forEach((v,j)=>{arrow(ctx,G.X(0),G.Y(0),G.X(1.2*v[0]),G.Y(1.2*v[1]),p.ink,2.2);label(ctx,'λ'+(j+1)+' = '+E.vals[j].toFixed(2),G.X(1.25*v[0])+4,G.Y(1.25*v[1])-4,p.ink,p);});});
+     label(ctx,'q(x) = xᵀAx',G.ox+6,G.oy+16,p.ink,p);}
+    {const {ctx,w,h}=fit(cr),lo=Math.min(0,l2)-0.5,hi=Math.max(0.5,l1)+0.5,X=lin(0,180,36,w-10),Y=lin(lo,hi,h-22,12),yt=[];for(let v=Math.ceil(lo);v<=hi;v++)yt.push(v);
+     axes(ctx,X,Y,0,180,lo,hi,p,{xt:[0,45,90,135,180],yt,xf:v=>v+'°'});
+     seg(ctx,X(0),Y(l1),X(180),Y(l1),p.muted,1.2,[5,4]);seg(ctx,X(0),Y(l2),X(180),Y(l2),p.muted,1.2,[5,4]);
+     label(ctx,'λ_max',X(180)-2,Y(l1)-5,p.muted,p,'right');label(ctx,'λ_min',X(180)-2,Y(l2)+13,p.muted,p,'right');
+     curve(ctx,X,Y,t=>{const r=t*Math.PI/180;return q(Math.cos(r),Math.sin(r));},0,180,p.acc,2.6);label(ctx,'xᵀAx for unit x vs angle',40,12,p.muted,p);}
+    const det=a*c-b*b,pd=l2>1e-12,psd=l2>-1e-12,cls=pd?'positive definite (SPD): a bowl':psd?'positive semi-definite: a flat valley':l1<-1e-12?'negative definite: an upside-down bowl':l1<=1e-12?'negative semi-definite':'indefinite: a saddle';
+    let ch;if(a<=0)ch=`<b class="bad">fails</b>: R₁₁² = a₁₁ = ${a.toFixed(2)} ≤ 0`;else{const r11=Math.sqrt(a),r12=b/r11,d=c-r12*r12;ch=d>0?`R = [${f3(r11)} ${f3(r12)}; 0 ${f3(Math.sqrt(d))}], RᵀR = A <b class="ok">✓</b>`:`<b class="bad">fails</b>: R₂₂² = a₂₂ − R₁₂² = ${d.toFixed(3)} ≤ 0`;}
+    const ok=v=>`<b class="${v?'ok':'bad'}">${v?'yes':'no'}</b>`;
+    $('pRead').innerHTML=`A is <b class="${pd?'ok':'bad'}">${cls}</b><br>(1) min of xᵀAx on ‖x‖ = 1 is ${l2.toFixed(3)} &gt; 0: ${ok(pd)} &nbsp; (2) eigenvalues ${l1.toFixed(3)}, ${l2.toFixed(3)} all &gt; 0: ${ok(pd)}<br>(3) leading minors a₁₁ = ${a.toFixed(2)}, det A = ${det.toFixed(3)} both &gt; 0: ${ok(a>0&&det>0)} &nbsp; (4) Cholesky: ${ch}`;
+  }
+  onAny(['p11','p12','p22'],draw);redraws.push(draw);
+})();
+
+/* ---------- 7. Gram–Schmidt ---------- */
+(function(){
+  const cv=$('cvG'),st={yaw:-0.55,pitch:0.35};let iv=null;
+  function cols(){const pr=$('gP').value;$('gCustom').style.display=pr==='c'?'':'none';const a1=[1,0,1];
+    if(pr==='f')return[a1,[1,1,0]];if(pr==='d')return[a1,[2,0,2]];const a2=['g1','g2','g3'].map(i=>+$(i).value);$('oG').textContent=vec(a2);return[a1,a2];}
+  function draw(){
+    const [a1,a2]=cols(),s=+$('gS').value,p=P();$('oGS').textContent=['a₁, a₂','q₁','projection','v₂','q₂'][s];
+    const R11=nrm(a1),q1=sc3(a1,1/R11),R12=dot3(q1,a2),pj=sc3(q1,R12),v2=sub3(a2,pj),R22=nrm(v2),ok=R22>1e-10,q2=ok?sc3(v2,1/R22):null,q3=ok?cross(q1,q2):null;
+    const L=Math.max(1.6,nrm(a1),nrm(a2))*1.05,{ctx,S,h}=scene3(cv,st,L),O=[0,0,0];axes3(ctx,S,L,p);
+    if(s>=4&&ok)sub3d(ctx,S,[q1,q2],p.pos,L*0.75,p);
+    arr3(ctx,S,O,a1,p.muted,2,'a₁',p);arr3(ctx,S,O,a2,p.muted,2,'a₂',p);
+    if(s>=1)arr3(ctx,S,O,q1,p.acc,2.8,'q₁',p);
+    if(s>=2){arr3(ctx,S,O,pj,p.warn,2.6,'R₁₂q₁',p);const A2=S(a2),Pj=S(pj);seg(ctx,A2[0],A2[1],Pj[0],Pj[1],p.warn,1.2,[4,3]);}
+    if(s>=3){if(ok){arr3(ctx,S,O,v2,p.neg,2.6,'v₂',p);const V=S(v2),A2=S(a2);seg(ctx,V[0],V[1],A2[0],A2[1],p.muted,1,[2,3]);}else{const o=S(O);dot(ctx,o[0],o[1],6,null,p.neg,2.5);label(ctx,'v₂ = 0: breakdown',o[0]+10,o[1]+18,p.neg,p);}}
+    if(s>=4&&ok){arr3(ctx,S,O,q2,p.acc,2.8,'q₂',p);arr3(ctx,S,O,q3,rgba(p.muted,0.7),1.4,'q₃ (full QR)',p);}
+    label(ctx,'drag to rotate',8,h-8,p.muted,p);
+    const A=[0,1,2].map(i=>[a1[i],a2[i]]);let tx=`R₁₁ = ‖a₁‖ = <b>${R11.toFixed(4)}</b> &nbsp; R₁₂ = q₁ᵀa₂ = <b>${R12.toFixed(4)}</b> &nbsp; R₂₂ = ‖v₂‖ = <b class="${ok?'':'bad'}">${R22.toFixed(4)}</b>`;
+    if(ok){const Q=[0,1,2].map(i=>[q1[i],q2[i]]),Rm=[[R11,R12],[0,R22]],QtQ=mm(T(Q),Q),err=frob(add(A,mm(Q,Rm),-1));
+      tx+=`<br>Q̂ = [${Q.map(r=>r.map(f3).join(' ')).join('; ')}] &nbsp; R̂ = [${f3(R11)} ${f3(R12)}; 0 ${f3(R22)}]<br>Q̂ᵀQ̂ = [${QtQ.map(r=>r.map(f3).join(' ')).join('; ')}] &nbsp; ‖A − Q̂R̂‖ = ${err.toExponential(1)} &nbsp; full QR adds q₃ = (${q3.map(f3).join(', ')}) and a zero row in R`;}
+    else tx+=`<br><b class="bad">R₂₂ = 0: a₂ is a multiple of a₁, rank(A) = 1</b>. Gram–Schmidt must stop or skip this column.`;
+    $('gRead').innerHTML=tx;
+  }
+  function run(){if(iv)clearInterval(iv);$('gS').value=0;draw();let k=0;iv=setInterval(()=>{k++;$('gS').value=k;draw();if(k>=4){clearInterval(iv);iv=null;}},RM?60:900);}
+  dragRotate(cv,st,draw);onAny(['gP','gS','g1','g2','g3'],draw);$('gRun').addEventListener('click',run);redraws.push(draw);
+})();
+
+/* ---------- 8. full vs economy shapes ---------- */
+(function(){
+  const cv=$('cvB');
+  function draw(){
+    let m=+$('bM').value,n=+$('bN').value,r=+$('bR').value;if(n>m){n=m;$('bN').value=n;}if(r>n){r=n;$('bR').value=r;}
+    $('oBM').textContent=m;$('oBN').textContent=n;$('oBR').textContent=r;const d=$('bD').value,svd=d==='svd',p=P();
+    const {ctx,w,h}=fit(cv),gap=2.2,Wu=svd?n+m+n+n+4*gap:n+m+n+3*gap,u=Math.max(4,Math.min((w-20)/Wu,(h-80)/(2*m+0.1),30));
+    const cell=(x,y,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,u,u);};
+    function block(x,y,R,C,f,name){for(let i=0;i<R;i++)for(let j=0;j<C;j++)cell(x+j*u,y+i*u,f(i,j));ctx.strokeStyle=rgba(p.bg,0.9);ctx.lineWidth=1;for(let i=0;i<=R;i++)seg(ctx,x,y+i*u,x+C*u,y+i*u,rgba(p.bg,0.9),1);for(let j=0;j<=C;j++)seg(ctx,x+j*u,y,x+j*u,y+R*u,rgba(p.bg,0.9),1);
+      ctx.strokeStyle=p.ink;ctx.lineWidth=1.2;ctx.strokeRect(x,y,C*u,R*u);ctx.fillStyle=p.ink;ctx.font=`12px ${p.mono}`;ctx.textAlign='center';ctx.fillText(name,x+C*u/2,y+R*u+14);return x+C*u+gap*u;}
+    const op=(x,y,t)=>{ctx.fillStyle=p.muted;ctx.font=`16px ${p.body}`;ctx.textAlign='center';ctx.fillText(t,x-gap*u/2,y);};
+    const K=p.acc,Sft=p.soft,Z=rgba(p.line,0.9),Pz=p.pos,Aa=rgba(p.ink,0.12);
+    [0,1].forEach(row=>{const y=12+row*(h/2),full=row===0;let x=10;ctx.fillStyle=p.muted;ctx.font=`12px ${p.body}`;ctx.textAlign='left';
+      ctx.fillText(full?(svd?'Full SVD':'Full QR'):(svd?'Reduced SVD':'Economy QR'),x,y);const y0=y+8,mid=y0+Math.min(m,4)*u/2+5;
+      x=block(x,y0,m,n,()=>Aa,`A ${m}×${n}`);op(x,mid,'=');
+      if(svd){if(full){x=block(x,y0,m,m,(i,j)=>j<r?K:Sft,`U ${m}×${m}`);x=block(x,y0,m,n,(i,j)=>i===j&&i<r?Pz:Z,`Σ ${m}×${n}`);block(x,y0,n,n,(i)=>i<r?K:Sft,`Vᵀ ${n}×${n}`);}
+        else{x=block(x,y0,m,r,()=>K,`U_r ${m}×${r}`);x=block(x,y0,r,r,(i,j)=>i===j?Pz:Z,`Σ_r ${r}×${r}`);block(x,y0,r,n,()=>K,`V_rᵀ ${r}×${n}`);}}
+      else{if(full){x=block(x,y0,m,m,(i,j)=>j<n?K:Sft,`Q ${m}×${m}`);block(x,y0,m,n,(i,j)=>i<n&&j>=i?K:Z,`R ${m}×${n}`);}
+        else{x=block(x,y0,m,n,()=>K,`Q̂ ${m}×${n}`);block(x,y0,n,n,(i,j)=>j>=i?K:Z,`R̂ ${n}×${n}`);}}});
+    const fS=m*m+Math.min(m,n)+n*n,rS=m*r+r+r*n,fQ=m*m+m*n,eQ=m*n+n*(n+1)/2;
+    $('bRead').innerHTML=svd?`full SVD stores ${fS} numbers (U, the ${Math.min(m,n)} diagonal entries of Σ, V); reduced stores <b class="ok">${rS}</b> (m·r + r + r·n), A itself has ${m*n}<br>light columns of U: basis of N(Aᵀ), dimension m − r = ${m-r}; light rows of Vᵀ: basis of N(A), dimension n − r = ${n-r}`
+      :`full QR stores ${fQ} numbers; economy stores <b class="ok">${eQ}</b> (Q̂ plus the triangle of R̂) &nbsp; (QR assumes full column rank here; r is not used)<br>light columns of Q (Q₂, ${m-n} of them): basis of the orthogonal complement of C(A); they meet only the zero rows of R`;
+  }
+  onAny(['bD','bM','bN','bR'],draw);redraws.push(draw);
+})();
+
+/* ---------- 9. SVD geometry ---------- */
+(function(){
+  const cv=$('cvS');let raf=null;
+  function parts(A){const D=svdJ(A);let v1=D.V[0].slice(),v2=D.V[1].slice(),u1=D.U[0].slice(),u2=D.U[1].slice();
+    if(v1[0]*v2[1]-v1[1]*v2[0]<0){v2=v2.map(x=>-x);u2=u2.map(x=>-x);}
+    const phi=Math.atan2(v1[1],v1[0]),psi=Math.atan2(u1[1],u1[0]),fl=(u1[0]*u2[1]-u1[1]*u2[0])<0?-1:1;return{s:D.S,v1,v2,u1,u2,phi,psi,fl};}
+  function M(Pp,t){const {s,phi,psi,fl}=Pp;if(t<=1)return R2(-phi*t);const Vt=R2(-phi);if(t<=2){const a=t-1;return mm([[1+(s[0]-1)*a,0],[0,1+(fl*s[1]-1)*a]],Vt);}
+    return mm(mm(R2(psi*(t-2)),[[s[0],0],[0,fl*s[1]]]),Vt);}
+  function draw(){
+    const A=readM('v'),t=show('vT','oVT'),p=P(),Pp=parts(A),Mt=M(Pp,t);
+    const L=Math.max(1.4,Pp.s[0])*1.15,{ctx,w,h}=fit(cv),G=square(w,h,-L,L,10);
+    seg(ctx,G.X(-L),G.Y(0),G.X(L),G.Y(0),p.line,1);seg(ctx,G.X(0),G.Y(-L),G.X(0),G.Y(L),p.line,1);
+    poly2(ctx,circ(120).map(q=>ap(A,q)),G.X,G.Y,p.line,1.4,null);poly2(ctx,circ(120),G.X,G.Y,rgba(p.muted,0.6),1,null);
+    poly2(ctx,circ(120).map(q=>ap(Mt,q)),G.X,G.Y,p.acc,2.4,rgba(p.acc,0.12));poly2(ctx,FLAG.map(q=>ap(Mt,q)),G.X,G.Y,p.ink,1.6,rgba(p.ink,0.15));
+    [[Pp.v1,p.pos,'1'],[Pp.v2,p.warn,'2']].forEach(([v,c,k])=>{const q=ap(Mt,v);arrow(ctx,G.X(0),G.Y(0),G.X(q[0]),G.Y(q[1]),c,2.6);});
+    const stage=t<1e-9?'start: unit circle with v₁, v₂':t<=1?'Vᵀ: rotating v₁, v₂ onto the axes':t<=2?'Σ: stretching the axes by σ₁, σ₂'+(Pp.fl<0?' (and flipping the second: U contains a reflection)':''):'U: rotating the ellipse into place';
+    label(ctx,stage,10,16,p.muted,p);
+    const U=[[Pp.u1[0],Pp.u2[0]],[Pp.u1[1],Pp.u2[1]]],Vt=[Pp.v1,Pp.v2],f=Mx=>'['+Mx.map(r=>r.map(f3).join(' ')).join('; ')+']';
+    $('vRead').innerHTML=`A = UΣVᵀ: U = ${f(U)} (det ${Pp.fl>0?'+1, rotation':'−1, reflection'}), Σ = diag(${Pp.s.map(v=>v.toFixed(3)).join(', ')}), Vᵀ = ${f(Vt)} (rotation by ${(-Pp.phi*180/Math.PI).toFixed(1)}°)<br>check: σ₁² = ${(Pp.s[0]**2).toFixed(3)}, σ₂² = ${(Pp.s[1]**2).toFixed(3)} are the eigenvalues of AᵀA; Av₁ = σ₁u₁, Av₂ = σ₂u₂`;
+  }
+  function run(){if(raf)cancelAnimationFrame(raf);if(RM){$('vT').value=3;draw();return;}const t0=performance.now();const f=now=>{const u=Math.min(3,(now-t0)/1100);$('vT').value=u.toFixed(2);draw();if(u<3)raf=requestAnimationFrame(f);else raf=null;};raf=requestAnimationFrame(f);}
+  onAny(['v11','v12','v21','v22','vT'],draw);$('vRun').addEventListener('click',run);redraws.push(draw);
+})();
+
+/* ---------- 10. polar decomposition ---------- */
+(function(){
+  const cv=$('cvL');let raf=null;
+  function draw(){
+    const A=readM('l'),t=show('lT','oLT'),p=P(),D=svdJ(A),Up=[[0,0],[0,0]],Pm=[[0,0],[0,0]];
+    for(let k=0;k<2;k++)for(let i=0;i<2;i++)for(let j=0;j<2;j++){Up[i][j]+=D.U[k][i]*D.V[k][j];Pm[i][j]+=D.S[k]*D.V[k][i]*D.V[k][j];}
+    const dU=Up[0][0]*Up[1][1]-Up[0][1]*Up[1][0],psi=Math.atan2(Up[1][0],Up[0][0]);
+    let Mt;if(t<=1)Mt=add(eye(2).map(r=>r.map(v=>v*(1-t))),Pm.map(r=>r.map(v=>v*t)));else{const a=t-1;Mt=mm(dU>0?R2(psi*a):add(eye(2).map(r=>r.map(v=>v*(1-a))),Up.map(r=>r.map(v=>v*a))),Pm);}
+    const sq=[];for(let i=-2;i<=2;i++){sq.push([[i/2,-1],[i/2,1]]);sq.push([[-1,i/2],[1,i/2]]);}
+    const L=Math.max(1.6,D.S[0]*1.45)*1.08,{ctx,w,h}=fit(cv),G=square(w,h,-L,L,10);
+    seg(ctx,G.X(-L),G.Y(0),G.X(L),G.Y(0),rgba(p.line,0.7),1);seg(ctx,G.X(0),G.Y(-L),G.X(0),G.Y(L),rgba(p.line,0.7),1);
+    sq.forEach(s=>poly2(ctx,s,G.X,G.Y,p.line,1.2,null,false));poly2(ctx,FLAG,G.X,G.Y,p.line,1.4,null);
+    sq.forEach(s=>poly2(ctx,s.map(q=>ap(Mt,q)),G.X,G.Y,p.acc,1.6,null,false));poly2(ctx,[[-1,-1],[1,-1],[1,1],[-1,1]].map(q=>ap(Mt,q)),G.X,G.Y,p.acc,2.4,rgba(p.acc,0.1));
+    poly2(ctx,FLAG.map(q=>ap(Mt,q)),G.X,G.Y,p.ink,1.6,rgba(p.ink,0.18));
+    D.V.forEach((v,k)=>{const q=ap(Mt,v);arrow(ctx,G.X(0),G.Y(0),G.X(q[0]),G.Y(q[1]),p.pos,2.4);label(ctx,'σ'+(k+1)+' = '+D.S[k].toFixed(2),G.X(q[0])+5,G.Y(q[1])-5,p.pos,p);});
+    label(ctx,t<1e-9?'start':t<=1?'P: stretching along its eigenvectors':'U: '+(dU>0?'rigid rotation':'reflection')+', no more deformation',10,16,p.muted,p);
+    const UP=mm(Up,Pm),f=Mx=>'['+Mx.map(r=>r.map(f3).join(' ')).join('; ')+']';
+    $('lRead').innerHTML=`U = U<sub>svd</sub>Vᵀ = ${f(Up)} (det ${dU>0?'+1':'−1'}${dU>0?', rotation by '+(psi*180/Math.PI).toFixed(1)+'°':''}) &nbsp; P = VΣVᵀ = ${f(Pm)}<br>P is symmetric, with eigenvalues σ = ${D.S.map(v=>v.toFixed(3)).join(', ')} ≥ 0 &nbsp; ‖UP − A‖ = ${frob(add(UP,A,-1)).toExponential(1)} &nbsp; UᵀU = I`;
+  }
+  function run(){if(raf)cancelAnimationFrame(raf);if(RM){$('lT').value=2;draw();return;}const t0=performance.now();const f=now=>{const u=Math.min(2,(now-t0)/1300);$('lT').value=u.toFixed(2);draw();if(u<2)raf=requestAnimationFrame(f);else raf=null;};raf=requestAnimationFrame(f);}
+  onAny(['l11','l12','l21','l22','lT'],draw);$('lRun').addEventListener('click',run);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

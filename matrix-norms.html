@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matrix norms, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on matrix norms. Explore induced 1, 2 and infinity norms as the largest stretch of a unit ball, Frobenius unitary invariance, the ellipse picture of spectral, Frobenius and nuclear norms, Schatten p-norms, sub-multiplicativity tests and nuclear-spectral duality.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · An Introduction to Matrix Norms</div>
+  <h1>Matrix norms, visualized</h1>
+  <p>Six live experiments that follow the lecture: induced norms as maximal stretch, the Frobenius norm and unitary invariance, the ellipse picture of ‖A‖₂, ‖A‖<sub>F</sub> and ‖A‖<sub>*</sub>, the Schatten family, sub-multiplicativity and the duality between the nuclear and spectral norms. Singular values are σ₁ ≥ σ₂ ≥ … ≥ σ<sub>r</sub> &gt; 0, r = rank(A).</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#induced">Induced p-norms</a><a href="#frobenius">Frobenius and invariance</a><a href="#ellipse">One ellipse, three norms</a>
+  <a href="#schatten">Schatten family</a><a href="#submult">Sub-multiplicativity</a><a href="#duality">Duality</a>
+</div></nav>
+<main>
+
+<section class="demo" id="induced">
+  <div class="txt">
+    <span class="tag">Induced (operator) norms</span>
+    <h2>The largest stretch of the unit ball</h2>
+    <p>‖A‖<sub>p</sub> = sup<sub>‖x‖<sub>p</sub>=1</sub> ‖Ax‖<sub>p</sub>. Draw the unit ball of the vector norm, map it with A, and find the smallest ball of the same norm that contains the image: its radius is ‖A‖<sub>p</sub>.</p>
+    <p>The ratio ‖Ax‖<sub>p</sub>/‖x‖<sub>p</sub> on the right depends only on the direction of x. Its maximum gives the closed forms: the largest absolute column sum for p = 1, σ₁ for p = 2, the largest absolute row sum for p = ∞.</p>
+    <p class="try">Try: switch p. For p = 1 the maximizer is always a corner ±e<sub>j</sub>, for p = ∞ a sign vector (±1, ±1); for p = 2 it is the right singular vector v₁.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvI" style="height:300px" aria-label="Unit ball, its image under A and the smallest containing ball"></canvas>
+      <canvas id="cvIr" style="height:300px" aria-label="Stretch ratio versus direction"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--muted)"></i>unit ball</span><span><i style="background:var(--accent)"></i>image A·ball</span><span><i style="background:var(--neg)"></i>ball of radius ‖A‖<sub>p</sub></span><span><i style="background:var(--ink)"></i>maximizer x*</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="iP">p</label><select id="iP"><option value="1">1</option><option value="2" selected>2</option><option value="i">∞</option></select></div>
+      <div class="ctl"><label for="i11">a₁₁</label><input id="i11" type="range" min="-3" max="3" step="0.1" value="1"><output id="oI11"></output></div>
+      <div class="ctl"><label for="i12">a₁₂</label><input id="i12" type="range" min="-3" max="3" step="0.1" value="-2"><output id="oI12"></output></div>
+      <div class="ctl"><label for="i21">a₂₁</label><input id="i21" type="range" min="-3" max="3" step="0.1" value="3"><output id="oI21"></output></div>
+      <div class="ctl"><label for="i22">a₂₂</label><input id="i22" type="range" min="-3" max="3" step="0.1" value="0"><output id="oI22"></output></div>
+    </div>
+    <div class="controls" id="iPre"></div>
+    <div class="readout" id="iRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="frobenius">
+  <div class="txt">
+    <span class="tag">Frobenius norm · Unitary invariance</span>
+    <h2>Rotations change the entries, not the size</h2>
+    <p>‖A‖<sub>F</sub> can be computed three ways: from the entries, √Σ|a<sub>ij</sub>|²; from the trace, √tr(AᵀA); from the spectrum, √Σσ<sub>i</sub>². The readout evaluates all three on QAP.</p>
+    <p>For orthogonal Q and P, ‖QAP‖<sub>F</sub> = ‖A‖<sub>F</sub>: QᵀQ = I removes Q, the cyclic property of the trace removes P. The singular values do not change, so ‖·‖₂ and ‖·‖<sub>*</sub> are invariant too. The 1- and ∞-norms are not.</p>
+    <p class="try">Try: turn θ and watch the entries of QAP change while three of the five curves stay flat.</p>
+  </div>
+  <div class="stage">
+    <div class="mats" id="fMats"></div>
+    <canvas id="cvF" style="height:260px" aria-label="Five norms of QAP as the rotation angle varies"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>‖·‖<sub>F</sub></span><span><i style="background:var(--pos)"></i>‖·‖₂</span><span><i style="background:var(--ink)"></i>‖·‖<sub>*</sub></span><span><i style="background:var(--warn)"></i>‖·‖₁</span><span><i style="background:var(--neg)"></i>‖·‖<sub>∞</sub></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="fT">θ (left factor Q)</label><input id="fT" type="range" min="0" max="360" step="1" value="40"><output id="oFT"></output></div>
+      <div class="ctl"><label for="fP">φ (right factor P)</label><input id="fP" type="range" min="0" max="360" step="1" value="0"><output id="oFP"></output></div>
+      <button id="fNew">New matrix</button>
+    </div>
+    <div class="readout" id="fRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="ellipse">
+  <div class="txt">
+    <span class="tag">Geometric interpretation · Sum of the semi-axes</span>
+    <h2>One ellipse, three norms</h2>
+    <p>A maps the unit circle onto an ellipse with semi-axes σ<sub>i</sub>u<sub>i</sub>, the images of the right singular vectors v<sub>i</sub>. Then ‖A‖₂ is the longest semi-axis, ‖A‖<sub>F</sub> the Euclidean length of the vector of semi-axes, ‖A‖<sub>*</sub> their sum.</p>
+    <p>In 2 × 2, σ₁σ₂ = |det A| (the ellipse has area π|det A|), so ‖A‖²<sub>*</sub> = ‖A‖²<sub>F</sub> + 2|det A|. For the slide example [1 −2; 3 0]: 14 + 2·6 = 26.</p>
+    <p class="try">Try: press Animate to morph the identity into A. Make A singular (det = 0): the ellipse collapses to a segment and all three norms coincide.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvG" style="height:300px" aria-label="Unit circle and its image ellipse"></canvas>
+      <div style="display:grid;align-content:center;gap:14px">
+        <div class="bars" id="gBars"></div>
+        <div class="readout" id="gRead"></div>
+      </div>
+    </div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>σ₁u₁</span><span><i style="background:var(--warn)"></i>σ₂u₂</span><span><i style="background:var(--muted)"></i>v₁, v₂ on the unit circle</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="g11">a₁₁</label><input id="g11" type="range" min="-3" max="3" step="0.1" value="1"><output id="oG11"></output></div>
+      <div class="ctl"><label for="g12">a₁₂</label><input id="g12" type="range" min="-3" max="3" step="0.1" value="-2"><output id="oG12"></output></div>
+      <div class="ctl"><label for="g21">a₂₁</label><input id="g21" type="range" min="-3" max="3" step="0.1" value="3"><output id="oG21"></output></div>
+      <div class="ctl"><label for="g22">a₂₂</label><input id="g22" type="range" min="-3" max="3" step="0.1" value="0"><output id="oG22"></output></div>
+      <div class="ctl"><label for="gT">t in (1 − t)I + tA</label><input id="gT" type="range" min="0" max="1" step="0.01" value="1"><output id="oGT"></output></div>
+      <button id="gRun" class="primary">Animate</button>
+    </div>
+  </div>
+</section>
+
+<section class="demo" id="schatten">
+  <div class="txt">
+    <span class="tag">A unifying view · Schatten p-norms</span>
+    <h2>ℓ<sub>p</sub> norms of the singular values</h2>
+    <p>‖A‖<sub>S<sub>p</sub></sub> = (Σσ<sub>i</sub><sup>p</sup>)<sup>1/p</sup>. p = 1 gives the nuclear norm, p = 2 the Frobenius norm, p → ∞ the spectral norm. The curve decreases in p toward σ₁.</p>
+    <p>Since the three norms are the ℓ₁, ℓ₂, ℓ<sub>∞</sub> norms of one vector, the vector inequalities carry over: ‖A‖₂ ≤ ‖A‖<sub>F</sub> ≤ ‖A‖<sub>*</sub> ≤ √r ‖A‖<sub>F</sub> ≤ r ‖A‖₂.</p>
+    <p class="try">Try: the presets hit the equality cases. Rank 1 makes the first three norms equal; equal singular values make ‖A‖<sub>*</sub> = √r‖A‖<sub>F</sub> and ‖A‖<sub>F</sub> = √r‖A‖₂.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvP" style="height:270px" aria-label="Schatten norm as a function of p"></canvas>
+    <div class="bars" id="pBars"></div>
+    <div class="controls">
+      <div class="ctl"><label for="p1">σ<sub>a</sub></label><input id="p1" type="range" min="0" max="3" step="0.05" value="3"><output id="oP1"></output></div>
+      <div class="ctl"><label for="p2">σ<sub>b</sub></label><input id="p2" type="range" min="0" max="3" step="0.05" value="2"><output id="oP2"></output></div>
+      <div class="ctl"><label for="p3">σ<sub>c</sub></label><input id="p3" type="range" min="0" max="3" step="0.05" value="1"><output id="oP3"></output></div>
+      <div class="ctl"><label for="p4">σ<sub>d</sub></label><input id="p4" type="range" min="0" max="3" step="0.05" value="0.5"><output id="oP4"></output></div>
+      <div class="ctl"><label for="pP">p</label><input id="pP" type="range" min="0" max="2.1" step="0.01" value="0.301"><output id="oPP"></output></div>
+    </div>
+    <div class="controls"><button data-s="3,0,0,0">rank 1</button><button data-s="2,2,2,2">all equal</button><button data-s="3,2,1,0.5">decaying</button><button data-s="3,0.1,0.1,0.1">one dominant</button></div>
+    <div class="readout" id="pRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="submult">
+  <div class="txt">
+    <span class="tag">Sub-multiplicativity</span>
+    <h2>‖AB‖ ≤ ‖A‖ ‖B‖, checked a thousand times</h2>
+    <p>Every induced norm is sub-multiplicative: ‖ABx‖ ≤ ‖A‖‖Bx‖ ≤ ‖A‖‖B‖‖x‖. The Frobenius and nuclear norms are not induced but are sub-multiplicative too, and the nuclear norm satisfies the sharper ‖AB‖<sub>*</sub> ≤ ‖A‖₂‖B‖<sub>*</sub>.</p>
+    <p>Each dot is one random pair, placed at ‖AB‖/(‖A‖‖B‖). The last row is the entrywise max norm: a genuine norm, but not sub-multiplicative (the all-ones matrix gives ratio n).</p>
+    <p class="try">Try: switch to nonnegative entries. The max-norm row turns red, while every other row stays left of 1.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvM" style="height:330px" aria-label="Ratios of the norm of a product to the product of norms"></canvas>
+    <div class="controls">
+      <div class="ctl"><label for="mN">size n</label><input id="mN" type="range" min="2" max="6" step="1" value="3"><output id="oMN"></output></div>
+      <div class="ctl"><label for="mD">entries</label><select id="mD"><option value="g">Gaussian</option><option value="u">nonnegative uniform</option></select></div>
+      <button id="mNew" class="primary">Resample 600 pairs</button>
+    </div>
+    <div class="readout" id="mRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="duality">
+  <div class="txt">
+    <span class="tag">Properties of the nuclear norm · Duality</span>
+    <h2>The nuclear norm is dual to the spectral norm</h2>
+    <p>‖A‖<sub>*</sub> = max<sub>‖B‖₂≤1</sub> tr(BᵀA), just as ℓ₁ is dual to ℓ<sub>∞</sub>. Writing A = Σσ<sub>i</sub>u<sub>i</sub>v<sub>i</sub>ᵀ, tr(BᵀA) = Σσ<sub>i</sub>u<sub>i</sub>ᵀBv<sub>i</sub> ≤ Σσ<sub>i</sub>, with equality at B = U<sub>r</sub>V<sub>r</sub>ᵀ.</p>
+    <p>In 2 × 2 the maximum is reached at an orthogonal B. The curves trace tr(BᵀA) over all rotations and all reflections; the grey strip shows random B with ‖B‖₂ ≤ 1, all below the line.</p>
+    <p class="try">Try: give A a negative determinant: the maximizer switches from a rotation to a reflection.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvQ" style="height:290px" aria-label="Trace of B transpose A over orthogonal B and random contractions"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>B = rotation by θ</span><span><i style="background:var(--warn)"></i>B = reflection at θ/2</span><span><i style="background:var(--neg)"></i>‖A‖<sub>*</sub></span><span><i style="background:var(--muted)"></i>random B, ‖B‖₂ ≤ 1</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="q11">a₁₁</label><input id="q11" type="range" min="-3" max="3" step="0.1" value="1"><output id="oQ11"></output></div>
+      <div class="ctl"><label for="q12">a₁₂</label><input id="q12" type="range" min="-3" max="3" step="0.1" value="-2"><output id="oQ12"></output></div>
+      <div class="ctl"><label for="q21">a₂₁</label><input id="q21" type="range" min="-3" max="3" step="0.1" value="3"><output id="oQ21"></output></div>
+      <div class="ctl"><label for="q22">a₂₂</label><input id="q22" type="range" min="-3" max="3" step="0.1" value="0"><output id="oQ22"></output></div>
+      <div class="ctl"><label for="qT">θ</label><input id="qT" type="range" min="0" max="360" step="1" value="60"><output id="oQT"></output></div>
+    </div>
+    <div class="readout" id="qRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "An Introduction to Matrix Norms" (Numerical Analysis for Machine Learning). All computations run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+function readM(pre){const ids=['11','12','21','22'];const v=ids.map(s=>show(pre+s,'o'+pre.toUpperCase()+s,1));return[[v[0],v[1]],[v[2],v[3]]];}
+function setM(pre,M){[M[0][0],M[0][1],M[1][0],M[1][1]].forEach((v,i)=>$(pre+['11','12','21','22'][i]).value=v);}
+const mv2=(A,x)=>[A[0][0]*x[0]+A[0][1]*x[1],A[1][0]*x[0]+A[1][1]*x[1]];
+const vn=(x,p)=>p==='1'?Math.abs(x[0])+Math.abs(x[1]):p==='i'?Math.max(Math.abs(x[0]),Math.abs(x[1])):Math.hypot(x[0],x[1]);
+const s3=v=>(v<0?'−':'')+Math.abs(v).toFixed(3);
+
+/* ---------- 1. induced norms ---------- */
+(function(){
+  const cl=$('cvI'),cr=$('cvIr');
+  const pre=[['slide example',[[1,-2],[3,0]]],['diagonal',[[2,0],[0,0.5]]],['rotation',[[0.8,-0.6],[0.6,0.8]]],['shear',[[1,1.5],[0,1]]],['rank 1',[[1,2],[0.5,1]]]];
+  $('iPre').innerHTML=pre.map((q,i)=>`<button data-i="${i}">${q[0]}</button>`).join('');
+  $('iPre').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{setM('i',pre[+b.dataset.i][1]);draw();}));
+  const closed=(A,p)=>p==='1'?norm1(A):p==='i'?normInf(A):sv(A)[0];
+  function draw(){
+    const A=readM('i'),p=$('iP').value,P_=P(),N=closed(A,p);
+    const ball=r=>[...Array(721)].map((_,i)=>{const t=i/720*2*Math.PI,d=[Math.cos(t),Math.sin(t)],n=vn(d,p);return[r*d[0]/n,r*d[1]/n];});
+    const ratio=(t,q)=>{const d=[Math.cos(t),Math.sin(t)];return vn(mv2(A,d),q)/vn(d,q);};
+    let best=0,bt=0;for(let i=0;i<1440;i++){const t=i/1440*Math.PI,r=ratio(t,p);if(r>best){best=r;bt=t;}}
+    const d=[Math.cos(bt),Math.sin(bt)],xs=d.map(v=>v/vn(d,p)),Ax=mv2(A,xs);
+    {const {ctx,w,h}=fit(cl),L=Math.max(1.3,N*1.12),G=square(w,h,-L,L,10);
+     const poly=(pts,fill,stroke,lw,dash=[])=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(G.X(q[0]),G.Y(q[1])):ctx.moveTo(G.X(q[0]),G.Y(q[1])));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);};
+     seg(ctx,G.X(-L),G.Y(0),G.X(L),G.Y(0),P_.line,1);seg(ctx,G.X(0),G.Y(-L),G.X(0),G.Y(L),P_.line,1);
+     poly(ball(N),null,P_.neg,1.8,[6,4]);
+     poly(ball(1).map(q=>mv2(A,q)),rgba(P_.acc,0.16),P_.acc,2.4);
+     poly(ball(1),rgba(P_.muted,0.12),P_.muted,1.6);
+     arrow(ctx,G.X(0),G.Y(0),G.X(xs[0]),G.Y(xs[1]),P_.ink,2);arrow(ctx,G.X(0),G.Y(0),G.X(Ax[0]),G.Y(Ax[1]),P_.neg,2.2);
+     dot(ctx,G.X(Ax[0]),G.Y(Ax[1]),4.5,P_.neg,P_.bg,2);label(ctx,'x*',G.X(xs[0])+6,G.Y(xs[1])-6,P_.ink,P_);label(ctx,'Ax*',G.X(Ax[0])+6,G.Y(Ax[1])-6,P_.neg,P_);}
+    {const {ctx,w,h}=fit(cr),ps=['1','2','i'],top=Math.max(...ps.map(q=>closed(A,q)))*1.12+0.1,X=lin(0,180,36,w-10),Y=lin(0,top,h-22,12);
+     const yt=[];const st=top>6?2:1;for(let v=0;v<=top;v+=st)yt.push(v);
+     axes(ctx,X,Y,0,180,0,top,P_,{xt:[0,45,90,135,180],yt,xf:v=>v+'°'});
+     ps.forEach(q=>{if(q!==p)curve(ctx,X,Y,t=>ratio(t*Math.PI/180,q),0,180,P_.line,1.4);});
+     curve(ctx,X,Y,t=>ratio(t*Math.PI/180,p),0,180,P_.acc,2.6);
+     seg(ctx,X(0),Y(N),X(180),Y(N),P_.neg,1.6,[6,4]);dot(ctx,X(bt*180/Math.PI),Y(best),5,P_.neg,P_.bg,2);
+     label(ctx,'‖Ax‖/‖x‖ vs direction of x',40,12,P_.muted,P_);label(ctx,'‖A‖ = '+N.toFixed(3),X(180)-2,Y(N)-6,P_.neg,P_,'right');}
+    const cs=[0,1].map(j=>Math.abs(A[0][j])+Math.abs(A[1][j])),rs=A.map(r=>Math.abs(r[0])+Math.abs(r[1])),E=symEig(mm(T(A),A));
+    const nm={'1':'1','2':'2','i':'∞'}[p];
+    $('iRead').innerHTML=`‖A‖₁ = max column sum = max(${cs.map(v=>v.toFixed(1)).join(', ')}) = <b>${norm1(A).toFixed(3)}</b> &nbsp; ‖A‖<sub>∞</sub> = max row sum = max(${rs.map(v=>v.toFixed(1)).join(', ')}) = <b>${normInf(A).toFixed(3)}</b><br>‖A‖₂ = σ₁ = √λ<sub>max</sub>(AᵀA) = √${E.vals[0].toFixed(3)} = <b>${Math.sqrt(E.vals[0]).toFixed(3)}</b> &nbsp; sampled max of the ratio for p = ${nm}: <b class="ok">${best.toFixed(3)}</b> at x* = (${s3(xs[0])}, ${s3(xs[1])})`;
+  }
+  onAny(['iP','i11','i12','i21','i22'],draw);redraws.push(draw);
+})();
+
+/* ---------- 2. Frobenius and unitary invariance ---------- */
+(function(){
+  const cv=$('cvF');let seed=4,A=null;
+  const G=(n,i,j,t)=>{const M=eye(n),c=Math.cos(t),s=Math.sin(t);M[i][i]=c;M[j][j]=c;M[i][j]=-s;M[j][i]=s;return M;};
+  const Q=t=>mm(G(3,0,1,t),G(3,1,2,0.7*t)),Pm=t=>mm(G(3,0,2,t),G(3,0,1,0.6*t));
+  function gen(){const r=RNG(seed);A=[0,1,2].map(()=>[0,1,2].map(()=>Math.round(r.n()*15)/10));}
+  const nuc=M=>sv(M).reduce((a,b)=>a+b,0);
+  const fns=[[M=>frob(M),'--accent'],[M=>sv(M)[0],'--pos'],[nuc,'--ink'],[norm1,'--warn'],[normInf,'--neg']];
+  function grid(M,title,p){const mx=Math.max(...M.flat().map(Math.abs))||1;
+    return `<div><div class="cap" style="text-align:left;margin:0 0 4px">${title}</div><div class="mat" style="grid-template-columns:repeat(3,auto)">${M.flat().map(v=>`<span style="background:${rgba(v<0?p.neg:p.acc,0.08+0.5*Math.abs(v)/mx)}">${s3(v).replace('.000','.0')}</span>`).join('')}</div></div>`;}
+  function draw(){
+    const th=+$('fT').value,ph=+$('fP').value,p=P();$('oFT').textContent=th+'°';$('oFP').textContent=ph+'°';
+    const Pp=Pm(ph*Math.PI/180),M=mm(mm(Q(th*Math.PI/180),A),Pp);
+    $('fMats').innerHTML=grid(A,'A',p)+'<span style="color:var(--muted)">→</span>'+grid(M,'Q(θ) A P(φ)',p);
+    const {ctx,w,h}=fit(cv),data=[...Array(181)].map((_,i)=>{const B=mm(mm(Q(i*2*Math.PI/180),A),Pp);return fns.map(f=>f[0](B));});
+    const top=Math.max(...data.flat())*1.1,X=lin(0,360,36,w-10),Y=lin(0,top,h-22,12),yt=[];for(let v=0;v<=top;v+=top>12?4:2)yt.push(v);
+    axes(ctx,X,Y,0,360,0,top,p,{xt:[0,90,180,270,360],yt,xf:v=>v+'°'});
+    fns.forEach((f,j)=>{ctx.strokeStyle=tok(f[1]);ctx.lineWidth=2.2;ctx.beginPath();data.forEach((d,i)=>i?ctx.lineTo(X(2*i),Y(d[j])):ctx.moveTo(X(2*i),Y(d[j])));ctx.stroke();});
+    seg(ctx,X(th),Y(0),X(th),Y(top),p.ink,1);label(ctx,'norms of Q(θ)AP(φ) as θ varies',40,12,p.muted,p);
+    const S=sv(M),tr=mm(T(M),M).reduce((s,r,i)=>s+r[i],0);
+    $('fRead').innerHTML=`for QAP: √Σa²<sub>ij</sub> = <b>${frob(M).toFixed(6)}</b> &nbsp; √tr(MᵀM) = <b>${Math.sqrt(tr).toFixed(6)}</b> &nbsp; √Σσ²<sub>i</sub> = <b>${Math.sqrt(S.reduce((a,b)=>a+b*b,0)).toFixed(6)}</b> &nbsp; ‖A‖<sub>F</sub> = ${frob(A).toFixed(6)}<br>σ(QAP) = (${S.map(v=>v.toFixed(3)).join(', ')}), unchanged &nbsp; ‖QAP‖₁ = <b class="bad">${norm1(M).toFixed(3)}</b> vs ‖A‖₁ = ${norm1(A).toFixed(3)} &nbsp; ‖QAP‖<sub>∞</sub> = <b class="bad">${normInf(M).toFixed(3)}</b> vs ‖A‖<sub>∞</sub> = ${normInf(A).toFixed(3)}`;
+  }
+  onAny(['fT','fP'],draw);$('fNew').addEventListener('click',()=>{seed++;gen();draw();});gen();redraws.push(draw);
+})();
+
+/* ---------- 3. one ellipse, three norms ---------- */
+(function(){
+  const cv=$('cvG');let raf=null;
+  function draw(){
+    const A0=readM('g'),t=show('gT','oGT'),A=[[1-t+t*A0[0][0],t*A0[0][1]],[t*A0[1][0],1-t+t*A0[1][1]]],p=P();
+    const D=svdJ(A),[s1,s2]=D.S,det=A[0][0]*A[1][1]-A[0][1]*A[1][0],F=Math.hypot(s1,s2),Nn=s1+s2;
+    const {ctx,w,h}=fit(cv),L=Math.max(1.4,s1*1.15),G=square(w,h,-L,L,10);
+    seg(ctx,G.X(-L),G.Y(0),G.X(L),G.Y(0),p.line,1);seg(ctx,G.X(0),G.Y(-L),G.X(0),G.Y(L),p.line,1);
+    const loop=(f,fill,stroke,lw,dash=[])=>{ctx.beginPath();for(let i=0;i<=180;i++){const a=i/90*Math.PI,q=f([Math.cos(a),Math.sin(a)]);i?ctx.lineTo(G.X(q[0]),G.Y(q[1])):ctx.moveTo(G.X(q[0]),G.Y(q[1]));}if(fill){ctx.fillStyle=fill;ctx.fill();}ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);};
+    loop(x=>x,null,p.muted,1.4,[5,4]);loop(x=>mv2(A,x),rgba(p.acc,0.14),p.acc,2.4);
+    D.V.forEach((v,j)=>arrow(ctx,G.X(0),G.Y(0),G.X(v[0]),G.Y(v[1]),p.muted,1.6));
+    [p.pos,p.warn].forEach((col,j)=>{const u=D.U[j],s=D.S[j];if(s>1e-9){arrow(ctx,G.X(0),G.Y(0),G.X(s*u[0]),G.Y(s*u[1]),col,2.8);label(ctx,'σ'+(j?'₂':'₁')+'u'+(j?'₂':'₁'),G.X(s*u[0])+6,G.Y(s*u[1])-6,col,p);}});
+    label(ctx,'v₁',G.X(D.V[0][0])+4,G.Y(D.V[0][1])+14,p.muted,p);
+    const mx=Nn||1,bar=(n,parts,v)=>`<div class="bar"><span>${n}</span><div class="tr" style="display:flex">${parts.map(([x,c])=>`<div class="fill" style="width:${100*x/mx}%;background:${c}"></div>`).join('')}</div><span class="v">${v.toFixed(3)}</span></div>`;
+    $('gBars').innerHTML=bar('‖A‖₂ = σ₁',[[s1,'var(--pos)']],s1)+bar('‖A‖<sub>F</sub> = √(σ₁² + σ₂²)',[[F,'var(--accent)']],F)+bar('‖A‖<sub>*</sub> = σ₁ + σ₂',[[s1,'var(--pos)'],[s2,'var(--warn)']],Nn);
+    $('gRead').innerHTML=`σ₁ = ${s1.toFixed(3)}, σ₂ = ${s2.toFixed(3)} &nbsp; σ₁σ₂ = ${(s1*s2).toFixed(3)} = |det A| = ${Math.abs(det).toFixed(3)}<br>‖A‖²<sub>*</sub> = <b>${(Nn*Nn).toFixed(3)}</b> = ‖A‖²<sub>F</sub> + 2|det A| = ${(F*F).toFixed(3)} + ${(2*Math.abs(det)).toFixed(3)}<br>ellipse area π|det A| = ${(Math.PI*Math.abs(det)).toFixed(3)}${s2<1e-9?' &nbsp; <b class="ok">rank 1: all three norms coincide</b>':''}`;
+  }
+  function run(){if(raf)cancelAnimationFrame(raf);if(RM){$('gT').value=1;draw();return;}const t0=performance.now();const f=now=>{const u=Math.min(1,(now-t0)/1600);$('gT').value=u.toFixed(2);draw();if(u<1)raf=requestAnimationFrame(f);else raf=null;};raf=requestAnimationFrame(f);}
+  onAny(['g11','g12','g21','g22','gT'],draw);$('gRun').addEventListener('click',run);redraws.push(draw);
+})();
+
+/* ---------- 4. Schatten p-norms ---------- */
+(function(){
+  const cv=$('cvP');
+  const sp=(s,p)=>p===Infinity?s[0]:Math.pow(s.reduce((a,v)=>a+Math.pow(v/s[0],p),0),1/p)*s[0];
+  function draw(){
+    const s=['p1','p2','p3','p4'].map((id,i)=>show(id,'oP'+(i+1))).filter(v=>v>0).sort((a,b)=>b-a),lp=+$('pP').value,pv=lp>2?Infinity:Math.pow(10,lp),pp=P();
+    $('oPP').textContent=pv===Infinity?'∞':pv.toFixed(2);
+    const {ctx,w,h}=fit(cv);
+    if(!s.length){$('pRead').textContent='all singular values are zero: A = 0';$('pBars').innerHTML='';return;}
+    const r=s.length,n1=sp(s,1),top=n1*1.12,X=lin(0,2.1,44,w-14),Y=lin(0,top,h-24,12),yt=[];for(let v=0;v<=top;v+=top>8?2:1)yt.push(v);
+    axes(ctx,X,Y,0,2.1,0,top,pp,{xt:[0,0.301,1,2],xf:v=>v===0?'1':v===0.301?'2':v===1?'10':'100',yt});
+    seg(ctx,X(0),Y(s[0]),X(2.1),Y(s[0]),pp.pos,1.4,[6,4]);label(ctx,'σ₁ = ‖A‖₂ (p = ∞)',X(2.1),Y(s[0])-6,pp.pos,pp,'right');
+    curve(ctx,X,Y,l=>sp(s,Math.pow(10,l)),0,2.1,pp.acc,2.6);
+    [[0,'‖A‖*',pp.ink],[0.301,'‖A‖F',pp.ink]].forEach(([l,t,c])=>{const v=sp(s,Math.pow(10,l));dot(ctx,X(l),Y(v),5,c,pp.bg,2);label(ctx,t,X(l)+8,Y(v)-6,c,pp);});
+    const cur=sp(s,pv);dot(ctx,X(Math.min(lp,2.1)),Y(cur),6,pp.neg,pp.bg,2);
+    ctx.fillStyle=pp.muted;ctx.textAlign='center';ctx.fillText('p (log scale)',X(1.05),h-4);ctx.textAlign='left';ctx.fillText('‖A‖_Sp',48,12);
+    const n2=s[0],nF=sp(s,2),ch=[['‖A‖₂',n2],['‖A‖<sub>F</sub>',nF],['‖A‖<sub>*</sub>',n1],['√r ‖A‖<sub>F</sub>',Math.sqrt(r)*nF],['r ‖A‖₂',r*n2]],mx=r*n2;
+    const eq=(a,b)=>Math.abs(a-b)<1e-9*Math.max(1,b);
+    $('pBars').innerHTML=ch.map(([n,v],i)=>`<div class="bar"><span>${i?'≤ ':''}${n}</span><div class="tr"><div class="fill" style="width:${100*v/mx}%;background:${i&&eq(v,ch[i-1][1])?'var(--pos)':'var(--accent)'}"></div></div><span class="v">${v.toFixed(3)}</span></div>`).join('');
+    $('pRead').innerHTML=`σ = (${s.map(v=>v.toFixed(2)).join(', ')}), r = ${r} &nbsp; ‖A‖<sub>S<sub>p</sub></sub> at p = ${pv===Infinity?'∞':pv.toFixed(2)}: <b>${cur.toFixed(4)}</b><br>equalities: ${r===1?'<b class="ok">rank 1 ⇒ ‖A‖₂ = ‖A‖<sub>F</sub> = ‖A‖<sub>*</sub></b>':eq(s[0],s[r-1])?'<b class="ok">equal singular values ⇒ ‖A‖<sub>*</sub> = √r‖A‖<sub>F</sub> and ‖A‖<sub>F</sub> = √r‖A‖₂</b>':'none (green bars mark equal neighbours)'}`;
+  }
+  onAny(['p1','p2','p3','p4','pP'],draw);
+  document.querySelectorAll('#schatten button[data-s]').forEach(b=>b.addEventListener('click',()=>{b.dataset.s.split(',').forEach((v,i)=>$('p'+(i+1)).value=v);draw();}));
+  redraws.push(draw);
+})();
+
+/* ---------- 5. sub-multiplicativity ---------- */
+(function(){
+  const cv=$('cvM');let seed=1,R=null;
+  const rows=[['1-norm',(A,B,C)=>norm1(C)/(norm1(A)*norm1(B))],['2-norm',(A,B,C,s)=>s.C[0]/(s.A[0]*s.B[0])],['∞-norm',(A,B,C)=>normInf(C)/(normInf(A)*normInf(B))],
+    ['Frobenius',(A,B,C)=>frob(C)/(frob(A)*frob(B))],['nuclear',(A,B,C,s)=>s.C.reduce((a,b)=>a+b,0)/(s.A.reduce((a,b)=>a+b,0)*s.B.reduce((a,b)=>a+b,0))],
+    ['nuc., ‖A‖₂‖B‖*',(A,B,C,s)=>s.C.reduce((a,b)=>a+b,0)/(s.A[0]*s.B.reduce((a,b)=>a+b,0))],['max entry',(A,B,C)=>normMax(C)/(normMax(A)*normMax(B))]];
+  function sim(){const n=show('mN','oMN',0),dist=$('mD').value,r=RNG(seed);const g=()=>dist==='g'?r.n():r.u();
+    R=rows.map(()=>[]);for(let k=0;k<600;k++){const A=[...Array(n)].map(()=>[...Array(n)].map(g)),B=[...Array(n)].map(()=>[...Array(n)].map(g)),C=mm(A,B);
+      const s={A:sv(A),B:sv(B),C:sv(C)};rows.forEach((row,i)=>R[i].push([row[1](A,B,C,s),r.u()]));}}
+  function draw(){
+    const p=P(),{ctx,w,h}=fit(cv),mx=Math.max(1.5,...R.flat().map(q=>q[0]))*1.05,lm=Math.min(130,w*0.3),X=lin(0,mx,lm,w-12),bh=(h-30)/rows.length;
+    const xt=[];for(let v=0;v<=mx;v+=mx>4?1:0.5)xt.push(v);
+    ctx.font=`11px ${p.mono}`;xt.forEach(v=>{seg(ctx,X(v),6,X(v),h-24,p.line,1);ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.fillText(v,X(v),h-10);});
+    seg(ctx,X(1),6,X(1),h-24,p.ink,1.6);
+    rows.forEach((row,i)=>{const y0=6+i*bh;ctx.fillStyle=p.ink;ctx.textAlign='right';ctx.font=`12px ${p.body}`;ctx.fillText(row[0],lm-8,y0+bh/2+4);
+      R[i].forEach(([v,j])=>dot(ctx,X(v),y0+bh*(0.18+0.64*j),1.8,v>1+1e-12?p.neg:rgba(i===6?p.warn:p.acc,0.55)));});
+    ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.fillText('‖AB‖ / (‖A‖ ‖B‖)',X(mx/2),h);
+    $('mRead').innerHTML=rows.map((row,i)=>{const m=Math.max(...R[i].map(q=>q[0]));return `${row[0]}: max <b class="${m>1+1e-12?'bad':'ok'}">${m.toFixed(3)}</b>`;}).join(' &nbsp; ');
+  }
+  onAny(['mN','mD'],()=>{sim();draw();});$('mNew').addEventListener('click',()=>{seed++;sim();draw();});sim();redraws.push(draw);
+})();
+
+/* ---------- 6. duality ---------- */
+(function(){
+  const cv=$('cvQ'),cloud=(()=>{const r=RNG(17);return[...Array(500)].map(()=>{const G=[[r.n(),r.n()],[r.n(),r.n()]],s=sv(G)[0],u=Math.pow(r.u(),0.35);return{B:G.map(x=>x.map(v=>v*u/s)),j:r.u()};});})();
+  const tr=(B,A)=>B[0][0]*A[0][0]+B[1][0]*A[1][0]+B[0][1]*A[0][1]+B[1][1]*A[1][1];
+  const Rot=t=>[[Math.cos(t),-Math.sin(t)],[Math.sin(t),Math.cos(t)]],Ref=t=>[[Math.cos(t),Math.sin(t)],[Math.sin(t),-Math.cos(t)]];
+  function draw(){
+    const A=readM('q'),th=+$('qT').value;$('oQT').textContent=th+'°';const p=P(),D=svdJ(A),nuc=D.S[0]+D.S[1];
+    const {ctx,w,h}=fit(cv),xr=w-12-Math.min(90,w*0.18),X=lin(0,360,40,xr-16),top=Math.max(nuc,0.5)*1.2,Y=lin(-top,top,h-22,12),yt=[];
+    const st=top>6?2:1;for(let v=-Math.floor(top/st)*st;v<=top;v+=st)yt.push(v);
+    axes(ctx,X,Y,0,360,-top,top,p,{xt:[0,90,180,270,360],yt,xf:v=>v+'°'});
+    curve(ctx,X,Y,t=>tr(Ref(t*Math.PI/180),A),0,360,p.warn,2.2);curve(ctx,X,Y,t=>tr(Rot(t*Math.PI/180),A),0,360,p.acc,2.4);
+    seg(ctx,X(0),Y(nuc),w-12,Y(nuc),p.neg,1.6,[6,4]);label(ctx,'‖A‖* = '+nuc.toFixed(3),X(0)+4,Y(nuc)-6,p.neg,p);
+    ctx.strokeStyle=p.line;ctx.strokeRect(xr,Y(top),w-12-xr,Y(-top)-Y(top));
+    cloud.forEach(c=>dot(ctx,xr+4+c.j*(w-20-xr),Y(tr(c.B,A)),1.7,rgba(p.muted,0.7)));
+    ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.font=`11px ${p.mono}`;ctx.fillText('random B',(xr+w-12)/2,h-8);
+    const t=th*Math.PI/180,vr=tr(Rot(t),A),vf=tr(Ref(t),A);
+    dot(ctx,X(th),Y(vr),5,p.acc,p.bg,2);dot(ctx,X(th),Y(vf),5,p.warn,p.bg,2);
+    const Bs=[[0,0],[0,0]];for(let k=0;k<2;k++)if(D.S[k]>1e-12)for(let i=0;i<2;i++)for(let j=0;j<2;j++)Bs[i][j]+=D.U[k][i]*D.V[k][j];
+    const det=A[0][0]*A[1][1]-A[0][1]*A[1][0];
+    $('qRead').innerHTML=`at θ = ${th}°: tr(R<sub>θ</sub>ᵀA) = <b>${vr.toFixed(3)}</b>, tr(F<sub>θ</sub>ᵀA) = <b>${vf.toFixed(3)}</b> &nbsp; max over all ‖B‖₂ ≤ 1 = ‖A‖<sub>*</sub> = σ₁ + σ₂ = <b class="ok">${nuc.toFixed(3)}</b><br>maximizer B* = U<sub>r</sub>V<sub>r</sub>ᵀ = [${s3(Bs[0][0])} ${s3(Bs[0][1])}; ${s3(Bs[1][0])} ${s3(Bs[1][1])}], a ${D.S[1]<1e-12?'partial isometry (rank 1)':det>0?'rotation':'reflection'} &nbsp; tr(B*ᵀA) = ${tr(Bs,A).toFixed(3)}`;
+  }
+  onAny(['q11','q12','q21','q22','qT'],draw);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

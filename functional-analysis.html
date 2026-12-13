@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functional analysis, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on functional analysis for neural networks. Explore p-norm unit balls, the sup-norm epsilon tube, angles between functions, uniform convergence, completeness, Weierstrass density and best approximation, Riemann and Lebesgue sums, signed measures, null sets, dominated convergence, Lp spaces, weak derivatives, functionals, Hahn-Banach separation and discriminatory activations.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Introduction to Functional Analysis</div>
+  <h1>Functional analysis, visualized</h1>
+  <p>Sixteen live experiments that follow the lecture, from norms on ℝ² to the tools of Cybenko's proof: the sup norm and its ε-tube, angles between functions, uniform convergence, completeness, density and best approximation, Lebesgue integration, measures, L<sup>p</sup> and weak derivatives, functionals, Hahn–Banach separation, and the discriminatory property of activations.</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#norms">Norms</a><a href="#sup">Sup norm</a><a href="#inner">Inner product</a><a href="#uniform">Uniform convergence</a><a href="#complete">Completeness</a><a href="#weier">Weierstrass</a><a href="#closed">Closed subspaces</a><a href="#lebesgue">Riemann vs Lebesgue</a><a href="#measure">Measures</a><a href="#null">Measure zero</a><a href="#dct">Limits and integrals</a><a href="#lp">L<sup>p</sup></a><a href="#weak">Weak derivative</a><a href="#functionals">Functionals</a><a href="#hb">Hahn–Banach</a><a href="#cybenko">Discriminatory σ</a>
+</div></nav>
+<main>
+
+<section class="demo" id="norms">
+  <div class="txt">
+    <span class="tag">Vector spaces, norms · ℝ²</span>
+    <h2>Different norms, different unit balls</h2>
+    <p>‖v‖<sub>p</sub> = (Σ|v<sub>i</sub>|<sup>p</sup>)<sup>1/p</sup>. The unit ball {‖v‖<sub>p</sub> ≤ 1} is a diamond for p = 1, a disc for p = 2 and a square for p = ∞; in between it bulges continuously.</p>
+    <p>Right, ‖v‖<sub>p</sub> as a function of p: it decreases from ‖v‖₁ to max|v<sub>i</sub>|. In ℝⁿ all norms are equivalent; in function spaces they are not, and the choice of norm decides what "close" means.</p>
+    <p class="try">Try: put v on an axis: all p-norms agree. Put it on the diagonal: they differ most.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvN" style="height:290px" aria-label="Unit balls of p-norms and a vector"></canvas>
+      <canvas id="cvNp" style="height:290px" aria-label="p-norm of v as a function of p"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>‖·‖₁</span><span><i style="background:var(--accent)"></i>‖·‖₂</span><span><i style="background:var(--neg)"></i>‖·‖<sub>∞</sub></span><span><i style="background:var(--warn)"></i>your p</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="np">p</label><input id="np" type="range" min="0" max="1.35" step="0.01" value="0.301"><output id="oNP"></output></div>
+      <div class="ctl"><label for="nv1">v</label><input id="nv1" type="range" min="-1.5" max="1.5" step="0.05" value="0.8"><input id="nv2" type="range" min="-1.5" max="1.5" step="0.05" value="0.6"></div>
+    </div>
+    <div class="readout" id="nRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="sup">
+  <div class="txt">
+    <span class="tag">The sup norm · The distance of the UAT</span>
+    <h2>Inside the ε-tube</h2>
+    <p>On C(K), ‖f − g‖<sub>∞</sub> = max|f(x) − g(x)| is the largest vertical gap between the graphs, and ‖f − g‖<sub>∞</sub> &lt; ε means the graph of g lies in the ε-tube around f. The universal approximation theorem promises such a g for every ε.</p>
+    <p>‖f − g‖<sub>L²</sub> = (∫|f − g|²)<sup>1/2</sup> measures an average gap instead: a narrow spike barely moves it.</p>
+    <p class="try">Try: add a high-frequency wiggle with small amplitude, then a large but narrow spike: compare how the sup and L² distances react.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvS" style="height:300px" aria-label="Function, epsilon tube and a second function"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f</span><span><i style="background:var(--warn)"></i>ε-tube</span><span><i style="background:var(--neg)"></i>g, red where it leaves the tube</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="sE">ε</label><input id="sE" type="range" min="0.02" max="0.5" step="0.01" value="0.15"><output id="oSE"></output></div>
+      <div class="ctl"><label for="sA">wiggle amplitude</label><input id="sA" type="range" min="0" max="0.4" step="0.01" value="0.1"><output id="oSA"></output></div>
+      <div class="ctl"><label for="sK">wiggle frequency</label><input id="sK" type="range" min="1" max="30" step="1" value="5"><output id="oSK"></output></div>
+      <div class="ctl"><label for="sH">spike height</label><input id="sH" type="range" min="0" max="1" step="0.01" value="0"><output id="oSH"></output></div>
+    </div>
+    <div class="readout" id="sRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="inner">
+  <div class="txt">
+    <span class="tag">Inner products · Cauchy–Schwarz</span>
+    <h2>The angle between two functions</h2>
+    <p>(f, g) = ∫₀¹ f g dx is an inner product on C([0, 1]); it induces ‖f‖ = √(f, f). Cauchy–Schwarz, |(f, g)| ≤ ‖f‖‖g‖, makes cos θ = (f, g)/(‖f‖‖g‖) meaningful: functions have angles.</p>
+    <p>The shaded area is the product fg: green where it adds to (f, g), red where it subtracts. With the C¹ inner product ∫(fg + f′g′) the derivatives count too.</p>
+    <p class="try">Try: sin 2πx and cos 2πx are orthogonal, θ = 90°. Then switch on the C¹ product: x and 1 change their angle.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvI" style="height:280px" aria-label="Two functions and their product"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f</span><span><i style="background:var(--warn)"></i>g</span><span><i style="background:var(--pos)"></i>fg &gt; 0</span><span><i style="background:var(--neg)"></i>fg &lt; 0</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="iF">f</label><select id="iF"></select></div>
+      <div class="ctl"><label for="iG">g</label><select id="iG"></select></div>
+      <div class="ctl"><label><input type="checkbox" id="iC1"> C¹ inner product</label></div>
+    </div>
+    <div class="readout" id="iRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="uniform">
+  <div class="txt">
+    <span class="tag">Sequences of functions</span>
+    <h2>Pointwise is not uniform</h2>
+    <p>f<sub>n</sub> → f pointwise if f<sub>n</sub>(x) → f(x) at each x; uniformly if ‖f<sub>n</sub> − f‖<sub>∞</sub> → 0. Uniform implies pointwise, not conversely.</p>
+    <p>x<sup>n</sup> tends to 0 for x &lt; 1 and to 1 at x = 1, but ‖f<sub>n</sub> − f‖<sub>∞</sub> = 1 for every n, and the limit is discontinuous. A travelling bump goes to 0 at every point while its height never shrinks. Only sin(nπx)/n converges uniformly.</p>
+    <p class="try">Try: push n to 60 for each sequence and read the right panel: which curves go to zero?</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvU" style="height:280px" aria-label="Sequence of functions and its pointwise limit"></canvas>
+      <canvas id="cvUe" style="height:280px" aria-label="Sup distance to the limit versus n"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f<sub>n</sub></span><span><i style="background:var(--line)"></i>earlier terms</span><span><i style="background:var(--neg)"></i>pointwise limit f</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="uS">sequence</label><select id="uS"><option value="pow">xⁿ</option><option value="bump">travelling bump nx·e^(1−nx)</option><option value="sin">sin(nπx)/n</option></select></div>
+      <div class="ctl"><label for="uN">n</label><input id="uN" type="range" min="1" max="60" step="1" value="8"><output id="oUN"></output></div>
+    </div>
+    <div class="readout" id="uRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="complete">
+  <div class="txt">
+    <span class="tag">Completeness · Banach and Hilbert spaces</span>
+    <h2>Limits that escape the space</h2>
+    <p>The ramps f<sub>n</sub> rise from 0 to 1 over an interval of width 1/n around ½. In the L¹ norm they form a Cauchy sequence: ‖f<sub>n</sub> − f<sub>m</sub>‖<sub>L¹</sub> = |1/n − 1/m|/4 → 0. Their limit is a step, which is not continuous: (C([0, 1]), ‖·‖<sub>L¹</sub>) is not complete.</p>
+    <p>In the sup norm the same ramps are not Cauchy at all: ‖f<sub>n</sub> − f<sub>m</sub>‖<sub>∞</sub> stays large. (C(K), ‖·‖<sub>∞</sub>) is complete, a Banach space: uniform limits of continuous functions are continuous.</p>
+    <p class="try">Try: fix n = 20 and move m. The L¹ distance shrinks with both; the sup distance does not.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvC" style="height:270px" aria-label="Two ramps and their step limit"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f<sub>n</sub></span><span><i style="background:var(--warn)"></i>f<sub>m</sub></span><span><i style="background:var(--neg)"></i>step limit</span><span><i style="background:var(--pos)"></i>|f<sub>n</sub> − f<sub>m</sub>|</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="cN">n</label><input id="cN" type="range" min="1" max="100" step="1" value="5"><output id="oCN"></output></div>
+      <div class="ctl"><label for="cM">m</label><input id="cM" type="range" min="1" max="100" step="1" value="20"><output id="oCM"></output></div>
+    </div>
+    <div class="readout" id="cRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="weier">
+  <div class="txt">
+    <span class="tag">Density · Weierstrass</span>
+    <h2>Polynomials are dense in C([0, 1])</h2>
+    <p>Bernstein's constructive proof: B<sub>n</sub>f(x) = Σ<sub>k</sub> f(k/n)·C(n, k)x<sup>k</sup>(1 − x)<sup>n−k</sup> converges uniformly to any continuous f. It works for every f, but slowly.</p>
+    <p>Density promises a polynomial in every ε-tube, not a fast way to find it. Interpolation at Chebyshev points (grey on the right) gets there with far lower degree. Shallow networks are dense in the same sense (UAT).</p>
+    <p class="try">Try: |x − ½| has a kink: both methods converge, but slowly. The smooth sin 3πx is easy for Chebyshev.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvW" style="height:280px" aria-label="Target function and Bernstein approximation with its tube"></canvas>
+      <canvas id="cvWe" style="height:280px" aria-label="Sup error versus degree"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f</span><span><i style="background:var(--neg)"></i>Bernstein B<sub>n</sub>f</span><span><i style="background:var(--warn)"></i>tube of width ‖f − B<sub>n</sub>f‖<sub>∞</sub></span><span><i style="background:var(--muted)"></i>Chebyshev interpolant</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="wF">f</label><select id="wF"><option value="abs">|x − ½|</option><option value="sin">sin 3πx</option><option value="relu">ReLU(x − 0.3)</option><option value="tanh">tanh(20(x − ½))</option></select></div>
+      <div class="ctl"><label for="wN">degree n</label><input id="wN" type="range" min="1" max="200" step="1" value="20"><output id="oWN"></output></div>
+    </div>
+    <div class="readout" id="wRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="closed">
+  <div class="txt">
+    <span class="tag">Closed subspaces · Why density is not automatic</span>
+    <h2>A finite-dimensional subspace keeps its distance</h2>
+    <p>Every finite-dimensional subspace U is closed, so if f ∉ U its distance d = dist(f, U) is strictly positive. For U = ℙ<sub>k</sub> and f = sin 3πx, the best polynomial in the sup norm is computed here by Lawson's algorithm.</p>
+    <p>The error of the best approximation equioscillates: it reaches ±d at least k + 2 times. For k = 2 no quadratic comes within 0.5 of sin 3πx. A network whose outputs lie in a fixed finite-dimensional space cannot be universal.</p>
+    <p class="try">Try: k = 2, then raise k: the distance falls, but for each fixed k it stays positive.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvB" style="height:270px" aria-label="Function and its best polynomial approximation"></canvas>
+      <canvas id="cvBe" style="height:270px" aria-label="Equioscillating error"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f</span><span><i style="background:var(--neg)"></i>best p ∈ ℙ<sub>k</sub></span><span><i style="background:var(--warn)"></i>error f − p and ±d</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="bF">f</label><select id="bF"><option value="sin">sin 3πx</option><option value="abs">|x − ½|</option><option value="exp">eˣ</option></select></div>
+      <div class="ctl"><label for="bK">k</label><input id="bK" type="range" min="0" max="10" step="1" value="2"><output id="oBK"></output></div>
+    </div>
+    <div class="readout" id="bRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="lebesgue">
+  <div class="txt">
+    <span class="tag">From Riemann to Lebesgue</span>
+    <h2>Partition the domain, or partition the range</h2>
+    <p>Riemann cuts [a, b] into intervals and squeezes the integral between lower and upper sums. Lebesgue cuts the y-axis into levels α<sub>i</sub> and measures the level sets S<sub>i</sub> = {x : α<sub>i</sub> ≤ f(x) &lt; α<sub>i+1</sub>}: ∫f dμ ≈ Σα<sub>i</sub>μ(S<sub>i</sub>).</p>
+    <p>For a nice f the level sets are a few intervals (red, on the x-axis). For a wild f they are wild sets, and we need a measure for them. The Dirichlet function χ<sub>ℚ</sub> has L = 0, U = 1 on every partition, but its Lebesgue integral is 1·λ(ℚ ∩ [0, 1]) = 0.</p>
+    <p class="try">Try: move the highlighted level band across the range; then refine both partitions.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvR" style="height:280px" aria-label="Riemann lower and upper sums"></canvas>
+      <canvas id="cvRl" style="height:280px" aria-label="Lebesgue sum with level sets"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>lower sum</span><span><i style="background:var(--line)"></i>upper sum</span><span><i style="background:var(--warn)"></i>layers {f ≥ α<sub>i</sub>}</span><span><i style="background:var(--neg)"></i>level set S<sub>j</sub></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="rF">f</label><select id="rF"><option value="a">1 + sin πx</option><option value="b">1 + x sin²(5πx)</option></select></div>
+      <div class="ctl"><label for="rN">intervals</label><input id="rN" type="range" min="2" max="60" step="1" value="6"><output id="oRN"></output></div>
+      <div class="ctl"><label for="rM">levels</label><input id="rM" type="range" min="2" max="40" step="1" value="5"><output id="oRM"></output></div>
+      <div class="ctl"><label for="rJ">band j</label><input id="rJ" type="range" min="1" max="40" step="1" value="3"><output id="oRJ"></output></div>
+    </div>
+    <div class="readout" id="rRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="measure">
+  <div class="txt">
+    <span class="tag">Measures · Signed measures · ∫ f dμ</span>
+    <h2>Mass, spread out or concentrated</h2>
+    <p>A measure assigns a size μ(A) to sets: mass spread with a density ρ dx, concentrated in point masses c<sub>k</sub>δ<sub>a<sub>k</sub></sub>, or both. A signed measure allows negative mass, like electric charge: μ = μ⁺ − μ⁻, total variation ‖μ‖ = μ⁺(K) + μ⁻(K).</p>
+    <p>Integrating against μ unifies familiar operations: ∫f dλ is the usual integral, ∫f dδ<sub>a</sub> = f(a) is evaluation, Σc<sub>k</sub>f(a<sub>k</sub>) is a quadrature rule. Always |∫f dμ| ≤ ‖f‖<sub>∞</sub>‖μ‖.</p>
+    <p class="try">Try: δ₀.₃ − δ₀.₇ has μ(K) = 0 but ‖μ‖ = 2. Move the interval A across a point mass and watch μ(A) jump.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvM" style="height:290px" aria-label="Density and point masses of a measure, with an interval A"></canvas>
+    <div class="legend"><span><i style="background:var(--pos)"></i>positive mass</span><span><i style="background:var(--neg)"></i>negative mass</span><span><i style="background:var(--warn)"></i>set A</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="mP">μ</label><select id="mP"><option value="leb">Lebesgue λ</option><option value="dirac">δ₀.₆</option><option value="disc">0.2δ₀.₁ + 0.5δ₀.₄ + 0.3δ₀.₈₅</option><option value="gauss">Gaussian density</option><option value="mix" selected>ρ dx + ¼δ₀.₃ + ⅛δ₀.₇</option><option value="dip">δ₀.₃ − δ₀.₇</option><option value="sin">sin(2πx) dx</option></select></div>
+      <div class="ctl"><label for="mA">A = [a, b]</label><input id="mA" type="range" min="0" max="1" step="0.01" value="0.25"><input id="mB" type="range" min="0" max="1" step="0.01" value="0.55"></div>
+      <div class="ctl"><label for="mF">f</label><select id="mF"><option value="one">1</option><option value="x">x</option><option value="sin">sin 2πx</option><option value="sq">x²</option></select></div>
+    </div>
+    <div class="readout" id="mRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="null">
+  <div class="txt">
+    <span class="tag">Sets of measure zero</span>
+    <h2>Dense does not mean big</h2>
+    <p>List the rationals of [0, 1] as q₁, q₂, … and cover q<sub>k</sub> by an interval of length ε/2<sup>k</sup>. The total length is at most Σε/2<sup>k</sup> = ε, for every ε &gt; 0: so λ(ℚ ∩ [0, 1]) = 0, although ℚ is dense.</p>
+    <p>A property holds almost everywhere if it fails only on a set of measure zero. That is why χ<sub>ℚ</sub> integrates to 0, and why L<sup>p</sup> identifies functions equal a.e.</p>
+    <p class="try">Try: cover 200 rationals with ε = 0.05: the union is tiny, yet there is a covered point in every gap you can see.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvZ" style="height:230px" aria-label="Rationals covered by shrinking intervals"></canvas>
+    <div class="controls">
+      <div class="ctl"><label for="zK">rationals covered</label><input id="zK" type="range" min="1" max="400" step="1" value="40"><output id="oZK"></output></div>
+      <div class="ctl"><label for="zE">ε</label><input id="zE" type="range" min="0.01" max="1" step="0.01" value="0.3"><output id="oZE"></output></div>
+    </div>
+    <div class="readout" id="zRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="dct">
+  <div class="txt">
+    <span class="tag">Monotone and dominated convergence</span>
+    <h2>When can we swap lim and ∫?</h2>
+    <p>Dominated convergence: if f<sub>n</sub> → f a.e. and |f<sub>n</sub>| ≤ g with ∫g &lt; ∞, then ∫f<sub>n</sub> → ∫f. Domination is needed: f<sub>n</sub> = n·1<sub>(0,1/n)</sub> → 0 everywhere, yet ∫f<sub>n</sub> = 1. The mass escapes into a point; no integrable g dominates all f<sub>n</sub>.</p>
+    <p>In Cybenko's proof the ridges σ(λ(x − θ)) are bounded by sup|σ| and tend to a step as λ → ∞, so DCT gives ∫σ<sub>λ</sub> dμ → μ(H⁺) + σ(0)μ(P) (here P = {θ}).</p>
+    <p class="try">Try: the escaping mass against xⁿ (dominated by 1): both go to 0 pointwise, only one integral follows.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvD" style="height:270px" aria-label="Terms of the sequence"></canvas>
+      <canvas id="cvDi" style="height:270px" aria-label="Integrals versus n"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f<sub>n</sub></span><span><i style="background:var(--muted)"></i>dominating g</span><span><i style="background:var(--neg)"></i>∫ lim f<sub>n</sub></span><span><i style="background:var(--pos)"></i>∫ f<sub>n</sub></span></div>
+    <div class="controls">
+      <div class="ctl"><label for="dS">sequence</label><select id="dS"><option value="esc">n·1(0,1/n), not dominated</option><option value="pow">xⁿ, dominated by 1</option><option value="sig">σ(λ(x − θ)), λ = n</option></select></div>
+      <div class="ctl"><label for="dN">n</label><input id="dN" type="range" min="1" max="60" step="1" value="4"><output id="oDN"></output></div>
+      <div class="ctl"><label for="dT">θ</label><input id="dT" type="range" min="0" max="1" step="0.01" value="0.4"><output id="oDT"></output></div>
+    </div>
+    <div class="readout" id="dRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="lp">
+  <div class="txt">
+    <span class="tag">L<sup>p</sup> spaces</span>
+    <h2>Which powers are integrable?</h2>
+    <p>‖f‖<sub>L<sup>p</sup></sub> = (∫|f|<sup>p</sup>)<sup>1/p</sup>. On (0, 1), f(x) = x<sup>−a</sup> has ∫x<sup>−ap</sup> dx = 1/(1 − ap) when ap &lt; 1 and diverges otherwise: f ∈ L<sup>p</sup> exactly for p &lt; 1/a.</p>
+    <p>On a domain of measure 1, ‖f‖<sub>L<sup>p</sup></sub> ≤ ‖f‖<sub>L<sup>q</sup></sub> for p ≤ q, so L<sup>∞</sup> ⊂ L² ⊂ L¹. The norm grows with p and tends to the essential supremum. On (1, ∞) no inclusion holds: 1/x is in L² but not in L¹.</p>
+    <p class="try">Try: a = 0.4 is in L² but not in L³; a = 0.6 is in L¹ but not in L².</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvL" style="height:270px" aria-label="Graph of x to the minus a"></canvas>
+      <canvas id="cvLp" style="height:270px" aria-label="Lp norm versus p"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>x<sup>−a</sup> on (0, 1)</span><span><i style="background:var(--pos)"></i>‖f‖<sub>p</sub> finite</span><span><i style="background:var(--neg)"></i>p ≥ 1/a: infinite</span><span><i style="background:var(--warn)"></i>bounded g = 1 + ½ sin 2πx</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="lA">a</label><input id="lA" type="range" min="0" max="1.5" step="0.01" value="0.4"><output id="oLA"></output></div>
+    </div>
+    <div class="readout" id="lRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="weak">
+  <div class="txt">
+    <span class="tag">Sobolev spaces · Weak derivatives</span>
+    <h2>Derivatives through integration by parts</h2>
+    <p>g is the weak derivative of u if ∫gφ = −∫uφ′ for every smooth, compactly supported φ. For u = 3 − |x| on (−1, 1), g = sign(−x): the kink at 0 is a null set and does not matter. ReLU networks are full of such kinks; they live in H¹.</p>
+    <p>A jump is different: −∫uφ′ = φ(c), the value at the jump. No function g gives that for every φ: the derivative is the measure δ<sub>c</sub>, and the step is not in H¹.</p>
+    <p class="try">Try: move the test bump over the kink and over the jump. For the kink both sides always agree.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvK" style="height:290px" aria-label="Function, candidate derivative and test function"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>u</span><span><i style="background:var(--warn)"></i>candidate g</span><span><i style="background:var(--pos)"></i>test function φ</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="kU">u</label><select id="kU"><option value="abs">3 − |x|</option><option value="relu">ReLU(x − 0.2)</option><option value="step">step at x = 0.2</option></select></div>
+      <div class="ctl"><label for="kC">bump centre</label><input id="kC" type="range" min="-0.8" max="0.8" step="0.01" value="0.1"><output id="oKC"></output></div>
+      <div class="ctl"><label for="kW">bump width</label><input id="kW" type="range" min="0.05" max="0.5" step="0.01" value="0.25"><output id="oKW"></output></div>
+    </div>
+    <div class="readout" id="kRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="functionals">
+  <div class="txt">
+    <span class="tag">Operators and functionals · The dual of C(K)</span>
+    <h2>Bounded, unbounded, and functionals that need measures</h2>
+    <p>Left: Tf = f′(0) is linear but unbounded on (C¹, ‖·‖<sub>∞</sub>). f<sub>n</sub> = sin(nx)/√n has ‖f<sub>n</sub>‖<sub>∞</sub> → 0 while Tf<sub>n</sub> = √n → ∞. In finite dimension every linear map is bounded.</p>
+    <p>Right: evaluation f ↦ f(a) is bounded on C([0, 1]) but is not ∫f u dx for any function u. Bumps u<sub>n</sub> of area 1 give ∫f u<sub>n</sub> → f(a), and their limit is the measure δ<sub>a</sub>. This is why the dual of C(K) is a space of measures (Riesz–Markov–Kakutani).</p>
+    <p class="try">Try: raise n on both sides. Then check the table: every functional is "integrate against a measure", with norm equal to the total variation.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvF" style="height:260px" aria-label="Functions with small sup norm and large derivative at zero"></canvas>
+      <canvas id="cvFd" style="height:260px" aria-label="Bumps converging to a Dirac mass"></canvas>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="fN">n (left)</label><input id="fN" type="range" min="1" max="200" step="1" value="10"><output id="oFN"></output></div>
+      <div class="ctl"><label for="fM">n (right)</label><input id="fM" type="range" min="1" max="60" step="1" value="4"><output id="oFM"></output></div>
+      <div class="ctl"><label for="fA">a</label><input id="fA" type="range" min="0.1" max="0.9" step="0.01" value="0.5"><output id="oFA"></output></div>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="fTab"></table></div>
+    <div class="readout" id="fRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="hb">
+  <div class="txt">
+    <span class="tag">Hahn–Banach · Separation</span>
+    <h2>A functional that sees x₀ but not U</h2>
+    <p>If x₀ is not in the closure of a subspace U, there is a bounded functional L with L = 0 on U, ‖L‖ ≤ 1 and L(x₀) = dist(x₀, U) &gt; 0. In ℝ³ with U a plane through 0, L(x) = n·x with n the unit normal; its level sets are planes parallel to U.</p>
+    <p>Hence the density criterion: U is dense exactly when the only functional vanishing on U is zero. Cybenko's proof uses it in C(K), where by Riesz the functional is a signed measure.</p>
+    <p class="try">Try: move x₀ onto the plane: the distance and L(x₀) both drop to zero. Drag to rotate the view.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvH" style="height:320px" aria-label="Plane U, point x0 and the separating level set"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>U: L = 0</span><span><i style="background:var(--muted)"></i>L = δ</span><span><i style="background:var(--neg)"></i>x₀</span><span><i style="background:var(--ink)"></i>normal n</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="hA">tilt of U</label><input id="hA" type="range" min="0" max="80" step="1" value="20"><output id="oHA"></output></div>
+      <div class="ctl"><label for="hx1">x₀</label><input id="hx1" type="range" min="-1.5" max="1.5" step="0.05" value="0.6"><input id="hx2" type="range" min="-1.5" max="1.5" step="0.05" value="0.4"><input id="hx3" type="range" min="-1.5" max="1.5" step="0.05" value="1"></div>
+    </div>
+    <div class="readout" id="hRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="cybenko">
+  <div class="txt">
+    <span class="tag">Putting duality to work · Cybenko's density test</span>
+    <h2>Does σ see every non-zero measure?</h2>
+    <p>U = span{σ(wx + θ)} is dense in C([0, 1]) exactly when ∫σ(wx + θ) dμ = 0 for all w, θ forces μ = 0: σ is discriminatory. The map shows F(w, t) = ∫σ(w(x − t)) dμ(x) for the chosen μ; any colour means σ detects μ.</p>
+    <p>The density ρ = P₃(2x − 1) (a Legendre polynomial) has zero moments of order 0, 1, 2: quadratics cannot see it. With σ(z) = z² every ridge is a quadratic, F vanishes identically, and that σ is not discriminatory. Sigmoid and ReLU light up the map.</p>
+    <p class="try">Try: pick the Legendre measure and switch σ between z², sigmoid and ReLU.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvY" style="height:290px" aria-label="Heat map of the integral of ridge functions against the measure"></canvas>
+      <canvas id="cvYm" style="height:290px" aria-label="The measure"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>F &gt; 0</span><span><i style="background:var(--neg)"></i>F &lt; 0</span><span><i style="background:var(--ink)"></i>largest |F|</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="yM">μ</label><select id="yM"><option value="leg">ρ = P₃(2x − 1)</option><option value="dip">δ₀.₃ − δ₀.₇</option><option value="sin">sin(6πx) dx</option><option value="zero">μ = 0</option></select></div>
+      <div class="ctl"><label for="yS">σ</label><select id="yS"><option value="sig">sigmoid</option><option value="relu">ReLU</option><option value="sq">z²</option></select></div>
+    </div>
+    <div class="readout" id="yRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "Introduction to Functional Analysis: Foundations for Understanding Neural Networks" (Numerical Analysis for Machine Learning). All computations run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- page helpers ---------- */
+const integ=(f,a=0,b=1,N=2000)=>{let s=0;const h=(b-a)/N;for(let i=0;i<N;i++)s+=f(a+(i+0.5)*h);return s*h;};
+const nice=r=>{const s=10**Math.floor(Math.log10(r)),m=r/s;return (m<1.5?1:m<3.5?2:m<7.5?5:10)*s;};
+const ticks=(a,b,n=4)=>{const st=nice((b-a)/n),t=[];for(let v=Math.ceil(a/st)*st;v<=b+1e-9;v+=st)t.push(+v.toFixed(6));return t;};
+function box(cv,p,x0,x1,y0,y1,opt={}){const {ctx,w,h}=fit(cv),X=lin(x0,x1,opt.l||40,w-10),Y=lin(y0,y1,h-22,12);axes(ctx,X,Y,x0,x1,y0,y1,p,{xt:opt.xt||ticks(x0,x1,5),yt:opt.yt||ticks(y0,y1,4),xf:opt.xf,yf:opt.yf});return{ctx,w,h,X,Y};}
+function plotData(ctx,X,Y,xs,ys,col,lw=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash);ctx.beginPath();let f=true;xs.forEach((x,i)=>{const y=ys[i];if(!Number.isFinite(y)){f=true;return;}f?ctx.moveTo(X(x),Y(y)):ctx.lineTo(X(x),Y(y));f=false;});ctx.stroke();ctx.setLineDash([]);}
+const grid=(a,b,n)=>[...Array(n+1)].map((_,i)=>a+(b-a)*i/n);
+const f3=v=>(Math.abs(v)<5e-13?0:v).toFixed(3).replace('-','−');
+function solve(M,b){const n=M.length,A=M.map((r,i)=>r.concat([b[i]]));for(let c=0;c<n;c++){let pv=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[pv][c]))pv=r;[A[c],A[pv]]=[A[pv],A[c]];
+  for(let r=0;r<n;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<=n;k++)A[r][k]-=f*A[c][k];}}return A.map((r,i)=>r[n]/r[i]);}
+function scene3(cv,st,L){const {ctx,w,h}=fit(cv),pr=proj3(st.yaw,st.pitch),k=Math.min(w,h)/(2.35*L),S=q=>{const r=pr(q);return[w/2+r[0]*k,h/2-r[1]*k];};return{ctx,w,h,S};}
+function patch(ctx,S,c,a,b,R,col,alpha,dash=[]){const q=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([x,y])=>S([0,1,2].map(i=>c[i]+R*(x*a[i]+y*b[i]))));ctx.beginPath();q.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.fillStyle=rgba(col,alpha);ctx.fill();ctx.strokeStyle=rgba(col,0.8);ctx.lineWidth=1.3;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);}
+
+/* ---------- 1. norms ---------- */
+(function(){
+  const cl=$('cvN'),cr=$('cvNp');
+  const pn=(v,p)=>p===Infinity?Math.max(Math.abs(v[0]),Math.abs(v[1])):Math.pow(Math.abs(v[0])**p+Math.abs(v[1])**p,1/p);
+  const ball=(p,r)=>[...Array(361)].map((_,i)=>{const t=i/360*2*Math.PI,d=[Math.cos(t),Math.sin(t)],n=pn(d,p);return[r*d[0]/n,r*d[1]/n];});
+  function draw(){
+    const lv=+$('np').value,p=lv>1.3?Infinity:10**lv,P_=P(),v=[+$('nv1').value,+$('nv2').value];$('oNP').textContent=p===Infinity?'∞':p.toFixed(2);
+    {const {ctx,w,h}=fit(cl),G=square(w,h,-1.7,1.7,10),poly=(pts,col,lw,dash=[])=>{ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash);ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(G.X(q[0]),G.Y(q[1])):ctx.moveTo(G.X(q[0]),G.Y(q[1])));ctx.stroke();ctx.setLineDash([]);};
+     seg(ctx,G.X(-1.7),G.Y(0),G.X(1.7),G.Y(0),P_.muted,1);seg(ctx,G.X(0),G.Y(-1.7),G.X(0),G.Y(1.7),P_.muted,1);
+     [[1,P_.pos],[2,P_.acc],[Infinity,P_.neg]].forEach(([q,c])=>poly(ball(q,1),c,1.4));poly(ball(p,1),P_.warn,2.8);poly(ball(p,pn(v,p)),P_.warn,1.2,[4,3]);
+     arrow(ctx,G.X(0),G.Y(0),G.X(v[0]),G.Y(v[1]),P_.ink,2.4);label(ctx,'v',G.X(v[0])+6,G.Y(v[1])-6,P_.ink,P_);}
+    {const {ctx,X,Y}=box(cr,P_,0,1.3,0,Math.max(0.5,pn(v,1))*1.15,{xt:[0,0.301,0.699,1,1.3],xf:t=>t===0?'1':t===0.301?'2':t===0.699?'5':t===1?'10':'20'});
+     curve(ctx,X,Y,l=>pn(v,10**l),0,1.3,P_.warn,2.4);seg(ctx,X(0),Y(pn(v,Infinity)),X(1.3),Y(pn(v,Infinity)),P_.neg,1.4,[5,4]);dot(ctx,X(Math.min(lv,1.3)),Y(pn(v,p)),5,P_.warn,P_.bg,2);label(ctx,'‖v‖_p vs p (log scale)',44,14,P_.muted,P_);}
+    $('nRead').innerHTML=`v = (${f3(v[0])}, ${f3(v[1])}) &nbsp; ‖v‖₁ = <b>${pn(v,1).toFixed(3)}</b> &nbsp; ‖v‖₂ = <b>${pn(v,2).toFixed(3)}</b> &nbsp; ‖v‖<sub>∞</sub> = <b>${pn(v,Infinity).toFixed(3)}</b> &nbsp; ‖v‖<sub>p</sub> = <b>${pn(v,p).toFixed(3)}</b> for p = ${p===Infinity?'∞':p.toFixed(2)}<br>‖v‖<sub>∞</sub> ≤ ‖v‖₂ ≤ ‖v‖₁ ≤ 2‖v‖<sub>∞</sub>: in ℝ² every two norms are equivalent`;
+  }
+  onAny(['np','nv1','nv2'],draw);redraws.push(draw);
+})();
+
+/* ---------- 2. sup norm ---------- */
+(function(){
+  const cv=$('cvS'),xs=grid(0,1,1600),f=x=>0.5+0.35*Math.sin(2*Math.PI*x);
+  function draw(){
+    const e=show('sE','oSE'),a=show('sA','oSA'),k=show('sK','oSK',0),hs=show('sH','oSH'),p=P(),g=x=>f(x)+a*Math.sin(k*Math.PI*x)+hs*Math.exp(-(((x-0.7)/0.008)**2));
+    const {ctx,X,Y}=box(cv,p,0,1,-0.3,1.6);
+    ctx.fillStyle=rgba(p.warn,0.22);ctx.beginPath();xs.forEach((x,i)=>i?ctx.lineTo(X(x),Y(f(x)+e)):ctx.moveTo(X(x),Y(f(x)+e)));xs.slice().reverse().forEach(x=>ctx.lineTo(X(x),Y(f(x)-e)));ctx.closePath();ctx.fill();
+    plotData(ctx,X,Y,xs,xs.map(f),p.acc,2.6);
+    let mx=0,ax=0,l2=0,l1=0;xs.forEach((x,i)=>{const d=Math.abs(g(x)-f(x));if(d>mx){mx=d;ax=x;}if(i){const h=xs[i]-xs[i-1];l2+=d*d*h;l1+=d*h;}
+      if(i){const x0=xs[i-1],out=Math.abs(g((x0+x)/2)-f((x0+x)/2))>e;seg(ctx,X(x0),Y(g(x0)),X(x),Y(g(x)),out?p.neg:p.ink,out?3:1.8);}});
+    seg(ctx,X(ax),Y(f(ax)),X(ax),Y(g(ax)),p.neg,1.4,[3,3]);dot(ctx,X(ax),Y(g(ax)),4,p.neg);
+    $('sRead').innerHTML=`‖f − g‖<sub>∞</sub> = <b>${mx.toFixed(3)}</b> at x = ${ax.toFixed(3)} &nbsp; ‖f − g‖<sub>L²</sub> = <b>${Math.sqrt(l2).toFixed(3)}</b> &nbsp; ‖f − g‖<sub>L¹</sub> = ${l1.toFixed(3)}<br>g inside the ε-tube (ε = ${e.toFixed(2)}): <b class="${mx<e?'ok':'bad'}">${mx<e?'yes':'no'}</b>`;
+  }
+  onAny(['sE','sA','sK','sH'],draw);redraws.push(draw);
+})();
+
+/* ---------- 3. inner product ---------- */
+(function(){
+  const cv=$('cvI'),tp=2*Math.PI,F=[['sin 2πx',x=>Math.sin(tp*x),x=>tp*Math.cos(tp*x)],['cos 2πx',x=>Math.cos(tp*x),x=>-tp*Math.sin(tp*x)],['x',x=>x,()=>1],['1',()=>1,()=>0],['x²',x=>x*x,x=>2*x],['sin πx',x=>Math.sin(Math.PI*x),x=>Math.PI*Math.cos(Math.PI*x)],['x − ½',x=>x-0.5,()=>1],['eˣ',Math.exp,Math.exp]];
+  $('iF').innerHTML=F.map((f,i)=>`<option value="${i}">${f[0]}</option>`).join('');$('iG').innerHTML=$('iF').innerHTML;$('iG').value=1;
+  function draw(){
+    const f=F[+$('iF').value],g=F[+$('iG').value],c1=$('iC1').checked,p=P(),ip=(a,b)=>integ(x=>a[1](x)*b[1](x)+(c1?a[2](x)*b[2](x):0));
+    const fg=ip(f,g),nf=Math.sqrt(ip(f,f)),ng=Math.sqrt(ip(g,g)),xs=grid(0,1,400),vals=xs.flatMap(x=>[f[1](x),g[1](x),f[1](x)*g[1](x)]),lo=Math.min(-0.2,...vals)*1.1,hi=Math.max(0.2,...vals)*1.1;
+    const {ctx,X,Y}=box(cv,p,0,1,lo,hi);
+    xs.forEach((x,i)=>{if(!i)return;const x0=xs[i-1],v=f[1]((x0+x)/2)*g[1]((x0+x)/2);ctx.fillStyle=rgba(v>=0?p.pos:p.neg,0.3);ctx.fillRect(X(x0),Math.min(Y(0),Y(v)),X(x)-X(x0)+0.5,Math.abs(Y(v)-Y(0)));});
+    plotData(ctx,X,Y,xs,xs.map(f[1]),p.acc,2.6);plotData(ctx,X,Y,xs,xs.map(g[1]),p.warn,2.6);
+    const c=fg/(nf*ng),th=Math.acos(Math.max(-1,Math.min(1,c)))*180/Math.PI;
+    $('iRead').innerHTML=`${c1?'C¹ inner product ∫(fg + f′g′)':'L² inner product ∫fg'}: (f, g) = <b>${f3(fg)}</b> &nbsp; ‖f‖ = ${nf.toFixed(3)}, ‖g‖ = ${ng.toFixed(3)} &nbsp; |(f, g)| ≤ ‖f‖‖g‖ = ${(nf*ng).toFixed(3)} <b class="ok">✓</b><br>cos θ = ${f3(c)} → θ = <b>${th.toFixed(1)}°</b>${Math.abs(fg)<1e-6?' &nbsp; <b class="ok">orthogonal</b>':''}${Math.abs(Math.abs(c)-1)<1e-6?' &nbsp; parallel: equality in Cauchy–Schwarz':''}`;
+  }
+  onAny(['iF','iG','iC1'],draw);redraws.push(draw);
+})();
+
+/* ---------- 4. uniform convergence ---------- */
+(function(){
+  const cl=$('cvU'),cr=$('cvUe'),xs=grid(0,1,800);
+  const S={pow:{f:(n,x)=>x**n,lim:x=>x<1?0:1,err:()=>1,top:1.1},bump:{f:(n,x)=>n*x*Math.exp(1-n*x),lim:()=>0,err:()=>1,top:1.1},sin:{f:(n,x)=>Math.sin(n*Math.PI*x)/n,lim:()=>0,err:n=>1/n,top:1.1}};
+  function draw(){
+    const s=S[$('uS').value],n=show('uN','oUN',0),p=P();
+    {const lo=$('uS').value==='sin'?-1.1:-0.05,{ctx,X,Y}=box(cl,p,0,1,lo,s.top);
+     const step=Math.max(1,Math.floor(n/6));for(let k=1;k<n;k+=step)plotData(ctx,X,Y,xs,xs.map(x=>s.f(k,x)),p.line,1.2);
+     plotData(ctx,X,Y,xs,xs.map(x=>s.f(n,x)),p.acc,2.6);plotData(ctx,X,Y,xs.slice(0,-1),xs.slice(0,-1).map(s.lim),p.neg,2,[6,4]);if($('uS').value==='pow')dot(ctx,X(1),Y(1),5,p.neg);}
+    {const {ctx,X,Y}=box(cr,p,0,61,0,1.15,{xt:[1,10,20,30,40,50,60]});for(let k=1;k<=60;k++)dot(ctx,X(k),Y(s.err(k)),k===n?5:2.6,k===n?p.acc:p.muted);label(ctx,'‖f_n − f‖_∞ vs n',44,14,p.muted,p);}
+    const uni=$('uS').value==='sin';
+    $('uRead').innerHTML=`n = ${n}: ‖f<sub>n</sub> − f‖<sub>∞</sub> = <b class="${uni?'ok':'bad'}">${s.err(n).toFixed(3)}</b> &nbsp; ${uni?'→ 0: uniform convergence':'does not tend to 0: pointwise but not uniform convergence'}${$('uS').value==='pow'?'; the limit (0 on [0, 1), 1 at x = 1) is not even continuous':''}${$('uS').value==='bump'?`; the peak sits at x = 1/n = ${(1/n).toFixed(3)} and keeps height 1`:''}`;
+  }
+  onAny(['uS','uN'],draw);redraws.push(draw);
+})();
+
+/* ---------- 5. completeness ---------- */
+(function(){
+  const cv=$('cvC'),xs=grid(0,1,2000),ramp=(n,x)=>Math.max(0,Math.min(1,n*(x-0.5)+0.5));
+  function draw(){
+    const n=show('cN','oCN',0),m=show('cM','oCM',0),p=P(),{ctx,X,Y}=box(cv,p,0,1,-0.1,1.15);let l1=0,sup=0;
+    xs.forEach((x,i)=>{const d=Math.abs(ramp(n,x)-ramp(m,x));sup=Math.max(sup,d);if(i)l1+=d*(x-xs[i-1]);if(i&&d>0){ctx.fillStyle=rgba(p.pos,0.35);ctx.fillRect(X(xs[i-1]),Y(d),X(x)-X(xs[i-1])+0.5,Y(0)-Y(d));}});
+    plotData(ctx,X,Y,[0,0.5],[0,0],p.neg,2,[6,4]);plotData(ctx,X,Y,[0.5,1],[1,1],p.neg,2,[6,4]);
+    plotData(ctx,X,Y,xs,xs.map(x=>ramp(n,x)),p.acc,2.4);plotData(ctx,X,Y,xs,xs.map(x=>ramp(m,x)),p.warn,2.4);
+    const stepL1=1/(4*n);
+    $('cRead').innerHTML=`‖f<sub>n</sub> − f<sub>m</sub>‖<sub>L¹</sub> = <b>${l1.toFixed(4)}</b> (formula |1/n − 1/m|/4 = ${(Math.abs(1/n-1/m)/4).toFixed(4)}) &nbsp; ‖f<sub>n</sub> − f<sub>m</sub>‖<sub>∞</sub> = <b>${sup.toFixed(3)}</b><br>distance of f<sub>n</sub> to the step: L¹ ${stepL1.toFixed(4)} → 0, but the step is not in C([0, 1]): the L¹ limit escapes the space &nbsp; sup distance ½ for every n`;
+  }
+  onAny(['cN','cM'],draw);redraws.push(draw);
+})();
+
+/* ---------- 6. Weierstrass ---------- */
+(function(){
+  const cl=$('cvW'),cr=$('cvWe'),xs=grid(0,1,300),T={abs:x=>Math.abs(x-0.5),sin:x=>Math.sin(3*Math.PI*x),relu:x=>Math.max(0,x-0.3),tanh:x=>Math.tanh(20*(x-0.5))},cache={};
+  const bern=(f,n)=>{const fv=[...Array(n+1)].map((_,k)=>f(k/n));return x=>{const b=fv.slice();for(let r=1;r<=n;r++)for(let k=0;k<=n-r;k++)b[k]=(1-x)*b[k]+x*b[k+1];return b[0];};};
+  const cheb=(f,d)=>{const xj=[...Array(d+1)].map((_,j)=>(1-Math.cos(j*Math.PI/Math.max(d,1)))/2),fj=xj.map(f),wj=xj.map((_,j)=>(j%2?-1:1)*(j===0||j===d?0.5:1));
+    return d===0?()=>fj[0]:x=>{let a=0,b=0;for(let j=0;j<=d;j++){const t=x-xj[j];if(Math.abs(t)<1e-14)return fj[j];a+=wj[j]*fj[j]/t;b+=wj[j]/t;}return a/b;};};
+  const supErr=(f,g)=>Math.max(...xs.map(x=>Math.abs(f(x)-g(x))));
+  const NS=[1,2,3,5,8,12,20,30,50,80,120,200],DS=[1,2,3,4,6,8,10,14,20,28,40,60];
+  function curves(k){if(!cache[k]){const f=T[k];cache[k]={b:NS.map(n=>supErr(f,bern(f,n))),c:DS.map(d=>supErr(f,cheb(f,d)))};}return cache[k];}
+  function draw(){
+    const k=$('wF').value,f=T[k],n=show('wN','oWN',0),p=P(),B=bern(f,n),C=cheb(f,Math.min(n,60)),e=supErr(f,B),ec=supErr(f,C),cv=curves(k);
+    const vals=xs.map(f),lo=Math.min(...vals)-0.3,hi=Math.max(...vals)+0.3;
+    {const {ctx,X,Y}=box(cl,p,0,1,lo,hi);ctx.fillStyle=rgba(p.warn,0.22);ctx.beginPath();xs.forEach((x,i)=>i?ctx.lineTo(X(x),Y(f(x)+e)):ctx.moveTo(X(x),Y(f(x)+e)));xs.slice().reverse().forEach(x=>ctx.lineTo(X(x),Y(f(x)-e)));ctx.closePath();ctx.fill();
+     plotData(ctx,X,Y,xs,vals,p.acc,2.6);plotData(ctx,X,Y,xs,xs.map(C),p.muted,1.4,[4,3]);plotData(ctx,X,Y,xs,xs.map(B),p.neg,2.2);}
+    {const {ctx,X,Y}=box(cr,p,0,Math.log10(200),-6,0.3,{xt:[0,1,2].concat([Math.log10(200)]),xf:v=>Math.round(10**v),yt:[-6,-4,-2,0],yf:v=>'1e'+v});
+     const lg=v=>Math.max(-6,Math.log10(Math.max(v,1e-7)));plotData(ctx,X,Y,NS.map(Math.log10),cv.b.map(lg),p.neg,2.2);plotData(ctx,X,Y,DS.map(Math.log10),cv.c.map(lg),p.muted,2,[5,3]);
+     dot(ctx,X(Math.log10(n)),Y(lg(e)),5,p.neg,p.bg,2);label(ctx,'sup error vs degree',44,14,p.muted,p);}
+    $('wRead').innerHTML=`degree ${n}: ‖f − B<sub>n</sub>f‖<sub>∞</sub> = <b>${e.toExponential(2)}</b> &nbsp; Chebyshev interpolant of degree ${Math.min(n,60)}: ${ec.toExponential(2)}<br>for every ε there is n with the polynomial inside the ε-tube (density); the rate depends on the smoothness of f`;
+  }
+  onAny(['wF','wN'],draw);redraws.push(draw);
+})();
+
+/* ---------- 7. closed subspaces: best approximation ---------- */
+(function(){
+  const cl=$('cvB'),cr=$('cvBe'),M=500,xs=grid(0,1,M),T={sin:x=>Math.sin(3*Math.PI*x),abs:x=>Math.abs(x-0.5),exp:Math.exp};
+  const basis=(k,x)=>{const t=2*x-1,b=[1,t];for(let j=2;j<=k;j++)b.push(2*t*b[j-1]-b[j-2]);return b.slice(0,k+1);};
+  function minimax(f,k){const B=xs.map(x=>basis(k,x)),fv=xs.map(f);let w=xs.map(()=>1/xs.length),c=null,e=null;
+    for(let it=0;it<300;it++){const A=[...Array(k+1)].map(()=>new Array(k+1).fill(0)),r=new Array(k+1).fill(0);
+      B.forEach((b,i)=>{for(let a=0;a<=k;a++){r[a]+=w[i]*b[a]*fv[i];for(let q=0;q<=k;q++)A[a][q]+=w[i]*b[a]*b[q];}});c=solve(A,r);
+      e=fv.map((v,i)=>v-B[i].reduce((s,bb,j)=>s+bb*c[j],0));const s=e.reduce((s_,v,i)=>s_+w[i]*Math.abs(v),0);w=w.map((wi,i)=>wi*Math.abs(e[i])/s);}
+    return{p:x=>basis(k,x).reduce((s,bb,j)=>s+bb*c[j],0),e,d:Math.max(...e.map(Math.abs))};}
+  function draw(){
+    const f=T[$('bF').value],k=show('bK','oBK',0),p=P(),R=minimax(f,k),vals=xs.map(f),lo=Math.min(...vals)-0.3,hi=Math.max(...vals)+0.3;
+    {const {ctx,X,Y}=box(cl,p,0,1,lo,hi);plotData(ctx,X,Y,xs,vals,p.acc,2.6);plotData(ctx,X,Y,xs,xs.map(R.p),p.neg,2.4);}
+    const ext=[];R.e.forEach((v,i)=>{if(Math.abs(v)>0.985*R.d&&(i===0||i===M||Math.abs(v)>=Math.abs(R.e[i-1]))&&(i===M||Math.abs(v)>=Math.abs(R.e[i+1])))ext.push(i);});
+    let alt=0,last=0;ext.forEach(i=>{const s=Math.sign(R.e[i]);if(s!==last){alt++;last=s;}});
+    {const D=R.d*1.4,{ctx,X,Y}=box(cr,p,0,1,-D,D);seg(ctx,X(0),Y(R.d),X(1),Y(R.d),p.warn,1.2,[5,4]);seg(ctx,X(0),Y(-R.d),X(1),Y(-R.d),p.warn,1.2,[5,4]);plotData(ctx,X,Y,xs,R.e,p.warn,2.4);ext.forEach(i=>dot(ctx,X(xs[i]),Y(R.e[i]),4,p.warn,p.bg,2));label(ctx,'f − p*',44,14,p.muted,p);}
+    $('bRead').innerHTML=`dist(f, ℙ<sub>${k}</sub>) = min over p ∈ ℙ<sub>${k}</sub> of ‖f − p‖<sub>∞</sub> = <b>${R.d.toFixed(4)}</b> &nbsp; &gt; 0: ℙ<sub>${k}</sub> is closed and f is not in it<br>the error alternates in sign at ${alt} extreme points (at least k + 2 = ${k+2} expected for the best approximation)`;
+  }
+  onAny(['bF','bK'],draw);redraws.push(draw);
+})();
+
+/* ---------- 8. Riemann vs Lebesgue ---------- */
+(function(){
+  const cl=$('cvR'),cr=$('cvRl'),F={a:x=>1+Math.sin(Math.PI*x),b:x=>1+x*Math.sin(5*Math.PI*x)**2},xs=grid(0,1,3000);
+  function draw(){
+    const f=F[$('rF').value],n=show('rN','oRN',0),m=show('rM','oRM',0);let j=+$('rJ').value;if(j>m){j=m;$('rJ').value=m;}$('oRJ').textContent=j;const p=P(),fx=xs.map(f),y0=Math.min(...fx),y1=Math.max(...fx);
+    let L=0,U=0;{const {ctx,X,Y}=box(cl,p,0,1,0,2.2);for(let k=0;k<n;k++){const a=k/n,b=(k+1)/n,sm=grid(a,b,40).map(f),mn=Math.min(...sm),mx=Math.max(...sm);L+=mn/n;U+=mx/n;
+       ctx.fillStyle=rgba(p.acc,0.25);ctx.fillRect(X(a),Y(mn),X(b)-X(a),Y(0)-Y(mn));ctx.strokeStyle=p.acc;ctx.lineWidth=1;ctx.strokeRect(X(a),Y(mn),X(b)-X(a),Y(0)-Y(mn));ctx.strokeStyle=p.muted;ctx.strokeRect(X(a),Y(mx),X(b)-X(a),Y(mn)-Y(mx));}
+     plotData(ctx,X,Y,xs,fx,p.ink,2.4);label(ctx,'Riemann: partition the domain',44,14,p.muted,p);}
+    const al=grid(y0,y1,m);let Ls=0;
+    {const {ctx,X,Y}=box(cr,p,0,1,0,2.2),h=xs[1]-xs[0];ctx.fillStyle=rgba(p.warn,0.3);ctx.fillRect(X(0),Y(al[0]),X(1)-X(0),Y(0)-Y(al[0]));
+     for(let i=1;i<=m;i++){let st=-1;xs.forEach((x,t)=>{const on=fx[t]>=al[i]-1e-12;if(on&&st<0)st=t;if((!on||t===xs.length-1)&&st>=0){ctx.fillStyle=rgba(p.warn,0.3);ctx.fillRect(X(xs[st]),Y(al[i]),X(xs[t])-X(xs[st]),Y(al[i-1])-Y(al[i]));st=-1;}});seg(ctx,X(0),Y(al[i]),X(1),Y(al[i]),rgba(p.warn,0.7),1);}
+     for(let i=0;i<m;i++){let mu=0;fx.forEach(v=>{if(v>=al[i]&&(v<al[i+1]||i===m-1))mu+=h;});Ls+=al[i]*mu;}
+     const a=al[j-1],b=al[j];ctx.fillStyle=rgba(p.neg,0.12);ctx.fillRect(X(0),Y(b),X(1)-X(0),Y(a)-Y(b));
+     xs.forEach((x,t)=>{if(fx[t]>=a&&(fx[t]<b||j===m)){ctx.fillStyle=p.neg;ctx.fillRect(X(x),Y(0)-4,Math.max(1,X(h)-X(0)+0.5),5);}});
+     plotData(ctx,X,Y,xs,fx,p.ink,2.4);label(ctx,'Lebesgue: partition the range',44,14,p.muted,p);}
+    const ex=integ(f,0,1,20000);let Sj=0;fx.forEach(v=>{if(v>=al[j-1]&&(v<al[j]||j===m))Sj+=xs[1]-xs[0];});
+    $('rRead').innerHTML=`Riemann: L(f, P) = <b>${L.toFixed(4)}</b> ≤ ∫f = <b>${ex.toFixed(4)}</b> ≤ U(f, P) = <b>${U.toFixed(4)}</b> with ${n} intervals<br>Lebesgue: Σα<sub>i</sub>λ(S<sub>i</sub>) = <b>${Ls.toFixed(4)}</b> with ${m} levels &nbsp; band ${j}: S<sub>${j}</sub> = {${al[j-1].toFixed(2)} ≤ f &lt; ${al[j].toFixed(2)}} has measure ${Sj.toFixed(3)}`;
+  }
+  onAny(['rF','rN','rM','rJ'],draw);redraws.push(draw);
+})();
+
+/* ---------- measures shared ---------- */
+const gaussD=x=>Math.exp(-((x-0.5)**2)/(2*0.0144))/(0.12*Math.sqrt(2*Math.PI));
+const MEAS={leb:{rho:()=>1,at:[]},dirac:{rho:()=>0,at:[[0.6,1]]},disc:{rho:()=>0,at:[[0.1,0.2],[0.4,0.5],[0.85,0.3]]},gauss:{rho:gaussD,at:[]},mix:{rho:x=>0.625*gaussD(x),at:[[0.3,0.25],[0.7,0.125]]},
+  dip:{rho:()=>0,at:[[0.3,1],[0.7,-1]]},sin:{rho:x=>Math.sin(2*Math.PI*x),at:[]},leg:{rho:x=>{const z=2*x-1;return(5*z**3-3*z)/2;},at:[]},sin6:{rho:x=>Math.sin(6*Math.PI*x),at:[]},zero:{rho:()=>0,at:[]}};
+const muInt=(mu,f,N=2000)=>integ(x=>f(x)*mu.rho(x),0,1,N)+mu.at.reduce((s,[a,c])=>s+c*f(a),0);
+function drawMeasure(cv,mu,p,A){const xs=grid(0,1,400),rv=xs.map(mu.rho),mr=Math.max(0.5,...rv.map(Math.abs)),ma=Math.max(0,...mu.at.map(a=>Math.abs(a[1]))),top=Math.max(mr*1.25,ma>0?1:0),
+  neg=rv.some(v=>v<-1e-9)||mu.at.some(a=>a[1]<0),{ctx,X,Y}=box(cv,p,0,1,neg?-top:0,top);
+  if(A){ctx.fillStyle=rgba(p.warn,0.22);ctx.fillRect(X(A[0]),Y(top),X(A[1])-X(A[0]),Y(neg?-top:0)-Y(top));}
+  xs.forEach((x,i)=>{if(!i)return;const v=(rv[i]+rv[i-1])/2;ctx.fillStyle=rgba(v>=0?p.pos:p.neg,0.35);ctx.fillRect(X(xs[i-1]),Math.min(Y(0),Y(v)),X(x)-X(xs[i-1])+0.5,Math.abs(Y(v)-Y(0)));});
+  plotData(ctx,X,Y,xs,rv,p.ink,1.4);const sc=ma>0?top*0.85/ma:1;mu.at.forEach(([a,c])=>{arrow(ctx,X(a),Y(0),X(a),Y(c*sc),c>=0?p.pos:p.neg,2.6);label(ctx,(c>0?'':'−')+Math.abs(c)+'δ',X(a)+5,Y(c*sc)+(c>0?10:-4),c>=0?p.pos:p.neg,p);});}
+
+/* ---------- 9. measures ---------- */
+(function(){
+  const cv=$('cvM'),FF={one:()=>1,x:x=>x,sin:x=>Math.sin(2*Math.PI*x),sq:x=>x*x};
+  function draw(){
+    const mu=MEAS[$('mP').value],a=Math.min(+$('mA').value,+$('mB').value),b=Math.max(+$('mA').value,+$('mB').value),f=FF[$('mF').value],p=P();
+    drawMeasure(cv,mu,p,[a,b]);
+    const ind=x=>x>=a&&x<=b?1:0,muA=integ(x=>mu.rho(x),a,b,2000)+mu.at.reduce((s,[t,c])=>s+(ind(t)?c:0),0),mK=muInt(mu,()=>1),mp=integ(x=>Math.max(0,mu.rho(x)))+mu.at.reduce((s,[,c])=>s+Math.max(0,c),0),mn=integ(x=>Math.max(0,-mu.rho(x)))+mu.at.reduce((s,[,c])=>s+Math.max(0,-c),0);
+    const If=muInt(mu,f),sup=Math.max(...grid(0,1,400).map(x=>Math.abs(f(x))));
+    $('mRead').innerHTML=`μ(A) = μ([${a.toFixed(2)}, ${b.toFixed(2)}]) = <b>${f3(muA)}</b> &nbsp; μ(K) = ${f3(mK)} &nbsp; μ⁺(K) = ${f3(mp)}, μ⁻(K) = ${f3(mn)}, total variation ‖μ‖ = |μ|(K) = <b>${f3(mp+mn)}</b><br>∫f dμ = <b>${f3(If)}</b> &nbsp; |∫f dμ| ≤ ‖f‖<sub>∞</sub>‖μ‖ = ${f3(sup*(mp+mn))} <b class="ok">✓</b>`;
+  }
+  onAny(['mP','mA','mB','mF'],draw);redraws.push(draw);
+})();
+
+/* ---------- 10. measure zero ---------- */
+(function(){
+  const cv=$('cvZ'),Q=[0,1];const gcd=(a,b)=>b?gcd(b,a%b):a;for(let q=2;Q.length<400;q++)for(let pp=1;pp<q&&Q.length<400;pp++)if(gcd(pp,q)===1)Q.push(pp/q);
+  function draw(){
+    const K=show('zK','oZK',0),e=show('zE','oZE'),p=P(),{ctx,w,h}=fit(cv),X=lin(0,1,20,w-20),y0=h-40;
+    seg(ctx,X(0),y0,X(1),y0,p.ink,1.4);[0,0.25,0.5,0.75,1].forEach(t=>{seg(ctx,X(t),y0,X(t),y0+6,p.ink,1);label(ctx,String(t),X(t),y0+20,p.muted,p,'center');});
+    const iv=[];for(let k=1;k<=K;k++){const q=Q[k-1],L=e/2**k,a=Math.max(0,q-L/2),b=Math.min(1,q+L/2);iv.push([a,b]);const ht=Math.max(3,(h-80)*Math.pow(0.93,k-1));
+      ctx.fillStyle=rgba(p.warn,0.85);ctx.fillRect(X(a),y0-ht,Math.max(1.5,X(b)-X(a)),ht);seg(ctx,X(q),y0-3,X(q),y0+3,p.neg,1);}
+    iv.sort((u,v)=>u[0]-v[0]);let tot=0,ca=-1,cb=-1;iv.forEach(([a,b])=>{if(a>cb){if(cb>ca)tot+=cb-ca;ca=a;cb=b;}else cb=Math.max(cb,b);});if(cb>ca)tot+=cb-ca;
+    label(ctx,'interval of length ε/2^k around q_k (bar height shrinks with k)',20,16,p.muted,p);
+    $('zRead').innerHTML=`first ${K} rationals q₁ = 0, q₂ = 1, q₃ = ½, q₄ = ⅓, … covered &nbsp; union length <b>${tot.toExponential(3)}</b> ≤ Σε/2<sup>k</sup> = ${(e*(1-2**-K)).toFixed(4)} &lt; ε = ${e.toFixed(2)}<br>this holds for every ε, so λ(ℚ ∩ [0, 1]) = 0 although ℚ is dense`;
+  }
+  onAny(['zK','zE'],draw);redraws.push(draw);
+})();
+
+/* ---------- 11. dominated convergence ---------- */
+(function(){
+  const cl=$('cvD'),cr=$('cvDi'),xs=grid(0,1,1200),sig=z=>1/(1+Math.exp(-z));
+  function seqs(th){return{esc:{f:(n,x)=>x>0&&x<1/n?n:0,I:()=>1,lim:0,g:null},pow:{f:(n,x)=>x**n,I:n=>1/(n+1),lim:0,g:1},sig:{f:(n,x)=>sig(n*(x-th)),I:n=>(Math.log1p(Math.exp(n*(1-th)))-Math.log1p(Math.exp(-n*th)))/n,lim:1-th,g:1}};}
+  function draw(){
+    const th=show('dT','oDT'),k=$('dS').value,S=seqs(th)[k],n=show('dN','oDN',0),p=P(),top=k==='esc'?Math.max(2,n)*1.1:1.2;
+    {const {ctx,X,Y}=box(cl,p,0,1,-0.05*top,top);for(let m=1;m<n;m+=Math.max(1,Math.floor(n/5)))plotData(ctx,X,Y,xs,xs.map(x=>S.f(m,x)),p.line,1.2);
+     if(S.g)seg(ctx,X(0),Y(S.g),X(1),Y(S.g),p.muted,1.6,[5,4]);plotData(ctx,X,Y,xs,xs.map(x=>S.f(n,x)),p.acc,2.6);}
+    {const {ctx,X,Y}=box(cr,p,0,61,0,1.15,{xt:[1,10,20,30,40,50,60]});seg(ctx,X(0),Y(S.lim),X(61),Y(S.lim),p.neg,1.6,[6,4]);for(let m=1;m<=60;m++)dot(ctx,X(m),Y(S.I(m)),m===n?5:2.6,m===n?p.pos:rgba(p.pos,0.6));label(ctx,'∫ f_n vs n; dashed: ∫ lim f_n',44,14,p.muted,p);}
+    $('dRead').innerHTML=`∫f<sub>${n}</sub> = <b>${S.I(n).toFixed(4)}</b> &nbsp; ∫ lim f<sub>n</sub> = <b>${S.lim.toFixed(4)}</b> &nbsp; ${k==='esc'?'<b class="bad">no integrable g dominates every n·1(0,1/n)</b>: the swap fails':k==='pow'?'|xⁿ| ≤ 1, integrable on [0, 1]: <b class="ok">DCT applies</b>':`|σ| ≤ 1: DCT gives ∫σ(λ(x − θ))dx → λ(H⁺) = 1 − θ = ${(1-th).toFixed(2)} <b class="ok">✓</b>`}`;
+  }
+  onAny(['dS','dN','dT'],draw);redraws.push(draw);
+})();
+
+/* ---------- 12. Lp ---------- */
+(function(){
+  const cl=$('cvL'),cr=$('cvLp'),xs=grid(0.001,1,800),g=x=>1+0.5*Math.sin(2*Math.PI*x);
+  function draw(){
+    const a=show('lA','oLA'),p=P(),f=x=>x**-a,np=pp=>a*pp<1?Math.pow(1/(1-a*pp),1/pp):Infinity,gp=pp=>Math.pow(integ(x=>g(x)**pp,0,1,800),1/pp);
+    {const {ctx,X,Y}=box(cl,p,0,1,0,8);clipRect(ctx,0,0,cl.getBoundingClientRect().width,cl.getBoundingClientRect().height,()=>plotData(ctx,X,Y,xs,xs.map(x=>Math.min(9,f(x))),p.acc,2.6));plotData(ctx,X,Y,xs,xs.map(g),p.warn,2);label(ctx,'f(x) = x^(−'+a.toFixed(2)+')',44,14,p.muted,p);}
+    {const {ctx,X,Y}=box(cr,p,1,10,0,6),pc=a>0?1/a:Infinity;if(pc<10){ctx.fillStyle=rgba(p.neg,0.15);ctx.fillRect(X(Math.max(1,pc)),Y(6),X(10)-X(Math.max(1,pc)),Y(0)-Y(6));label(ctx,'‖f‖_p = ∞',X(Math.max(1,pc))+6,Y(5.5),p.neg,p);}
+     clipRect(ctx,0,0,cr.getBoundingClientRect().width,cr.getBoundingClientRect().height,()=>curve(ctx,X,Y,pp=>np(pp)<1e3?np(pp):NaN,1,Math.min(10,pc-1e-4),p.pos,2.6));curve(ctx,X,Y,gp,1,10,p.warn,2);seg(ctx,X(1),Y(1.5),X(10),Y(1.5),p.warn,1,[4,3]);label(ctx,'‖·‖_p vs p',44,14,p.muted,p);}
+    const inP=pp=>a*pp<1;
+    $('lRead').innerHTML=`f = x<sup>−${a.toFixed(2)}</sup> on (0, 1): ∈ L¹ <b class="${inP(1)?'ok':'bad'}">${inP(1)?'yes':'no'}</b>, ∈ L² <b class="${inP(2)?'ok':'bad'}">${inP(2)?'yes':'no'}</b>, ∈ L³ <b class="${inP(3)?'ok':'bad'}">${inP(3)?'yes':'no'}</b>, ∈ L<sup>∞</sup> <b class="${a===0?'ok':'bad'}">${a===0?'yes':'no'}</b> &nbsp; f ∈ L<sup>p</sup> exactly for p &lt; 1/a = ${a>0?(1/a).toFixed(2):'∞'}${inP(2)?` &nbsp; ‖f‖₂ = ${np(2).toFixed(3)}`:''}<br>bounded g: ‖g‖₁ = ${gp(1).toFixed(3)} ≤ ‖g‖₂ = ${gp(2).toFixed(3)} ≤ ‖g‖₁₀ = ${gp(10).toFixed(3)} ≤ ess sup |g| = 1.5 &nbsp; (|Ω| = 1)`;
+  }
+  onAny(['lA'],draw);redraws.push(draw);
+})();
+
+/* ---------- 13. weak derivative ---------- */
+(function(){
+  const cv=$('cvK'),xs=grid(-1,1,1200);
+  const U={abs:{u:x=>3-Math.abs(x),g:x=>x<0?1:-1,jump:null},relu:{u:x=>Math.max(0,x-0.2),g:x=>x>0.2?1:0,jump:null},step:{u:x=>x>0.2?1:0,g:()=>0,jump:0.2}};
+  function draw(){
+    const s=U[$('kU').value],c=show('kC','oKC'),w=show('kW','oKW'),p=P();
+    const phi=x=>{const r=(x-c)/w;return Math.abs(r)<1?Math.exp(-1/(1-r*r)):0},dphi=x=>{const r=(x-c)/w;return Math.abs(r)<1?phi(x)*(-2*r/((1-r*r)**2))/w:0};
+    const lhs=integ(x=>s.g(x)*phi(x),c-w,c+w,20000),rhs=-integ(x=>s.u(x)*dphi(x),c-w,c+w,20000);
+    const {ctx,X,Y}=box(cv,p,-1,1,-1.3,3.3);plotData(ctx,X,Y,xs,xs.map(s.u),p.acc,2.6);
+    let prev=null;xs.forEach(x=>{const v=s.g(x);if(prev&&prev[1]===v)seg(ctx,X(prev[0]),Y(v),X(x),Y(v),p.warn,2.4);prev=[x,v];});
+    plotData(ctx,X,Y,xs,xs.map(x=>3*phi(x)),p.pos,1.8,[5,3]);if(s.jump!==null){arrow(ctx,X(s.jump),Y(0),X(s.jump),Y(2.6),p.neg,2);label(ctx,'δ',X(s.jump)+6,Y(2.4),p.neg,p);}
+    label(ctx,'u, g and φ (×3)',44,14,p.muted,p);
+    const ok=Math.abs(lhs-rhs)<1e-4;
+    $('kRead').innerHTML=`∫gφ dx = <b>${f3(lhs)}</b> &nbsp; −∫uφ′ dx = <b>${f3(rhs)}</b> &nbsp; <b class="${ok?'ok':'bad'}">${ok?'equal: g is the weak derivative (for this φ)':'not equal'}</b>${s.jump!==null?`<br>for the step, −∫uφ′ = φ(0.2) = ${f3(phi(0.2))}: the derivative acts like δ<sub>0.2</sub>, which is not a function, so u ∉ H¹`:''}`;
+  }
+  onAny(['kU','kC','kW'],draw);redraws.push(draw);
+})();
+
+/* ---------- 14. operators and functionals ---------- */
+(function(){
+  const cl=$('cvF'),cr=$('cvFd'),xs=grid(0,1,1500),f=x=>Math.sin(2*Math.PI*x)+x;
+  function draw(){
+    const n=show('fN','oFN',0),m=show('fM','oFM',0),a=show('fA','oFA'),p=P();
+    {const {ctx,X,Y}=box(cl,p,0,1,-1.1,1.1),fn=x=>Math.sin(n*x)/Math.sqrt(n);plotData(ctx,X,Y,xs,xs.map(fn),p.acc,2);const s=Math.sqrt(n)*0.06;seg(ctx,X(0),Y(0),X(0.06),Y(s),p.neg,2.2);label(ctx,'slope √n at 0',X(0.06)+4,Y(Math.min(1,s)),p.neg,p);}
+    const h=0.4/m,un=x=>Math.max(0,(1-Math.abs(x-a)/h)/h),hmax=Math.min(1/h,60);
+    {const {ctx,X,Y}=box(cr,p,0,1,0,Math.max(4,hmax)*1.1);for(let k=1;k<m;k+=Math.max(1,Math.floor(m/4))){const hk=0.4/k;plotData(ctx,X,Y,[a-hk,a,a+hk],[0,1/hk,0],p.line,1.2);}
+     plotData(ctx,X,Y,[0,a-h,a,a+h,1],[0,0,1/h,0,0],p.acc,2.4);arrow(ctx,X(a),Y(0),X(a),Y(Math.max(4,hmax)),p.neg,1.6);label(ctx,'δ_a',X(a)+6,Y(Math.max(4,hmax))+12,p.neg,p);}
+    const sup=Math.max(...xs.map(x=>Math.abs(Math.sin(n*x))))/Math.sqrt(n),Iu=integ(x=>f(x)*un(x),Math.max(0,a-h),Math.min(1,a+h),4000);
+    const b=0.9,rho=x=>2*Math.cos(2*Math.PI*x),rows=[['evaluation','f(a)',f(a),'1','δ_a'],['difference','f(a) − f(0.9)',f(a)-f(b),'2','δ_a − δ₀.₉'],['average','∫₀¹ f dx',integ(f),'1','λ'],
+      ['quadrature (Simpson)','(f(0) + 4f(½) + f(1))/6',(f(0)+4*f(0.5)+f(1))/6,'Σ|c<sub>k</sub>| = 1','⅙δ₀ + ⅔δ½ + ⅙δ₁'],['weighted mean','∫ f·2cos 2πx dx',integ(x=>f(x)*rho(x)),'∫|ρ| = 4/π ≈ 1.273','ρ dx'],['Riesz (Hilbert)','∫₀^½ f = (f, 1<sub>(0,½]</sub>)',integ(f,0,0.5),'‖1<sub>(0,½]</sub>‖<sub>L²</sub> on L²','u = 1<sub>(0,½]</sub>']];
+    $('fTab').innerHTML='<tr><th>functional on C([0, 1])</th><th>ℓ(f)</th><th class="num">value for f = sin 2πx + x</th><th>‖ℓ‖</th><th>measure</th></tr>'+rows.map(r=>`<tr><td>${r[0]}</td><td class="f">${r[1]}</td><td class="num">${f3(r[2])}</td><td class="f">${r[3]}</td><td class="f">${r[4]}</td></tr>`).join('');
+    $('fRead').innerHTML=`left, n = ${n}: ‖f<sub>n</sub>‖<sub>∞</sub> = <b class="ok">${sup.toFixed(3)}</b> while Tf<sub>n</sub> = f<sub>n</sub>′(0) = √n = <b class="bad">${Math.sqrt(n).toFixed(2)}</b>: no constant C with |Tf| ≤ C‖f‖<sub>∞</sub><br>right: ∫f u<sub>n</sub> dx = <b>${Iu.toFixed(4)}</b> → f(a) = ${f(a).toFixed(4)} &nbsp; the bumps have no limit function; their limit is the measure δ<sub>a</sub>`;
+  }
+  onAny(['fN','fM','fA'],draw);redraws.push(draw);
+})();
+
+/* ---------- 15. Hahn–Banach separation ---------- */
+(function(){
+  const cv=$('cvH'),st={yaw:-0.7,pitch:0.35};
+  function draw(){
+    const t=+$('hA').value*Math.PI/180,p=P();$('oHA').textContent=$('hA').value+'°';const n=[Math.sin(t)*Math.cos(0.5),Math.sin(t)*Math.sin(0.5),Math.cos(t)],x0=['hx1','hx2','hx3'].map(i=>+$(i).value);
+    const a0=Math.abs(n[0])<0.9?[1,0,0]:[0,1,0],cr=(u,v)=>[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],nz=u=>{const l=Math.hypot(...u);return u.map(x=>x/l);},b1=nz(cr(n,a0)),b2=cr(n,b1);
+    const d=n.reduce((s,v,i)=>s+v*x0[i],0),pr=x0.map((v,i)=>v-d*n[i]),{ctx,S,h}=scene3(cv,st,1.9);
+    patch(ctx,S,[0,0,0],b1,b2,1.5,p.acc,0.14);patch(ctx,S,n.map(v=>v*d),b1,b2,1.5,p.muted,0.06,[5,4]);
+    const O=S([0,0,0]),Nn=S(n.map(v=>0.7*v));arrow(ctx,O[0],O[1],Nn[0],Nn[1],p.ink,2);label(ctx,'n',Nn[0]+5,Nn[1]-5,p.ink,p);
+    const P0=S(pr),X0=S(x0);seg(ctx,P0[0],P0[1],X0[0],X0[1],p.neg,1.8,[4,3]);dot(ctx,P0[0],P0[1],3.5,p.acc);dot(ctx,X0[0],X0[1],5.5,p.neg,p.bg,2);label(ctx,'x₀',X0[0]+8,X0[1]-6,p.neg,p);label(ctx,'drag to rotate',8,h-8,p.muted,p);
+    $('hRead').innerHTML=`L(x) = n·x with n = (${n.map(f3).join(', ')}), ‖L‖ = ‖n‖ = 1 &nbsp; L = 0 on U<br>L(x₀) = <b>${f3(d)}</b> &nbsp; dist(x₀, U) = ‖x₀ − proj<sub>U</sub>x₀‖ = <b>${Math.abs(d).toFixed(3)}</b> &nbsp; ${Math.abs(d)<1e-3?'<b class="bad">x₀ ∈ U: no separating functional</b>':'<b class="ok">x₀ is separated from U</b>'}`;
+  }
+  dragRotate(cv,st,draw);onAny(['hA','hx1','hx2','hx3'],draw);redraws.push(draw);
+})();
+
+/* ---------- 16. discriminatory σ ---------- */
+(function(){
+  const cl=$('cvY'),cr=$('cvYm'),SG={sig:z=>1/(1+Math.exp(-z)),relu:z=>Math.max(0,z),sq:z=>z*z},key={leg:'leg',dip:'dip',sin:'sin6',zero:'zero'},NW=56,NT=56;
+  function draw(){
+    const mu=MEAS[key[$('yM').value]],sg=SG[$('yS').value],p=P(),ws=grid(-40,40,NW-1),ts=grid(-0.2,1.2,NT-1),xq=grid(0,1,400),wq=xq.map((_,i)=>(i===0||i===400?1:i%2?4:2)/1200),rq=xq.map((x,i)=>mu.rho(x)*wq[i]);
+    const F=ts.map(t=>ws.map(w=>{let s=0,r=0;xq.forEach((x,i)=>{const v=sg(w*(x-t));s+=v*rq[i];r+=Math.abs(v*rq[i]);});mu.at.forEach(([a,c])=>{const v=sg(w*(a-t));s+=c*v;r+=Math.abs(c*v);});return[s,r];}));
+    let mx=0,ref=0,bi=[0,0];F.forEach((row,i)=>row.forEach(([s,r],j)=>{if(Math.abs(s)>mx){mx=Math.abs(s);bi=[i,j];}ref=Math.max(ref,r);}));const zero=mx<=1e-8*Math.max(ref,1e-300);
+    {const {ctx,w,h}=fit(cl),X=lin(-40,40,40,w-10),Y=lin(-0.2,1.2,h-22,12),off=document.createElement('canvas');off.width=NW;off.height=NT;const g=off.getContext('2d'),im=g.createImageData(NW,NT),bg=hex(p.bg),ps=hex(p.pos),ng=hex(p.neg);
+     F.forEach((row,i)=>row.forEach(([s],j)=>{const t=zero?0:Math.sqrt(Math.abs(s)/mx),c=mix(bg,s>=0?ps:ng,t),o=4*((NT-1-i)*NW+j);im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;}));
+     g.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,X(-40),Y(1.2),X(40)-X(-40),Y(-0.2)-Y(1.2));axes(ctx,X,Y,-40,40,-0.2,1.2,p,{xt:[-40,-20,0,20,40],yt:[0,0.5,1]});
+     if(!zero)dot(ctx,X(ws[bi[1]]),Y(ts[bi[0]]),6,null,p.ink,2);label(ctx,'F(w, t) = ∫σ(w(x − t)) dμ; x: w, y: t',44,14,p.muted,p);}
+    drawMeasure(cr,mu,p,null);
+    const mom=[0,1,2,3].map(k=>muInt(mu,x=>x**k,4000));
+    $('yRead').innerHTML=`${zero?`<b class="bad">F ≡ 0</b> on the whole grid: this σ cannot see μ${$('yM').value==='zero'?' (μ = 0, as it should be)':''}`:`max |F| = <b class="ok">${mx.toExponential(2)}</b> at w = ${ws[bi[1]].toFixed(1)}, t = ${ts[bi[0]].toFixed(2)}: σ detects μ`}<br>moments ∫x<sup>k</sup> dμ for k = 0…3: ${mom.map(v=>f3(v)).join(', ')}${$('yM').value==='leg'?' &nbsp; (the first three vanish: polynomials of degree ≤ 2 are blind to this μ)':''}`;
+  }
+  onAny(['yM','yS'],draw);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

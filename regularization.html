@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regularization, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on regularized least squares. See how small singular values amplify noise, ridge regression as a soft filter with filter factors and effective degrees of freedom, the ridge path and the norm-residual trade-off, the minimum-norm property, the geometry of L1, L2 and elastic-net constraints, and lasso sparsity with coordinate descent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Least Squares: Regularization</div>
+  <h1>Regularization, visualized</h1>
+  <p>Six live experiments that follow the lecture: how small singular values amplify noise, ridge regression as a soft filter, the ridge path and its trade-off between fit and length, the minimum-norm property, the geometry of L1, L2 and elastic-net constraints, and lasso sparsity with coordinate descent. Notation follows the slides: X = U<sub>r</sub>Σ<sub>r</sub>V<sub>r</sub>ᵀ, ŵ<sub>λ</sub> = (XᵀX + λI)⁻¹Xᵀy = Σ σ<sub>i</sub>/(σ<sub>i</sub>² + λ)·(u<sub>i</sub>ᵀy)v<sub>i</sub>, filter factors f<sub>i</sub> = σ<sub>i</sub>²/(σ<sub>i</sub>² + λ).</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#ill">Small singular values</a><a href="#filter">A soft filter</a><a href="#path">The ridge path</a><a href="#minnorm">Minimum norm</a><a href="#geometry">L1 vs L2 geometry</a><a href="#lasso">Lasso and elastic net</a>
+</div></nav>
+<main>
+
+<section class="demo" id="ill">
+  <div class="txt">
+    <span class="tag">The problem of small singular values</span>
+    <h2>Noise divided by σ<sub>i</sub></h2>
+    <p>In the SVD basis, ŵ = Σ(u<sub>i</sub>ᵀy/σ<sub>i</sub>)v<sub>i</sub>. A perturbation δy changes ŵ by up to ‖δy‖/σ<sub>r</sub>: with a tiny σ<sub>r</sub> the solution is huge and changes completely with the noise. Here a polynomial of degree d is fitted to 16 noisy samples of sin πx; the monomial features t<sup>k</sup>, t = (x + 1)/2 ∈ [0, 1], make X badly conditioned.</p>
+    <p>Each faint curve is a different noise draw. Ridge multiplies u<sub>i</sub>ᵀy by σ<sub>i</sub>/(σ<sub>i</sub>² + λ) ≤ 1/(2√λ) instead of 1/σ<sub>i</sub>: the amplification is bounded, the fits agree with each other, at the price of a small bias.</p>
+    <p class="try">Try: degree 14 and λ = 10⁻¹² (practically OLS), then raise λ to 10⁻⁴ and compare the spread of the curves and ‖ŵ‖.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvA" style="height:300px" aria-label="Polynomial fits for several noise draws, OLS and ridge"></canvas>
+      <canvas id="cvAs" style="height:300px" aria-label="Amplification factors per singular direction"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--ink)"></i>data (current draw)</span><span><i style="background:var(--muted)"></i>true sin πx</span><span><i style="background:var(--neg)"></i>OLS (pseudoinverse)</span><span><i style="background:var(--accent)"></i>ridge</span><span><i style="background:var(--warn)"></i>bound 1/(2√λ)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="aD">degree d</label><input id="aD" type="range" min="2" max="15" step="1" value="13"><output id="oAD"></output></div>
+      <div class="ctl"><label for="aN">noise</label><input id="aN" type="range" min="0" max="0.3" step="0.01" value="0.1"><output id="oAN"></output></div>
+      <div class="ctl"><label for="aL">λ = 10^</label><input id="aL" type="range" min="-12" max="1" step="0.1" value="-4"><output id="oAL"></output></div>
+      <div class="ctl"><label><input type="checkbox" id="aO" checked> show OLS</label></div>
+      <button id="aNew">New noise</button>
+    </div>
+    <div class="readout" id="aRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="filter">
+  <div class="txt">
+    <span class="tag">Interpretation · Shrinkage as a soft filter</span>
+    <h2>Keep the strong directions, damp the weak ones</h2>
+    <p>ŷ<sub>ridge</sub> = Σ f<sub>i</sub>(u<sub>i</sub>ᵀy)u<sub>i</sub> with f<sub>i</sub> = σ<sub>i</sub>²/(σ<sub>i</sub>² + λ) ∈ (0, 1): σ<sub>i</sub>² ≫ λ keeps the direction (f<sub>i</sub> ≈ 1), σ<sub>i</sub>² ≪ λ damps it (f<sub>i</sub> ≈ σ<sub>i</sub>²/λ), and f<sub>i</sub> = ½ at σ<sub>i</sub> = √λ. Truncated SVD is the hard version, with factors 0 or 1.</p>
+    <p>The dots are the singular values of the X of the previous section. Their filter factors sum to the effective degrees of freedom df(λ) = tr H<sub>λ</sub>, which falls from r to 0 as λ grows.</p>
+    <p class="try">Try: the three reference curves are the slide's λ = 10⁻³, 10⁻¹, 1. Move λ and watch which dots cross ½.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvF" style="height:280px" aria-label="Filter factors versus singular value"></canvas>
+      <canvas id="cvFa" style="height:280px" aria-label="Noise amplification versus singular value"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>f(σ) for your λ</span><span><i style="background:var(--line)"></i>λ = 10⁻³, 10⁻¹, 1</span><span><i style="background:var(--muted)"></i>truncated SVD at √λ</span><span><i style="background:var(--neg)"></i>1/σ (OLS)</span><span><i style="background:var(--warn)"></i>1/(2√λ)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="fL">λ = 10^</label><input id="fL" type="range" min="-8" max="2" step="0.1" value="-3"><output id="oFL"></output></div>
+    </div>
+    <div class="readout" id="fRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="path">
+  <div class="txt">
+    <span class="tag">Ridge regression · Norm vs residual trade-off</span>
+    <h2>Every λ is a best compromise</h2>
+    <p>As λ grows, ‖ŵ<sub>λ</sub>‖² = Σσ<sub>i</sub>²(u<sub>i</sub>ᵀy)²/(σ<sub>i</sub>² + λ)² decreases from ‖X⁺y‖ to 0 and the residual ‖y − Xŵ<sub>λ</sub>‖² increases. Left, the coefficient paths of 6 correlated features (left labels at small λ); right, the trade-off curve between length and fit.</p>
+    <p>By the minimum-norm property (b), no w lies strictly below and to the left of the curve: none is both shorter and better fitting than some ŵ<sub>λ</sub>. Every w that is not on the curve is dominated.</p>
+    <p class="try">Try: press “Random competitor w” to place some other w (orange) and see which ridge solution is at least as short and fits at least as well.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvP" style="height:290px" aria-label="Ridge coefficient paths versus lambda"></canvas>
+      <canvas id="cvPl" style="height:290px" aria-label="Residual versus norm trade-off curve"></canvas>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="pL">λ = 10^</label><input id="pL" type="range" min="-4" max="4" step="0.05" value="0"><output id="oPL"></output></div>
+      <button id="pRand">Random competitor w</button>
+    </div>
+    <div class="readout" id="pRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="minnorm">
+  <div class="txt">
+    <span class="tag">Ridge regression and minimum norm</span>
+    <h2>Ridge never wastes norm on the null space</h2>
+    <p>Here the second feature is exactly twice the first, so rank X = 1 and the null space N(X) is a line. Least squares has a whole line of minimizers (dashed); the ridge solution ŵ<sub>λ</sub> = Σσ<sub>i</sub>/(σ<sub>i</sub>² + λ)(u<sub>i</sub>ᵀy)v<sub>i</sub> always lies in R(Xᵀ) = N(X)<sup>⊥</sup>.</p>
+    <p>(a) Among all w with the same predictions (the thin line through ŵ<sub>λ</sub>, parallel to N(X)) it is the shortest: the circle touches the line there. (c) As λ → 0⁺ it slides to X⁺y, the minimum-norm least-squares solution; (d) ‖ŵ<sub>λ</sub>‖ never exceeds ‖X⁺y‖.</p>
+    <p class="try">Try: sweep λ from 10⁴ down to 10⁻⁴: the green point travels from the origin along R(Xᵀ) and stops at X⁺y.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvM" style="height:330px" aria-label="Weight plane with null space, solution line and ridge path"></canvas>
+    <div class="legend"><span><i style="background:var(--warn)"></i>all least-squares solutions</span><span><i style="background:var(--muted)"></i>N(X)</span><span><i style="background:var(--pos)"></i>ridge path and ŵ<sub>λ</sub></span><span><i style="background:var(--ink)"></i>same predictions as ŵ<sub>λ</sub>, circle ‖w‖ = ‖ŵ<sub>λ</sub>‖</span><span><i style="background:var(--neg)"></i>X⁺y</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="mL">λ = 10^</label><input id="mL" type="range" min="-4" max="4" step="0.05" value="1.2"><output id="oML"></output></div>
+    </div>
+    <div class="readout" id="mRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="geometry">
+  <div class="txt">
+    <span class="tag">L2 vs L1 · A geometric view</span>
+    <h2>Where the ellipses first touch the ball</h2>
+    <p>Each penalized problem is equivalent to a constrained one: minimize ‖y − Xw‖² subject to Ω(w) ≤ t. The least-squares contours are ellipses around ŵ<sub>OLS</sub>; the solution (green) is where the smallest ellipse touches the constraint region.</p>
+    <p>The L1 diamond has corners on the axes, so the touching point is often a corner: a coefficient is exactly zero (sparsity). The L2 disc is round: both coefficients shrink, none vanishes. The elastic-net region (α = ½) has kinks on the axes and curved edges, in between.</p>
+    <p class="try">Try: rotate the ellipses and shrink t. Count how often the lasso lands on an axis compared with ridge.</p>
+  </div>
+  <div class="stage">
+    <div class="three">
+      <div><canvas id="cvG1" style="aspect-ratio:1;height:auto" aria-label="L1 constraint"></canvas><div class="cap" id="capG1">L1: sparse</div></div>
+      <div><canvas id="cvG2" style="aspect-ratio:1;height:auto" aria-label="L2 constraint"></canvas><div class="cap" id="capG2">L2: shrinkage</div></div>
+      <div><canvas id="cvG3" style="aspect-ratio:1;height:auto" aria-label="Elastic net constraint"></canvas><div class="cap" id="capG3">L1 + L2 (α = 0.5)</div></div>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="gT">budget t</label><input id="gT" type="range" min="0.1" max="2.5" step="0.01" value="0.9"><output id="oGT"></output></div>
+      <div class="ctl"><label for="gA">ellipse angle</label><input id="gA" type="range" min="0" max="180" step="1" value="45"><output id="oGA"></output></div>
+      <div class="ctl"><label for="gE">elongation</label><input id="gE" type="range" min="1" max="8" step="0.1" value="2.5"><output id="oGE"></output></div>
+      <div class="ctl"><label for="gx">ŵ<sub>OLS</sub></label><input id="gx" type="range" min="-2" max="2" step="0.05" value="0.8"><input id="gy" type="range" min="-2" max="2" step="0.05" value="1.9"></div>
+    </div>
+    <div class="readout" id="gRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="lasso">
+  <div class="txt">
+    <span class="tag">Lasso and elastic net · Coordinate descent</span>
+    <h2>Exact zeros, and what to do with correlated features</h2>
+    <p>J = ‖y − Xw‖² + λ(α‖w‖₁ + (1 − α)/2‖w‖²) has no closed form when α &gt; 0. Coordinate descent updates one weight at a time by soft thresholding: w<sub>j</sub> = S(2ρ<sub>j</sub>, λα)/(2‖x<sub>j</sub>‖² + λ(1 − α)), with ρ<sub>j</sub> the correlation of x<sub>j</sub> with the partial residual. α = 1 is the lasso; α = 0 is ridge with parameter λ/2.</p>
+    <p>Eight features; x₁ and x₂ are almost identical and both matter. The lasso path is piecewise linear and drops features to exactly zero; it tends to keep only one of x₁, x₂. The ridge term in the elastic net shares the weight between them.</p>
+    <p class="try">Try: α = 1 and move λ: count the zeros. Then α = 0.3: x₁ and x₂ enter together with similar weights.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvL" style="height:300px" aria-label="Coefficient paths versus lambda"></canvas>
+      <canvas id="cvLb" style="height:300px" aria-label="Coefficients at the chosen lambda"></canvas>
+    </div>
+    <div class="legend" id="lLeg"></div>
+    <div class="controls">
+      <div class="ctl"><label for="lL">λ = 10^</label><input id="lL" type="range" min="-1" max="3" step="0.02" value="1.3"><output id="oLL"></output></div>
+      <div class="ctl"><label for="lA">α</label><input id="lA" type="range" min="0" max="1" step="0.05" value="1"><output id="oLA"></output></div>
+    </div>
+    <div class="readout" id="lRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "The Method of Least Squares: Regularization" (Numerical Analysis for Machine Learning). All computations, including the SVDs and coordinate descent, run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0&&!opt.logx){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+const ff=(v,d=3)=>{if(!Number.isFinite(v))return String(v);if(Math.abs(v)<5e-13)v=0;return (v<0?'−':'')+(Math.abs(v)>=1e4||(Math.abs(v)<1e-3&&v!==0)?Math.abs(v).toExponential(2):Math.abs(v).toFixed(d));};
+const dotv=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),nrm=a=>Math.sqrt(dotv(a,a));
+function solve(M,b){const n=M.length,A=M.map((r,i)=>r.concat([b[i]]));for(let c=0;c<n;c++){let pv=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[pv][c]))pv=r;[A[c],A[pv]]=[A[pv],A[c]];for(let r=0;r<n;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<=n;k++)A[r][k]-=f*A[c][k];}}return A.map((r,i)=>r[n]/r[i]);}
+/* ridge / OLS from an SVD: coefficients in the v-basis */
+function fromSVD(D,y,lam,tol=1e-13){const p=D.V[0].length,w=new Array(p).fill(0),s1=D.S[0];D.S.forEach((s,i)=>{if(s<=tol*s1)return;const c=dotv(D.U[i],y),f=lam===null?1/s:s/(s*s+lam);D.V[i].forEach((v,j)=>w[j]+=f*c*v);});return w;}
+function contour(ctx,G,J,lo,hi,p,N=90){const off=document.createElement('canvas');off.width=off.height=N;const g=off.getContext('2d'),im=g.createImageData(N,N),bg=hex(p.bg),ac=hex(p.acc),ik=hex(p.ink),vals=[];
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++)vals.push(J(lo+(hi-lo)*(j+0.5)/N,hi-(hi-lo)*(i+0.5)/N));const mn=Math.min(...vals),mx=Math.max(...vals);
+  vals.forEach((v,t)=>{const s=Math.sqrt(Math.max(0,(v-mn)/(mx-mn||1)));let c=mix(ac,bg,0.3+0.7*s);if(((s*14)%1)<0.07)c=mix(c,ik,0.3);const o=4*t;im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;});
+  g.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,G.ox,G.oy,G.S,G.S);ctx.strokeStyle=p.line;ctx.strokeRect(G.ox,G.oy,G.S,G.S);}
+const PAL=p=>[p.acc,p.neg,p.pos,p.warn,p.ink,p.muted,'#8a5cc7','#2a9bd6'];
+
+/* ---------- 1. small singular values ---------- */
+const S1={};
+(function(){
+  const cl=$("cvA"),cr=$("cvAs"),n=16,xs=[...Array(n)].map((_,i)=>-1+2*i/(n-1)),xg=[...Array(201)].map((_,i)=>-1+i/100),tr=x=>Math.sin(Math.PI*x);let seed=1,key='',D=null;
+  function draw(){
+    const d=show('aD','oAD',0),nz=show('aN','oAN'),ll=+$('aL').value,lam=10**ll,p=P(),showO=$('aO').checked;$('oAL').textContent=ll.toFixed(1);
+    if(key!==String(d)){key=String(d);const X=xs.map(x=>[...Array(d+1)].map((_,k)=>((x+1)/2)**k));D=svdJ(X);S1.S=D.S;}
+    const draws=[...Array(7)].map((_,k)=>{const r=RNG(100*seed+k);return xs.map(x=>tr(x)+nz*r.n());}),poly=w=>x=>w.reduce((s,c,k)=>s+c*((x+1)/2)**k,0);
+    const res=draws.map(y=>({y,wo:fromSVD(D,y,null),wr:fromSVD(D,y,lam)}));
+    {const {ctx,w,h}=fit(cl),X=lin(-1,1,36,w-10),Y=lin(-2,2,h-22,10);axes(ctx,X,Y,-1,1,-2,2,p,{xt:[-1,-0.5,0,0.5,1],yt:[-2,-1,0,1,2]});
+     clipRect(ctx,36,10,w-46,h-32,()=>{res.slice(1).forEach(r=>{if(showO)curve(ctx,X,Y,poly(r.wo),-1,1,rgba(p.neg,0.35),1.2);curve(ctx,X,Y,poly(r.wr),-1,1,rgba(p.acc,0.35),1.2);});
+       curve(ctx,X,Y,tr,-1,1,p.muted,2,[5,4]);if(showO)curve(ctx,X,Y,poly(res[0].wo),-1,1,p.neg,2.2);curve(ctx,X,Y,poly(res[0].wr),-1,1,p.acc,2.6);});
+     xs.forEach((x,i)=>dot(ctx,X(x),Y(res[0].y[i]),3.5,p.ink));}
+    {const pp=D.S.length,fl=1e-18,amp=D.S.map(s=>1/Math.max(s,fl)),rid=D.S.map(s=>s/(s*s+lam)),all=amp.concat(rid,[1/(2*Math.sqrt(lam))]).map(v=>Math.log10(v)),lo=Math.floor(Math.min(...all))-0.5,hi=Math.ceil(Math.max(...all))+0.5;
+     const {ctx,w,h}=fit(cr),X=lin(0.5,pp+0.5,44,w-10),Y=lin(lo,hi,h-22,24),yt=[];for(let v=Math.ceil(lo);v<=hi;v+=Math.max(1,Math.ceil((hi-lo)/6)))yt.push(v);
+     axes(ctx,X,Y,0.5,pp+0.5,lo,hi,p,{xt:[...Array(pp)].map((_,i)=>i+1).filter(i=>i%2===1||pp<9),yt,yf:v=>'1e'+v});
+     seg(ctx,X(0.5),Y(Math.log10(1/(2*Math.sqrt(lam)))),X(pp+0.5),Y(Math.log10(1/(2*Math.sqrt(lam)))),p.warn,1.6,[5,4]);
+     [[amp,p.neg],[rid,p.acc]].forEach(([a,c])=>{ctx.strokeStyle=c;ctx.lineWidth=2;ctx.beginPath();a.forEach((v,i)=>{const y=Y(Math.log10(v));i?ctx.lineTo(X(i+1),y):ctx.moveTo(X(i+1),y);});ctx.stroke();a.forEach((v,i)=>dot(ctx,X(i+1),Y(Math.log10(v)),3,c));});
+     label(ctx,'factor on u_iᵀy: 1/σ_i vs σ_i/(σ_i² + λ)',48,14,p.muted,p);}
+    const err=f=>Math.sqrt(xg.reduce((s,x)=>s+(f(x)-tr(x))**2,0)/xg.length),eo=res.map(r=>err(poly(r.wo))),er=res.map(r=>err(poly(r.wr))),mean=a=>a.reduce((s,v)=>s+v,0)/a.length,df=D.S.reduce((s,v)=>s+v*v/(v*v+lam),0);
+    $('aRead').innerHTML=`κ(X) = σ₁/σ<sub>r</sub> = <b>${(D.S[0]/D.S[D.S.length-1]).toExponential(2)}</b>, σ<sub>r</sub> = ${D.S[D.S.length-1].toExponential(2)} &nbsp; ‖ŵ<sub>OLS</sub>‖ = <b class="bad">${ff(nrm(res[0].wo),1)}</b>, ‖ŵ<sub>λ</sub>‖ = <b class="ok">${ff(nrm(res[0].wr),2)}</b><br>mean RMS distance from sin πx over 7 draws: OLS <b>${ff(mean(eo))}</b>, ridge <b class="ok">${ff(mean(er))}</b> &nbsp; df(λ) = ${ff(df,2)} of ${d+1} &nbsp; amplification ≤ 1/(2√λ) = ${ff(1/(2*Math.sqrt(lam)),1)}`;
+    window.drawFilter&&window.drawFilter();
+  }
+  onAny(['aD','aN','aL','aO'],draw);$('aNew').addEventListener('click',()=>{seed++;draw();});redraws.push(draw);
+})();
+
+/* ---------- 2. soft filter ---------- */
+(function(){
+  const cl=$('cvF'),cr=$('cvFa');
+  function draw(){
+    if(!S1.S)return;const ll=+$('fL').value,lam=10**ll,p=P(),S=S1.S;$('oFL').textContent=ll.toFixed(1);
+    const ls=S.map(s=>Math.log10(Math.max(s,1e-18))),lo=Math.max(-9,Math.floor(Math.min(...ls,ll/2-1))),hi=Math.ceil(Math.max(...ls,ll/2+1)),fq=(s,l)=>s*s/(s*s+l);
+    {const {ctx,w,h}=fit(cl),X=lin(lo,hi,40,w-10),Y=lin(0,1.05,h-22,24);axes(ctx,X,Y,lo,hi,0,1.05,p,{xt:[...Array(hi-lo+1)].map((_,i)=>lo+i).filter((v,i,a)=>a.length<8||i%2===0),xf:v=>'1e'+v,yt:[0,0.5,1],logx:1});
+     [1e-3,1e-1,1].forEach(l=>curve(ctx,X,Y,t=>fq(10**t,l),lo,hi,p.line,1.4,[4,3]));
+     const sq=ll/2;ctx.strokeStyle=p.muted;ctx.lineWidth=1.6;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(X(lo),Y(0));ctx.lineTo(X(sq),Y(0));ctx.lineTo(X(sq),Y(1));ctx.lineTo(X(hi),Y(1));ctx.stroke();ctx.setLineDash([]);
+     curve(ctx,X,Y,t=>fq(10**t,lam),lo,hi,p.acc,2.6);S.forEach((s,i)=>{const t=Math.log10(Math.max(s,1e-18));if(t>=lo)dot(ctx,X(t),Y(fq(s,lam)),4,p.acc,p.bg,1.6);});
+     label(ctx,'f(σ) = σ²/(σ² + λ) vs σ (log)',44,14,p.muted,p);}
+    {const {ctx,w,h}=fit(cr),X=lin(lo,hi,44,w-10),ylo=Math.min(-2,-hi-0.5),yhi=Math.max(2,-lo+0.5),Y=lin(ylo,yhi,h-22,24),yt=[];for(let v=Math.ceil(ylo);v<=yhi;v+=Math.max(1,Math.ceil((yhi-ylo)/6)))yt.push(v);
+     axes(ctx,X,Y,lo,hi,ylo,yhi,p,{xt:[lo,Math.round((lo+hi)/2),hi],xf:v=>'1e'+v,yt,yf:v=>'1e'+v,logx:1});
+     curve(ctx,X,Y,t=>-t,lo,hi,p.neg,2);curve(ctx,X,Y,t=>Math.log10(10**t/(10**(2*t)+lam)),lo,hi,p.acc,2.6);seg(ctx,X(lo),Y(Math.log10(1/(2*Math.sqrt(lam)))),X(hi),Y(Math.log10(1/(2*Math.sqrt(lam)))),p.warn,1.6,[5,4]);
+     label(ctx,'amplification of u_iᵀy (log)',48,14,p.muted,p);}
+    const f=S.map(s=>fq(s,lam)),df=f.reduce((a,b)=>a+b,0),kept=f.filter(v=>v>0.5).length,kap=(S[0]**2+lam)/(S[S.length-1]**2+lam);
+    $('fRead').innerHTML=`λ = ${lam.toExponential(1)}, √λ = ${Math.sqrt(lam).toExponential(1)}: ${kept} of ${S.length} directions have f<sub>i</sub> &gt; ½ &nbsp; df(λ) = tr H<sub>λ</sub> = Σf<sub>i</sub> = <b>${ff(df,2)}</b><br>κ(XᵀX + λI) = (σ₁² + λ)/(σ<sub>p</sub>² + λ) = <b>${kap.toExponential(2)}</b> against κ(XᵀX) = ${(S[0]**2/S[S.length-1]**2).toExponential(2)} &nbsp; max amplification 1/(2√λ) = ${ff(1/(2*Math.sqrt(lam)),2)}`;
+  }
+  window.drawFilter=draw;onAny(['fL'],draw);redraws.push(draw);
+})();
+
+/* ---------- 3. ridge path and trade-off ---------- */
+(function(){
+  const cl=$('cvP'),cr=$('cvPl'),n=40,pD=6,r=RNG(17),Z=[...Array(n)].map(()=>[...Array(pD)].map(()=>r.n())),X=Z.map(z=>z.map((v,j)=>v+(j?0.85*z[j-1]:0))),wt=[1.5,-1,0.5,0,2,-0.5],y=X.map(row=>dotv(row,wt)+0.8*r.n()),D=svdJ(X);
+  const L=[...Array(161)].map((_,i)=>-4+8*i/160),W=L.map(l=>fromSVD(D,y,10**l)),wP=fromSVD(D,y,null),res=w=>{let s=0;X.forEach((row,i)=>s+=(y[i]-dotv(row,w))**2);return s;};
+  const NR=W.map(nrm),RS=W.map(res);let comp=null,seedC=1;
+  function draw(){
+    const ll=+$('pL').value,lam=10**ll,p=P(),pal=PAL(p),w=fromSVD(D,y,lam);$('oPL').textContent=ll.toFixed(2);
+    {const mx=Math.max(...wP.map(Math.abs))*1.1,{ctx,w:Wd,h}=fit(cl),X_=lin(-4,4,40,Wd-10),Y=lin(-mx,mx,h-22,24);axes(ctx,X_,Y,-4,4,-mx,mx,p,{xt:[-4,-2,0,2,4],xf:v=>'1e'+v,yt:[-2,-1,0,1,2].filter(v=>Math.abs(v)<mx),logx:1});
+     for(let j=0;j<pD;j++){ctx.strokeStyle=pal[j];ctx.lineWidth=2;ctx.beginPath();W.forEach((ww,i)=>i?ctx.lineTo(X_(L[i]),Y(ww[j])):ctx.moveTo(X_(L[i]),Y(ww[j])));ctx.stroke();label(ctx,'w'+(j+1),X_(-4)+2,Y(W[0][j])-4,pal[j],p);}
+     seg(ctx,X_(ll),Y(-mx),X_(ll),Y(mx),p.ink,1);label(ctx,'coefficient paths vs λ (log)',44,14,p.muted,p);}
+    {const nx=Math.max(...NR)*1.1,rlo=RS[0]*0.9,rhi=Math.max(...RS)*1.05,{ctx,w:Wd,h}=fit(cr),X_=lin(0,nx,48,Wd-10),Y=lin(rlo,rhi,h-22,24);
+     axes(ctx,X_,Y,0,nx,rlo,rhi,p,{xt:[0,nx/2,nx].map(v=>+v.toFixed(1)),yt:[rlo,(rlo+rhi)/2,rhi].map(v=>+v.toFixed(0))});
+     ctx.fillStyle=rgba(p.neg,0.08);ctx.beginPath();ctx.moveTo(X_(0),Y(rlo));NR.forEach((nv,i)=>ctx.lineTo(X_(nv),Y(RS[i])));ctx.lineTo(X_(NR[0]),Y(rlo));ctx.closePath();ctx.fill();
+     ctx.strokeStyle=p.acc;ctx.lineWidth=2.6;ctx.beginPath();NR.forEach((nv,i)=>i?ctx.lineTo(X_(nv),Y(RS[i])):ctx.moveTo(X_(nv),Y(RS[i])));ctx.stroke();
+     dot(ctx,X_(nrm(w)),Y(res(w)),6,p.acc,p.bg,2);dot(ctx,X_(nrm(wP)),Y(res(wP)),4,p.neg);label(ctx,'X⁺y',X_(nrm(wP))-30,Y(res(wP))+14,p.neg,p);
+     if(comp){const cn=nrm(comp),cr_=res(comp);dot(ctx,X_(Math.min(cn,nx)),Y(Math.min(cr_,rhi)),5.5,p.warn,p.bg,2);label(ctx,'w',X_(Math.min(cn,nx))+7,Y(Math.min(cr_,rhi))-6,p.warn,p);}
+     label(ctx,'‖y − Xŵ_λ‖² vs ‖ŵ_λ‖; red: unreachable',52,14,p.muted,p);}
+    let ctxt='';if(comp){const cn=nrm(comp),cr_=res(comp);if(cn>=nrm(wP))ctxt=`competitor: ‖w‖ = ${ff(cn)}, residual ${ff(cr_,1)}; X⁺y is shorter (${ff(nrm(wP))}) and fits better (${ff(res(wP),1)})`;
+      else{let lo=-6,hi=8;for(let k=0;k<60;k++){const m=(lo+hi)/2;if(nrm(fromSVD(D,y,10**m))>cn)lo=m;else hi=m;}const wl=fromSVD(D,y,10**hi);ctxt=`competitor: ‖w‖ = ${ff(cn)}, residual ${ff(cr_,1)}; ŵ<sub>λ</sub> with λ = ${(10**hi).toExponential(1)} has the same norm and residual <b class="ok">${ff(res(wl),1)}</b> ≤ ${ff(cr_,1)}`;}}
+    $('pRead').innerHTML=`λ = ${lam.toExponential(1)}: ‖ŵ<sub>λ</sub>‖ = <b>${ff(nrm(w))}</b> &lt; ‖X⁺y‖ = ${ff(nrm(wP))} &nbsp; ‖y − Xŵ<sub>λ</sub>‖² = <b>${ff(res(w),2)}</b> ≥ ${ff(res(wP),2)} (OLS)<br>${ctxt||'press "Random competitor w" to test property (b)'}`;
+  }
+  $('pRand').addEventListener('click',()=>{const rr=RNG(500+seedC++);const wb=fromSVD(D,y,10**(-1+3*rr.u()));comp=wb.map(v=>v*(0.75+0.2*rr.u())+0.25*rr.n());draw();});onAny(['pL'],draw);redraws.push(draw);
+})();
+
+/* ---------- 4. minimum norm ---------- */
+(function(){
+  const cv=$('cvM'),r=RNG(23),x1=[...Array(6)].map(()=>r.n()),X=x1.map(v=>[v,2*v]),y=x1.map(v=>0.9*v+0.6*r.n()),D=svdJ(X);
+  const v1=D.V[0][0]>0?D.V[0]:D.V[0].map(t=>-t),s1=D.S[0],u1=D.V[0][0]>0?D.U[0]:D.U[0].map(t=>-t),c1=dotv(u1,y),nul=[-v1[1],v1[0]],wP=v1.map(t=>t*c1/s1);
+  function draw(){
+    const ll=+$('mL').value,lam=10**ll,p=P();$('oML').textContent=ll.toFixed(2);const wl=v1.map(t=>t*s1*c1/(s1*s1+lam)),R=Math.max(1,nrm(wP))*1.6;
+    const J=(a,b)=>X.reduce((s,row,i)=>s+(y[i]-row[0]*a-row[1]*b)**2,0)+0*lam,{ctx,w,h}=fit(cv),G=square(w,h,-R,R,8);contour(ctx,G,J,-R,R,p);
+    clipRect(ctx,G.ox,G.oy,G.S,G.S,()=>{const L2=3*R;
+      seg(ctx,G.X(-L2*nul[0]),G.Y(-L2*nul[1]),G.X(L2*nul[0]),G.Y(L2*nul[1]),p.muted,1.4,[2,3]);label(ctx,'N(X)',G.X(0.85*R*nul[0])+4,G.Y(0.85*R*nul[1]),p.muted,p);
+      seg(ctx,G.X(wP[0]-L2*nul[0]),G.Y(wP[1]-L2*nul[1]),G.X(wP[0]+L2*nul[0]),G.Y(wP[1]+L2*nul[1]),p.warn,2.2,[6,4]);
+      seg(ctx,G.X(wl[0]-L2*nul[0]),G.Y(wl[1]-L2*nul[1]),G.X(wl[0]+L2*nul[0]),G.Y(wl[1]+L2*nul[1]),p.ink,1.2);
+      ctx.strokeStyle=p.ink;ctx.lineWidth=1.2;ctx.setLineDash([4,3]);ctx.beginPath();ctx.arc(G.X(0),G.Y(0),nrm(wl)*G.S/(2*R),0,7);ctx.stroke();ctx.setLineDash([]);
+      seg(ctx,G.X(0),G.Y(0),G.X(wP[0]),G.Y(wP[1]),p.pos,3);dot(ctx,G.X(wP[0]),G.Y(wP[1]),5.5,p.neg,p.bg,2);label(ctx,'X⁺y',G.X(wP[0])+8,G.Y(wP[1])-6,p.neg,p);
+      dot(ctx,G.X(wl[0]),G.Y(wl[1]),6,p.pos,p.bg,2);label(ctx,'ŵ_λ',G.X(wl[0])+8,G.Y(wl[1])+14,p.pos,p);dot(ctx,G.X(0),G.Y(0),3,p.ink);});
+    const pr=X.map(row=>row[0]*wl[0]+row[1]*wl[1]);
+    $('mRead').innerHTML=`x₂ = 2x₁, rank X = 1, σ₁ = ${ff(s1)}, σ₂ = ${D.S[1].toExponential(1)} &nbsp; λ = ${lam.toExponential(1)}: ŵ<sub>λ</sub> = (${wl.map(t=>ff(t)).join(', ')}), ‖ŵ<sub>λ</sub>‖ = <b>${ff(nrm(wl))}</b> ≤ ‖X⁺y‖ = ${ff(nrm(wP))}<br>component of ŵ<sub>λ</sub> along N(X): ${ff(dotv(wl,nul))} (always 0) &nbsp; any w = ŵ<sub>λ</sub> + z·n gives the same predictions with ‖w‖² = ‖ŵ<sub>λ</sub>‖² + z²: the circle touches the line at ŵ<sub>λ</sub> &nbsp; fit ‖y − Xŵ<sub>λ</sub>‖² = ${ff(y.reduce((s,v,i)=>s+(v-pr[i])**2,0))}`;
+  }
+  onAny(['mL'],draw);redraws.push(draw);
+})();
+
+/* ---------- 5. L1 vs L2 geometry ---------- */
+(function(){
+  const cvs=['cvG1','cvG2','cvG3'].map($),al=[1,0,0.5],R=2.5;
+  const rOf=(d,t,a)=>{const s=Math.abs(d[0])+Math.abs(d[1]);if(a===0)return t;if(a===1)return t/s;const A=(1-a)/(t*t),B=a*s/t;return(-B+Math.sqrt(B*B+4*A))/(2*A);};
+  const gauge=(w,t,a)=>a*(Math.abs(w[0])+Math.abs(w[1]))/t+(1-a)*(w[0]**2+w[1]**2)/(t*t);
+  function draw(){
+    const t=show('gT','oGT'),an=+$('gA').value*Math.PI/180,e=show('gE','oGE',1),w0=[+$('gx').value,+$('gy').value],p=P();$('oGA').textContent=$('gA').value+'°';
+    const c=Math.cos(an),s=Math.sin(an),Aq=[[c*c+s*s/(e*e),c*s*(1-1/(e*e))],[c*s*(1-1/(e*e)),s*s+c*c/(e*e)]],J=w=>{const d=[w[0]-w0[0],w[1]-w0[1]];return d[0]*(Aq[0][0]*d[0]+Aq[0][1]*d[1])+d[1]*(Aq[1][0]*d[0]+Aq[1][1]*d[1]);};
+    const out=[];cvs.forEach((cv,k)=>{const a=al[k],col=[p.acc,p.warn,p.pos][k];let sol;
+      if(gauge(w0,t,a)<=1)sol=w0.slice();else{let best=null,bj=Infinity;const N=4000;for(let i=0;i<N;i++){const th=2*Math.PI*i/N,d=[Math.cos(th),Math.sin(th)],r=rOf(d,t,a),q=[r*d[0],r*d[1]],v=J(q);if(v<bj){bj=v;best=q;}}sol=best;}
+      sol=sol.map(v=>Math.abs(v)<1e-3*t?0:v);out.push(sol);
+      const {ctx,w,h}=fit(cv),G=square(w,h,-R,R,6);seg(ctx,G.X(-R),G.Y(0),G.X(R),G.Y(0),p.muted,1);seg(ctx,G.X(0),G.Y(-R),G.X(0),G.Y(R),p.muted,1);
+      ctx.beginPath();for(let i=0;i<=360;i++){const th=2*Math.PI*i/360,d=[Math.cos(th),Math.sin(th)],r=rOf(d,t,a);i?ctx.lineTo(G.X(r*d[0]),G.Y(r*d[1])):ctx.moveTo(G.X(r*d[0]),G.Y(r*d[1]));}ctx.closePath();ctx.fillStyle=rgba(col,0.35);ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.stroke();
+      const lv=J(sol);clipRect(ctx,G.ox,G.oy,G.S,G.S,()=>{[0.15,0.45,1,1.8,3].map(f=>f*Math.max(lv,0.02)).forEach(L=>{ctx.strokeStyle=rgba(p.ink,0.55);ctx.lineWidth=1.1;ctx.beginPath();for(let i=0;i<=120;i++){const th=2*Math.PI*i/120,u=[Math.cos(th),Math.sin(th)*e],q=[c*u[0]-s*u[1],s*u[0]+c*u[1]].map(v=>v*Math.sqrt(L));i?ctx.lineTo(G.X(w0[0]+q[0]),G.Y(w0[1]+q[1])):ctx.moveTo(G.X(w0[0]+q[0]),G.Y(w0[1]+q[1]));}ctx.stroke();});});
+      dot(ctx,G.X(w0[0]),G.Y(w0[1]),3.5,p.ink);label(ctx,'ŵ_OLS',G.X(w0[0])+5,G.Y(w0[1])-5,p.ink,p);dot(ctx,G.X(sol[0]),G.Y(sol[1]),6,p.pos,p.bg,2);});
+    const z=o=>o.filter(v=>v===0).length;
+    $('capG1').textContent=`L1: w = (${out[0].map(v=>ff(v,2)).join(', ')})${z(out[0])?' — sparse':''}`;$('capG2').textContent=`L2: w = (${out[1].map(v=>ff(v,2)).join(', ')})`;$('capG3').textContent=`EN: w = (${out[2].map(v=>ff(v,2)).join(', ')})${z(out[2])?' — sparse':''}`;
+    $('gRead').innerHTML=`zero coefficients: L1 <b class="${z(out[0])?'ok':''}">${z(out[0])}</b>, L2 <b>${z(out[1])}</b>, elastic net <b>${z(out[2])}</b> &nbsp; ${gauge(w0,t,1)<=1?'ŵ<sub>OLS</sub> is inside the L1 region: no shrinkage needed':''}<br>constraint regions: |w₁| + |w₂| ≤ t, ‖w‖₂ ≤ t, and ½(|w₁| + |w₂|)/t + ½‖w‖²/t² ≤ 1, all through (±t, 0) and (0, ±t)`;
+  }
+  onAny(['gT','gA','gE','gx','gy'],draw);redraws.push(draw);
+})();
+
+/* ---------- 6. lasso and elastic net ---------- */
+(function(){
+  const cl=$('cvL'),cr=$('cvLb'),n=50,p_=8,r=RNG(31),Z=[...Array(n)].map(()=>[...Array(p_)].map(()=>r.n())),X=Z.map(z=>z.map((v,j)=>j===1?z[0]+0.08*v:v)),wt=[1.5,1.5,0,-2,0,0,1,0],y=X.map(row=>dotv(row,wt)+0.8*r.n());
+  const zz=[...Array(p_)].map((_,j)=>X.reduce((s,row)=>s+row[j]**2,0)),G=[...Array(p_)].map((_,i)=>[...Array(p_)].map((_,j)=>X.reduce((s,row)=>s+row[i]*row[j],0))),Xty=[...Array(p_)].map((_,j)=>X.reduce((s,row,i)=>s+row[j]*y[i],0));
+  const soft=(z,g)=>z>g?z-g:z<-g?z+g:0;
+  function cd(lam,a,w0){const w=w0.slice(),rr=y.map((v,i)=>v-dotv(X[i],w));for(let sw=0;sw<500;sw++){let ch=0;for(let j=0;j<p_;j++){let rho=0;for(let i=0;i<n;i++)rho+=X[i][j]*(rr[i]+X[i][j]*w[j]);const nw=soft(2*rho,lam*a)/(2*zz[j]+lam*(1-a)),d=nw-w[j];if(d){for(let i=0;i<n;i++)rr[i]-=X[i][j]*d;w[j]=nw;ch=Math.max(ch,Math.abs(d));}}if(ch<1e-10)break;}return w;}
+  const ridge=lam=>solve(G.map((row,i)=>row.map((v,j)=>v+(i===j?lam:0))),Xty),ols=solve(G,Xty),L=[...Array(81)].map((_,i)=>3-4*i/80);let pk='',path=null;
+  function draw(){
+    const ll=+$('lL').value,lam=10**ll,a=show('lA','oLA'),p=P(),pal=PAL(p);$('oLL').textContent=lam.toPrecision(3);
+    if(pk!==String(a)){pk=String(a);let w=new Array(p_).fill(0);path=L.map(l=>(w=cd(10**l,a,w)));}
+    {const mx=Math.max(...ols.map(Math.abs))*1.15,{ctx,w:W,h}=fit(cl),X_=lin(-1,3,40,W-10),Y=lin(-mx,mx,h-22,24);axes(ctx,X_,Y,-1,3,-mx,mx,p,{xt:[-1,0,1,2,3],xf:v=>'1e'+v,yt:[-2,-1,0,1,2].filter(v=>Math.abs(v)<mx),logx:1});
+     for(let j=0;j<p_;j++){ctx.strokeStyle=pal[j];ctx.lineWidth=j<2?2.8:1.8;ctx.beginPath();path.forEach((w,i)=>i?ctx.lineTo(X_(L[i]),Y(w[j])):ctx.moveTo(X_(L[i]),Y(w[j])));ctx.stroke();const e=path[path.length-1][j];if(Math.abs(e)>0.05)label(ctx,'x'+(j+1),X_(-1)+3,Y(e)-4,pal[j],p);}
+     seg(ctx,X_(ll),Y(-mx),X_(ll),Y(mx),p.ink,1);label(ctx,`${a===1?'lasso':a===0?'ridge (λ/2)':'elastic net, α = '+a.toFixed(2)} paths vs λ (log)`,44,14,p.muted,p);}
+    const wl=cd(lam,1,new Array(p_).fill(0)),we=cd(lam,a,new Array(p_).fill(0)),wr=ridge(lam),sets=[[ols,p.muted,'OLS'],[wr,p.warn,'ridge λ‖w‖²'],[wl,p.acc,'lasso λ‖w‖₁'],[we,p.pos,`elastic net α = ${a.toFixed(2)}`]];
+    {const mx=Math.max(...sets.flatMap(q=>q[0]).map(Math.abs))*1.12,{ctx,w:W,h}=fit(cr),X_=lin(0.4,p_+0.6,40,W-10),Y=lin(-mx,mx,h-22,24);axes(ctx,X_,Y,0.4,p_+0.6,-mx,mx,p,{xt:[...Array(p_)].map((_,i)=>i+1),xf:v=>'x'+v,yt:[-2,-1,0,1,2].filter(v=>Math.abs(v)<mx)});
+     const bw=(X_(2)-X_(1))*0.18;sets.forEach(([w,c],k)=>w.forEach((v,j)=>{const x=X_(j+1)+(k-1.5)*bw;ctx.fillStyle=c;ctx.fillRect(x-bw/2,Math.min(Y(0),Y(v)),bw*0.9,Math.max(1,Math.abs(Y(v)-Y(0))));if(Math.abs(v)<1e-9&&k>=2){ctx.fillStyle=c;ctx.font=`10px ${p.mono}`;ctx.textAlign='center';ctx.fillText('0',x,Y(0)-4);}}));
+     wt.forEach((v,j)=>dot(ctx,X_(j+1),Y(v),3,null,p.ink,1.4));label(ctx,'coefficients at this λ; circles: true w',44,14,p.muted,p);}
+    $('lLeg').innerHTML=sets.map(([,c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('');
+    const zc=w=>w.filter(v=>Math.abs(v)<1e-9).length,res=w=>y.reduce((s,v,i)=>s+(v-dotv(X[i],w))**2,0);
+    $('lRead').innerHTML=`exact zeros: ridge <b>${zc(wr)}</b>, lasso <b class="ok">${zc(wl)}</b>, elastic net <b>${zc(we)}</b> (true model: 4 zeros) &nbsp; corr(x₁, x₂) ≈ ${ff(G[0][1]/Math.sqrt(G[0][0]*G[1][1]))}<br>x₁, x₂ weights: lasso (${ff(wl[0],2)}, ${ff(wl[1],2)}), elastic net (${ff(we[0],2)}, ${ff(we[1],2)}), ridge (${ff(wr[0],2)}, ${ff(wr[1],2)}) &nbsp; residuals: OLS ${ff(res(ols),1)}, lasso ${ff(res(wl),1)}, EN ${ff(res(we),1)}`;
+  }
+  onAny(['lL','lA'],draw);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

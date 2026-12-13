@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Least squares, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on the method of least squares. Drag data points and watch squared residuals, see the orthogonal projection onto the column space in 3D, explore the cost surface and gradient descent, inspect the projection matrix and QR, compare normal equations, QR and SVD on ill-conditioned fits, handle rank deficiency and build the Moore-Penrose pseudoinverse from the SVD.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<style>
+.mats .op{color:var(--muted);font-size:16px}
+.mats .t{display:grid;gap:4px;justify-items:center}
+.mats .t .cap{margin:0}
+</style>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · The Method of Least Squares</div>
+  <h1>Least squares, visualized</h1>
+  <p>Seven live experiments that follow the lecture: fitting data by minimizing squared residuals, the geometry of projection in ℝ³, the cost J(w) and its gradient, the projection matrix and the QR route, what conditioning does to the normal equations, rank-deficient problems, and the Moore–Penrose pseudoinverse from the SVD. Notation follows the slides: X ∈ ℝ<sup>n×p</sup>, y ∈ ℝ<sup>n</sup>, ŵ = (XᵀX)⁻¹Xᵀy, ŷ = Xŵ, e = y − ŷ, P = X(XᵀX)⁻¹Xᵀ.</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#fit">Fitting data</a><a href="#geometry">Geometry</a><a href="#cost">The cost J(w)</a><a href="#projection">Projection and QR</a><a href="#conditioning">Conditioning</a><a href="#rankdef">Rank deficiency</a><a href="#pinv">Pseudoinverse</a>
+</div></nav>
+<main>
+
+<section class="demo" id="fit">
+  <div class="txt">
+    <span class="tag">Problem setup · The error vector</span>
+    <h2>Make the squares as small as possible</h2>
+    <p>Each row of X holds the features of one sample, here (1, x) for a line. With n &gt; p there is generally no exact solution of Xw = y; least squares picks the w that minimizes ‖e‖² = ‖y − Xw‖², the total area of the squares built on the residuals.</p>
+    <p>The default points are the slide's example X = [1 1; 1 2; 1 3], y = (1, 3, 8): XᵀX = [3 6; 6 14], Xᵀy = (12, 31) and ŵ = (−3, 3.5).</p>
+    <p class="try">Try: drag a point and watch the squares and the matrices change. Click empty space to add points; with the quadratic model and only 3 points the fit interpolates and every square vanishes.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvF" style="height:320px" aria-label="Data points, least-squares fit and squared residuals; drag points or click to add"></canvas>
+    <div class="legend"><span><i style="background:var(--ink)"></i>data (drag)</span><span><i style="background:var(--accent)"></i>fit Xŵ</span><span><i style="background:var(--neg)"></i>residuals and their squares</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="fM">model</label><select id="fM"><option value="2">line: w₁ + w₂x</option><option value="3">parabola: w₁ + w₂x + w₃x²</option><option value="4">cubic</option></select></div>
+      <div class="ctl"><label><input type="checkbox" id="fS" checked> show squares</label></div>
+      <button id="fReset">Slide example</button><button id="fDel">Remove last point</button>
+    </div>
+    <div class="mats" id="fMats"></div>
+    <div class="readout" id="fRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="geometry">
+  <div class="txt">
+    <span class="tag">The geometry of the problem</span>
+    <h2>The closest point is the orthogonal projection</h2>
+    <p>All predictions Xw fill the column space C(X), here a plane in ℝ³ spanned by x₁ = (1, 1, 1) and x₂ = (1, 2, 3). The best ŷ = Xŵ is the point of the plane closest to y, so the error e = y − ŷ is orthogonal to the plane.</p>
+    <p>Orthogonal to the plane means orthogonal to every column: x<sub>i</sub>ᵀ(y − Xŵ) = 0, that is Xᵀ(y − Xŵ) = 0, the normal equations XᵀXŵ = Xᵀy. ŷ is the combination ŵ₁x₁ + ŵ₂x₂ of the columns.</p>
+    <p class="try">Try: drag the view to look along the plane: e stands straight up from it. Move y into the plane (y = (2, 3, 4)): the error vanishes.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvG" style="height:340px" aria-label="Column space plane, y, its projection and the error in three dimensions"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>C(X) and columns x₁, x₂</span><span><i style="background:var(--ink)"></i>y</span><span><i style="background:var(--warn)"></i>ŷ = Xŵ</span><span><i style="background:var(--neg)"></i>e = y − ŷ</span><span><i style="background:var(--muted)"></i>ŵ₁x₁ and ŵ₂x₂</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="gy1">y</label><input id="gy1" type="range" min="-2" max="9" step="0.1" value="1"><input id="gy2" type="range" min="-2" max="9" step="0.1" value="3"><input id="gy3" type="range" min="-2" max="9" step="0.1" value="8"></div>
+    </div>
+    <div class="readout" id="gRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="cost">
+  <div class="txt">
+    <span class="tag">The minimization problem · Calculus view</span>
+    <h2>A bowl whose bottom solves the normal equations</h2>
+    <p>J(w) = ‖y − Xw‖² = yᵀy − 2yᵀXw + wᵀXᵀXw is a quadratic in w. Its gradient ∇J = −2Xᵀy + 2XᵀXw vanishes exactly at the normal equations: the calculus route gives the same answer as the geometric one.</p>
+    <p>Because XᵀX is symmetric positive definite (full column rank), the level sets are ellipses around ŵ. The example uses the X of the previous section and its y.</p>
+    <p class="try">Try: click anywhere on the map to pick a w and see its line on the right, then run gradient descent from there.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvJ" style="height:300px" aria-label="Contours of J over w with gradient; click to choose w"></canvas>
+      <canvas id="cvJd" style="height:300px" aria-label="Data with the line for the chosen w"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>ŵ and its line</span><span><i style="background:var(--warn)"></i>chosen w and its line</span><span><i style="background:var(--neg)"></i>−∇J (descent direction)</span><span><i style="background:var(--ink)"></i>gradient descent path</span></div>
+    <div class="controls">
+      <button id="jRun" class="primary">Gradient descent from w</button><button id="jBest">w = ŵ</button>
+    </div>
+    <div class="readout" id="jRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="projection">
+  <div class="txt">
+    <span class="tag">The projection matrix · QR</span>
+    <h2>P = X(XᵀX)⁻¹Xᵀ = QQᵀ</h2>
+    <p>ŷ = X(XᵀX)⁻¹Xᵀy = Py. P is symmetric and idempotent (P² = P); its eigenvalues are 1 (on C(X)) and 0 (on the orthogonal complement), so tr P = p. I − P is also a projector: it gives the residual e = (I − P)y.</p>
+    <p>With a thin QR factorization X = QR, XᵀX = RᵀR and P = QQᵀ. No inverse is needed: ŷ = QQᵀy, and ŵ solves the triangular system Rŵ = Qᵀy by back substitution.</p>
+    <p class="try">Try: change y in the geometry section: P does not move (it depends only on X), while ŷ and e follow y.</p>
+  </div>
+  <div class="stage">
+    <div class="mats" id="pMats"></div>
+    <div class="mats" id="pMats2"></div>
+    <div class="readout" id="pRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="conditioning">
+  <div class="txt">
+    <span class="tag">Numerical practice · Why not invert XᵀX</span>
+    <h2>Normal equations square the condition number</h2>
+    <p>Polynomial fitting on [0, 1] with features 1, t, …, t<sup>d</sup> becomes ill-conditioned fast. The data are exact, y = Xw with w = (1, …, 1), so any error is numerical. The normal equations work with κ(XᵀX) = κ(X)²; QR and the SVD work with X itself.</p>
+    <p>Here n = 40 points, solved three ways in double precision: Cholesky on XᵀX, Householder QR with Rŵ = Qᵀy, and the SVD pseudoinverse. The grey lines show the rough error levels uκ and uκ², with u ≈ 1.1·10⁻¹⁶.</p>
+    <p class="try">Try: degree 8. The normal equations have already lost most digits; QR and the SVD keep about half of them. Above degree 12 the normal equations fail outright.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvC" style="height:300px" aria-label="Relative error of the solution versus polynomial degree for three methods"></canvas>
+    <div class="legend"><span><i style="background:var(--neg)"></i>normal equations (Cholesky)</span><span><i style="background:var(--accent)"></i>Householder QR</span><span><i style="background:var(--pos)"></i>SVD</span><span><i style="background:var(--muted)"></i>uκ(X), uκ(X)²</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="cD">degree d</label><input id="cD" type="range" min="1" max="15" step="1" value="8"><output id="oCD"></output></div>
+    </div>
+    <div class="readout" id="cRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="rankdef">
+  <div class="txt">
+    <span class="tag">When do the normal equations fail?</span>
+    <h2>Infinitely many solutions, one of minimum norm</h2>
+    <p>If the columns of X are linearly dependent, XᵀX is singular: J(w) has a whole valley of minimizers instead of a single bottom. Here x₂ = 2x₁ + δ·d; at δ = 0 every w with w₁ + 2w₂ = c fits equally well.</p>
+    <p>At δ = 0 the pseudoinverse picks ŵ = X⁺y, the point of the valley closest to the origin (where the smallest circle touches it). For small δ &gt; 0, X has full rank: X⁺y equals the normal-equation solution, which runs far along the valley as δ shrinks. A truncated pseudoinverse that drops singular values below 10⁻²σ₁ stays at the minimum-norm point, for almost the same J.</p>
+    <p class="try">Try: lower δ step by step. The exact solution flies off (watch ‖ŵ‖ in the readout) and at δ = 0 the formula breaks; the green point never moves.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvR" style="height:320px" aria-label="Contours of J for nearly collinear columns, with solution set and minimum-norm point"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>level sets of J</span><span><i style="background:var(--warn)"></i>set of minimizers (δ = 0)</span><span><i style="background:var(--pos)"></i>truncated X⁺y and its circle ‖w‖</span><span><i style="background:var(--neg)"></i>normal equations = exact X⁺y (δ &gt; 0)</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="rD">δ = 10^</label><input id="rD" type="range" min="-8" max="0" step="0.1" value="-1"><output id="oRD"></output></div>
+      <div class="ctl"><label><input type="checkbox" id="rZ"> δ = 0 exactly</label></div>
+    </div>
+    <div class="readout" id="rRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="pinv">
+  <div class="txt">
+    <span class="tag">The Moore–Penrose pseudoinverse</span>
+    <h2>X⁺ = VΣ⁺Uᵀ</h2>
+    <p>From X = UΣVᵀ, Σ⁺ inverts the non-zero singular values and leaves the zero ones at zero. X⁺ always exists and is the unique matrix satisfying the four Penrose conditions; ŵ = X⁺y is the minimum-norm least-squares solution. With full column rank, X⁺ = (XᵀX)⁻¹Xᵀ.</p>
+    <p>In floating point, "zero" means below a tolerance. Inverting a tiny singular value amplifies noise; dropping it (a truncated pseudoinverse) trades a little fit for a much smaller solution.</p>
+    <p class="try">Try: the nearly singular matrix with tolerance 10⁻¹⁶ and then 10⁻³: ‖ŵ‖ collapses while the residual barely changes.</p>
+  </div>
+  <div class="stage">
+    <div class="mats" id="xMats"></div>
+    <div class="controls">
+      <div class="ctl"><label for="xP">X</label><select id="xP"><option value="slide">slide example (3 × 2, rank 2)</option><option value="r1">rank 1 (3 × 2)</option><option value="wide">wide (2 × 3)</option><option value="ill">nearly singular (3 × 2)</option></select></div>
+      <div class="ctl"><label for="xT">tolerance = 10^</label><input id="xT" type="range" min="-16" max="0" step="0.5" value="-12"><output id="oXT"></output></div>
+    </div>
+    <div class="tbl-wrap"><table class="rates" id="xTab"></table></div>
+    <div class="readout" id="xRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "The Method of Least Squares" (Numerical Analysis for Machine Learning). All computations run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- fast dense helpers (rows are Float64Array) ---------- */
+const zeros=(m,n)=>[...Array(m)].map(()=>new Float64Array(n));
+const toArr=A=>A.map(r=>Array.from(r));
+function gauss(r,m,n){const A=zeros(m,n);for(const row of A)for(let j=0;j<n;j++)row[j]=r.n();return A;}
+function mmF(A,B){const m=A.length,k=B.length,n=B[0].length,C=zeros(m,n);for(let i=0;i<m;i++){const a=A[i],c=C[i];for(let l=0;l<k;l++){const s=a[l];if(s===0)continue;const b=B[l];for(let j=0;j<n;j++)c[j]+=s*b[j];}}return C;}
+function tF(A){const m=A.length,n=A[0].length,B=zeros(n,m);for(let i=0;i<m;i++){const a=A[i];for(let j=0;j<n;j++)B[j][i]=a[j];}return B;}
+/* orthonormal basis of the columns of Y (m×l) by modified Gram–Schmidt, applied twice */
+function orth(Y){const m=Y.length,l=Y[0].length,C=[...Array(l)].map((_,j)=>Float64Array.from(Y,r=>r[j]));
+  for(let pass=0;pass<2;pass++)for(let j=0;j<l;j++){const b=C[j];for(let i=0;i<j;i++){const a=C[i];let d=0;for(let t=0;t<m;t++)d+=a[t]*b[t];for(let t=0;t<m;t++)b[t]-=d*a[t];}
+    let nr=0;for(let t=0;t<m;t++)nr+=b[t]*b[t];nr=Math.sqrt(nr);if(nr>1e-300)for(let t=0;t<m;t++)b[t]/=nr;}
+  return tF(C);}
+function fro2(A){let s=0;for(const r of A)for(const v of r)s+=v*v;return s;}
+function subF(A,B){return A.map((r,i)=>r.map((v,j)=>v-B[i][j]));}
+/* largest singular value by power iteration on AᵀA */
+function spec(A,it=60){const n=A[0].length;let v=new Float64Array(n).map((_,j)=>Math.sin(1.3*j+1));let s=0;
+  for(let k=0;k<it;k++){const u=A.map(r=>{let t=0;for(let j=0;j<n;j++)t+=r[j]*v[j];return t;});const w=new Float64Array(n);A.forEach((r,i)=>{const a=u[i];for(let j=0;j<n;j++)w[j]+=a*r[j];});
+    let nw=0;for(const x of w)nw+=x*x;nw=Math.sqrt(nw);if(!nw)return 0;s=Math.sqrt(nw);v=w.map(x=>x/nw);}return s;}
+function lgamma(x){const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  if(x<0.5)return Math.log(Math.PI/Math.sin(Math.PI*x))-lgamma(1-x);x-=1;let a=c[0];const t=x+7.5;for(let i=1;i<9;i++)a+=c[i]/(x+i);return 0.5*Math.log(2*Math.PI)+(x+0.5)*Math.log(t)-t+Math.log(a);}
+const sup=e=>{const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','.':'·'};return String(e).split('').map(c=>m[c]||c).join('');};
+const sci=v=>{if(!Number.isFinite(v))return '∞';if(v===0)return '0';const e=Math.floor(Math.log10(Math.abs(v))),m=v/10**e;return e>=-2&&e<5?(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):v.toPrecision(3)):`${m.toFixed(2)}·10${sup(e)}`;};
+function hist(vals,lo,hi,nb){const h=new Array(nb).fill(0),w=(hi-lo)/nb;vals.forEach(v=>{const b=Math.floor((v-lo)/w);if(b>=0&&b<nb)h[b]++;});return h.map(c=>c/(vals.length*w));}
+function bars(ctx,X,Y,h,lo,hi,col){const w=(hi-lo)/h.length;ctx.fillStyle=col;h.forEach((c,i)=>{const x0=X(lo+i*w),x1=X(lo+(i+1)*w);ctx.fillRect(x0,Y(c),Math.max(1,x1-x0-0.6),Y(0)-Y(c));});}
+function paintGray(cv,M,lo=0,hi=1){const {ctx,w,h}=fit(cv),n=M.length,m=M[0].length,off=document.createElement('canvas');off.width=m;off.height=n;
+  const g=off.getContext('2d'),im=g.createImageData(m,n);for(let i=0;i<n;i++)for(let j=0;j<m;j++){const v=Math.round(255*Math.max(0,Math.min(1,(M[i][j]-lo)/(hi-lo)))),o=4*(i*m+j);im.data[o]=im.data[o+1]=im.data[o+2]=v;im.data[o+3]=255;}
+  g.putImageData(im,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(off,0,0,w,h);ctx.strokeStyle=tok('--line');ctx.strokeRect(0.5,0.5,w-1,h-1);}
+</script>
+<script>
+"use strict";
+const ff=(v,d=3)=>{if(!Number.isFinite(v))return String(v);if(Math.abs(v)<5e-13)v=0;const r=Math.round(v);return (v<0?'−':'')+(Math.abs(v-r)<1e-9?String(Math.abs(r)):Math.abs(v)>=1e4||Math.abs(v)<1e-3?Math.abs(v).toExponential(2):Math.abs(v).toFixed(d).replace(/0+$/,''));};
+const vec=v=>'('+v.map(x=>ff(x)).join(', ')+')';
+function heat(M,p,cap){const mx=Math.max(1e-12,...M.flat().map(x=>Number.isFinite(x)?Math.abs(x):0));
+  return `<div class="t"><div class="mat" style="grid-template-columns:repeat(${M[0].length},auto)">${M.flat().map(v=>`<span style="background:${rgba(v<0?p.neg:p.acc,0.06+0.5*Math.min(1,Math.abs(v)/mx))}">${ff(v)}</span>`).join('')}</div><div class="cap">${cap}</div></div>`;}
+const col=v=>v.map(x=>[x]);
+function solve(M,b){const n=M.length,A=M.map((r,i)=>r.concat([b[i]]));for(let c=0;c<n;c++){let pv=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[pv][c]))pv=r;[A[c],A[pv]]=[A[pv],A[c]];if(Math.abs(A[c][c])<1e-300)return null;
+  for(let r=0;r<n;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<=n;k++)A[r][k]-=f*A[c][k];}}return A.map((r,i)=>r[n]/r[i]);}
+function inv(M){const n=M.length;return T(eye(n).map(e=>solve(M,e)));}
+function chol(A){const n=A.length,L=A.map(()=>new Array(n).fill(0));for(let j=0;j<n;j++){let s=A[j][j];for(let k=0;k<j;k++)s-=L[j][k]**2;if(!(s>0))return null;L[j][j]=Math.sqrt(s);for(let i=j+1;i<n;i++){let t=A[i][j];for(let k=0;k<j;k++)t-=L[i][k]*L[j][k];L[i][j]=t/L[j][j];}}return L;}
+function cholSolve(L,b){const n=L.length,y=[],x=[];for(let i=0;i<n;i++){let s=b[i];for(let k=0;k<i;k++)s-=L[i][k]*y[k];y[i]=s/L[i][i];}for(let i=n-1;i>=0;i--){let s=y[i];for(let k=i+1;k<n;k++)s-=L[k][i]*x[k];x[i]=s/L[i][i];}return x;}
+const backSub=(R,b)=>{const n=R.length,x=[];for(let i=n-1;i>=0;i--){let s=b[i];for(let k=i+1;k<n;k++)s-=R[i][k]*x[k];x[i]=s/R[i][i];}return x;};
+function householder(A,y){const m=A.length,n=A[0].length,R=A.map(r=>r.slice()),b=y.slice();for(let k=0;k<n;k++){let nr=0;for(let i=k;i<m;i++)nr+=R[i][k]**2;nr=Math.sqrt(nr);if(!nr)continue;const al=R[k][k]>0?-nr:nr,v=[];for(let i=k;i<m;i++)v.push(R[i][k]);v[0]-=al;
+  const vn=Math.hypot(...v);if(!vn)continue;for(let t=0;t<v.length;t++)v[t]/=vn;for(let j=k;j<n;j++){let s=0;for(let t=0;t<v.length;t++)s+=v[t]*R[k+t][j];for(let t=0;t<v.length;t++)R[k+t][j]-=2*v[t]*s;}let s=0;for(let t=0;t<v.length;t++)s+=v[t]*b[k+t];for(let t=0;t<v.length;t++)b[k+t]-=2*v[t]*s;}
+  return{R:R.slice(0,n).map(r=>r.slice(0,n)),qty:b.slice(0,n)};}
+function pinv(X,tol){const D=svdJ(X),m=X.length,n=X[0].length,Pi=[...Array(n)].map(()=>new Array(m).fill(0));D.S.forEach((s,k)=>{if(s>tol*Math.max(D.S[0],1e-300)&&s>0)for(let i=0;i<n;i++)for(let j=0;j<m;j++)Pi[i][j]+=D.V[k][i]*D.U[k][j]/s;});return{Pi,D};}
+function scene3(cv,st,L){const {ctx,w,h}=fit(cv),pr=proj3(st.yaw,st.pitch),k=Math.min(w,h)/(2.35*L),S=q=>{const r=pr(q);return[w/2+r[0]*k,h/2-r[1]*k];};return{ctx,w,h,S};}
+function arr3(ctx,S,a,b,c,lw,t,p){const A=S(a),B=S(b);if(Math.hypot(B[0]-A[0],B[1]-A[1])<2)return;arrow(ctx,A[0],A[1],B[0],B[1],c,lw);if(t)label(ctx,t,B[0]+5,B[1]-5,c,p);}
+function contour(ctx,G,J,lo,hi,p,N=90){const off=document.createElement('canvas');off.width=off.height=N;const g=off.getContext('2d'),im=g.createImageData(N,N),bg=hex(p.bg),ac=hex(p.acc),ik=hex(p.ink),vals=[];
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++)vals.push(J(lo+(hi-lo)*(j+0.5)/N,hi-(hi-lo)*(i+0.5)/N));const mn=Math.min(...vals),mx=Math.max(...vals);
+  vals.forEach((v,t)=>{const s=Math.sqrt(Math.max(0,(v-mn)/(mx-mn||1)));let c=mix(ac,bg,0.25+0.75*s);if(((s*14)%1)<0.07)c=mix(c,ik,0.3);const o=4*t;im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;});
+  g.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,G.ox,G.oy,G.S,G.S);ctx.strokeStyle=p.line;ctx.strokeRect(G.ox,G.oy,G.S,G.S);}
+/* shared slide example: X = [1 1; 1 2; 1 3], y from the geometry sliders */
+const XS=[[1,1],[1,2],[1,3]];const yS=()=>['gy1','gy2','gy3'].map(i=>+$(i).value);
+const solveLS=(X,y)=>{const G=mm(T(X),X),b=mm(T(X),col(y)).map(r=>r[0]);return{G,b,w:solve(G,b)};};
+
+/* ---------- 1. fitting data ---------- */
+(function(){
+  const cv=$('cvF'),slide=[[1,1],[2,3],[3,8]];let pts=slide.map(q=>q.slice()),drag=-1,V=null;
+  const x0=-0.5,x1=5,y0=-3,y1=11;
+  function draw(){
+    const p=P(),pp=+$('fM').value,X=pts.map(([x])=>[...Array(pp)].map((_,k)=>x**k)),y=pts.map(q=>q[1]),{G,b,w:wNE}=solveLS(X,y);let w=wNE,note='';
+    if(!w||!Number.isFinite(w[0])||pts.length<pp){w=mm(pinv(X,1e-12).Pi,col(y)).map(r=>r[0]);note='XᵀX is singular (n &lt; p or repeated x): showing the minimum-norm solution X⁺y. ';}
+    const f=x=>w.reduce((s,c,k)=>s+c*x**k,0),{ctx,w:W,h:H}=fit(cv),X_=lin(x0,x1,36,W-10),Y_=lin(y0,y1,H-22,10);V={X:X_,Y:Y_,Xi:lin(36,W-10,x0,x1),Yi:lin(H-22,10,y0,y1)};
+    axes(ctx,X_,Y_,x0,x1,y0,y1,p,{xt:[0,1,2,3,4,5],yt:[-2,0,2,4,6,8,10]});
+    const res=pts.map(([x,yy])=>yy-f(x));
+    if($('fS').checked)pts.forEach(([x,yy],i)=>{const e=res[i],side=Math.abs(Y_(0)-Y_(e)),top=Math.min(Y_(yy),Y_(f(x)));ctx.fillStyle=rgba(p.neg,0.16);ctx.fillRect(X_(x),top,side,side);ctx.strokeStyle=rgba(p.neg,0.6);ctx.lineWidth=1;ctx.strokeRect(X_(x),top,side,side);});
+    curve(ctx,X_,Y_,f,x0,x1,p.acc,2.6);pts.forEach(([x,yy],i)=>{seg(ctx,X_(x),Y_(yy),X_(x),Y_(f(x)),p.neg,2);dot(ctx,X_(x),Y_(yy),6,p.ink,p.bg,2);});
+    label(ctx,'drag points, click empty space to add',40,H-28,p.muted,p);
+    const J=res.reduce((s,e)=>s+e*e,0),Xty=mm(T(X),col(y)),Xte=mm(T(X),col(res)).map(r=>r[0]);
+    $('fMats').innerHTML=pts.length<=8?heat(X,p,`X (${pts.length} × ${pp})`)+heat(col(y),p,'y')+'<span class="op">→</span>'+heat(G,p,'XᵀX')+heat(Xty,p,'Xᵀy')+'<span class="op">→</span>'+heat(col(w),p,'ŵ'):heat(G,p,'XᵀX')+heat(Xty,p,'Xᵀy')+heat(col(w),p,'ŵ');
+    const gi=pp===2&&pts.length>=2?inv(G):null;
+    $('fRead').innerHTML=`${note}n = ${pts.length}, p = ${pp} &nbsp; ŵ = <b>${vec(w)}</b> &nbsp; ‖e‖² = J(ŵ) = <b>${ff(J)}</b> (total area of the squares)<br>Xᵀe = ${vec(Xte)} &nbsp; (= 0: the residual is orthogonal to every column)${gi?` &nbsp; (XᵀX)⁻¹ = [${gi.map(r=>r.map(x=>ff(x)).join(' ')).join('; ')}]`:''}`;
+  }
+  const near=(e)=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let bi=-1,bd=14;pts.forEach(([x,y],i)=>{const d=Math.hypot(V.X(x)-mx,V.Y(y)-my);if(d<bd){bd=d;bi=i;}});return{bi,mx,my};};
+  cv.addEventListener('pointerdown',e=>{if(!V)return;const {bi,mx,my}=near(e);if(bi>=0){drag=bi;try{cv.setPointerCapture(e.pointerId);}catch(_){}}else if(pts.length<14){pts.push([+V.Xi(mx).toFixed(2),+V.Yi(my).toFixed(2)]);draw();}});
+  cv.addEventListener('pointermove',e=>{if(drag<0)return;const r=cv.getBoundingClientRect();pts[drag]=[Math.max(x0,Math.min(x1,V.Xi(e.clientX-r.left))),Math.max(y0,Math.min(y1,V.Yi(e.clientY-r.top)))].map(v=>+v.toFixed(2));draw();});
+  const up=()=>{drag=-1;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  onAny(['fM','fS'],draw);$('fReset').addEventListener('click',()=>{pts=slide.map(q=>q.slice());$('fM').value='2';draw();});$('fDel').addEventListener('click',()=>{if(pts.length>1)pts.pop();draw();});
+  redraws.push(draw);
+})();
+
+/* ---------- 2. geometry ---------- */
+(function(){
+  const cv=$('cvG'),st={yaw:-0.55,pitch:0.3};
+  function draw(){
+    const p=P(),y=yS(),{w}=solveLS(XS,y),yh=XS.map(r=>r[0]*w[0]+r[1]*w[1]),e=y.map((v,i)=>v-yh[i]),c1=XS.map(r=>r[0]),c2=XS.map(r=>r[1]);
+    const L=Math.max(5,...y.map(Math.abs),...yh.map(Math.abs))*0.75,{ctx,S,h}=scene3(cv,st,L),O=[0,0,0];
+    ['y₁','y₂','y₃'].forEach((t,j)=>{const a=[0,0,0];a[j]=L*1.1;const A=S(a.map(x=>-x*0.25)),B=S(a);seg(ctx,A[0],A[1],B[0],B[1],p.line,1);label(ctx,t,B[0]+3,B[1]-3,p.muted,p);});
+    const u=c1.map(x=>x/Math.sqrt(3)),v0=c2.map((x,i)=>x-2*c1[i]),vn=Math.hypot(...v0),v=v0.map(x=>x/vn),R=L*0.9;
+    const cs=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,b])=>S([0,1,2].map(i=>R*(a*u[i]+b*v[i])+R*0.5*u[i])));ctx.beginPath();cs.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=rgba(p.acc,0.12);ctx.fill();ctx.strokeStyle=rgba(p.acc,0.6);ctx.lineWidth=1.2;ctx.stroke();label(ctx,'C(X)',cs[0][0]+4,cs[0][1],p.acc,p);
+    const w1=c1.map(x=>x*w[0]),A_=S(w1),B_=S(yh);seg(ctx,A_[0],A_[1],B_[0],B_[1],p.muted,1.2,[4,3]);arr3(ctx,S,O,w1,p.muted,1.6,'ŵ₁x₁',p);
+    arr3(ctx,S,O,c1,p.acc,2.4,'x₁',p);arr3(ctx,S,O,c2,p.acc,2.4,'x₂',p);arr3(ctx,S,O,yh,p.warn,2.8,'ŷ = Xŵ',p);arr3(ctx,S,O,y,p.ink,2.8,'y',p);
+    const Y_=S(y);seg(ctx,B_[0],B_[1],Y_[0],Y_[1],p.neg,2.4,[5,3]);label(ctx,'e',(B_[0]+Y_[0])/2+6,(B_[1]+Y_[1])/2,p.neg,p);label(ctx,'drag to rotate',8,h-8,p.muted,p);
+    const d1=e.reduce((s,x,i)=>s+x*c1[i],0),d2=e.reduce((s,x,i)=>s+x*c2[i],0);
+    $('gRead').innerHTML=`y = ${vec(y)} &nbsp; ŵ = <b>${vec(w)}</b> &nbsp; ŷ = ŵ₁x₁ + ŵ₂x₂ = ${vec(yh)} &nbsp; e = ${vec(e)}, ‖e‖ = ${ff(Math.hypot(...e))}<br>x₁ᵀe = <b class="ok">${ff(d1)}</b>, x₂ᵀe = <b class="ok">${ff(d2)}</b>: e ⊥ C(X), which is the normal equations Xᵀ(y − Xŵ) = 0`;
+    window.lsRedraw&&window.lsRedraw();
+  }
+  dragRotate(cv,st,draw);onAny(['gy1','gy2','gy3'],draw);redraws.push(draw);
+})();
+
+/* ---------- 3. the cost J(w) ---------- */
+(function(){
+  const cl=$('cvJ'),cr=$('cvJd');let wc=[-1,2],path=[],G_=null,raf=null;
+  function draw(){
+    const p=P(),y=yS(),{G,b,w}=solveLS(XS,y),J=(a,c)=>XS.reduce((s,r,i)=>s+(y[i]-r[0]*a-r[1]*c)**2,0),gr=v=>{const Gv=mm(G,col(v)).map(r=>r[0]);return Gv.map((x,i)=>2*x-2*b[i]);};
+    const span=5,lo=-span,hi=span,{ctx,w:W,h:H}=fit(cl),Gr=square(W,H,lo,hi,8),c0=w;G_={Gr,c0};const XX=a=>Gr.X(a-c0[0]),YY=c=>Gr.Y(c-c0[1]);
+    contour(ctx,Gr,(a,c)=>J(a+c0[0],c+c0[1]),lo,hi,p);
+    if(path.length>1){ctx.strokeStyle=p.ink;ctx.lineWidth=1.6;ctx.beginPath();path.forEach((q,i)=>i?ctx.lineTo(XX(q[0]),YY(q[1])):ctx.moveTo(XX(q[0]),YY(q[1])));ctx.stroke();path.forEach(q=>dot(ctx,XX(q[0]),YY(q[1]),2,p.ink));}
+    const g=gr(wc),gn=Math.hypot(...g)||1,L=Math.min(2.5,gn*0.3);arrow(ctx,XX(wc[0]),YY(wc[1]),XX(wc[0]-g[0]/gn*L),YY(wc[1]-g[1]/gn*L),p.neg,2.4);
+    dot(ctx,XX(wc[0]),YY(wc[1]),5.5,p.warn,p.bg,2);dot(ctx,XX(w[0]),YY(w[1]),5.5,p.acc,p.bg,2);label(ctx,'ŵ',XX(w[0])+8,YY(w[1])-6,p.acc,p);
+    label(ctx,`w₁ ∈ [${ff(c0[0]-span)}, ${ff(c0[0]+span)}], w₂ ∈ [${ff(c0[1]-span)}, ${ff(c0[1]+span)}] · click`,Gr.ox+6,Gr.oy+Gr.S-8,p.ink,p);
+    {const {ctx:c2,X,Y}=(()=>{const r=fit(cr);const X=lin(0,4,36,r.w-10),Y=lin(-4,11,r.h-22,10);axes(r.ctx,X,Y,0,4,-4,11,p,{xt:[0,1,2,3,4],yt:[-4,0,4,8]});return{ctx:r.ctx,X,Y};})();
+     curve(c2,X,Y,x=>w[0]+w[1]*x,0,4,p.acc,2.4);curve(c2,X,Y,x=>wc[0]+wc[1]*x,0,4,p.warn,2.2,[6,4]);[1,2,3].forEach((x,i)=>{seg(c2,X(x),Y(y[i]),X(x),Y(wc[0]+wc[1]*x),rgba(p.warn,0.8),1.4);dot(c2,X(x),Y(y[i]),5,p.ink,p.bg,2);});}
+    $('jRead').innerHTML=`chosen w = ${vec(wc)}: J(w) = <b>${ff(J(...wc))}</b>, ∇J = −2Xᵀy + 2XᵀXw = ${vec(g)} &nbsp; at ŵ = ${vec(w)}: J = <b class="ok">${ff(J(...w))}</b>, ∇J = 0<br>J(w) = yᵀy − 2yᵀXw + wᵀXᵀXw with XᵀX = [${G.map(r=>r.map(x=>ff(x)).join(' ')).join('; ')}], eigenvalues ${symEig(G).vals.map(x=>ff(x)).join(', ')} &gt; 0: a bowl${path.length>1?` &nbsp; gradient descent: ${path.length-1} steps, J = ${ff(J(...path[path.length-1]))}`:''}`;
+  }
+  cl.addEventListener('pointerdown',e=>{if(!G_)return;const r=cl.getBoundingClientRect(),a=G_.Gr.Xi(e.clientX-r.left)+G_.c0[0],c=G_.Gr.Yi(e.clientY-r.top)+G_.c0[1];if(raf){clearInterval(raf);raf=null;}wc=[+a.toFixed(2),+c.toFixed(2)];path=[];draw();});
+  $('jBest').addEventListener('click',()=>{if(raf){clearInterval(raf);raf=null;}wc=solveLS(XS,yS()).w;path=[];draw();});
+  $('jRun').addEventListener('click',()=>{if(raf)clearInterval(raf);const {G,b}=solveLS(XS,yS()),eta=1/(2*symEig(G).vals[0]);path=[wc.slice()];let k=0;raf=setInterval(()=>{const v=path[path.length-1],Gv=mm(G,col(v)).map(r=>r[0]),g=Gv.map((x,i)=>2*x-2*b[i]);path.push(v.map((x,i)=>x-eta*g[i]));wc=path[path.length-1];draw();if(++k>=60){clearInterval(raf);raf=null;}},RM?0:60);});
+  window.lsRedraw=()=>{draw();window.drawProj&&window.drawProj();};redraws.push(draw);
+})();
+
+/* ---------- 4. projection matrix and QR ---------- */
+(function(){
+  function draw(){
+    const p=P(),y=yS(),Xt=T(XS),Gi=inv(mm(Xt,XS)),Pm=mm(mm(XS,Gi),Xt),P2=mm(Pm,Pm),IP=add(eye(3),Pm,-1),Q=toArr(orth(XS)),R=mm(T(Q),XS),QQ=mm(Q,T(Q));
+    const yh=mm(Pm,col(y)).map(r=>r[0]),e=mm(IP,col(y)).map(r=>r[0]),qty=mm(T(Q),col(y)).map(r=>r[0]),w=backSub(R,qty),ev=symEig(Pm).vals;
+    $('pMats').innerHTML=heat(Pm,p,'P = X(XᵀX)⁻¹Xᵀ')+heat(P2,p,'P² = P')+heat(IP,p,'I − P')+'<span class="op">·y →</span>'+heat(col(yh),p,'ŷ = Py')+heat(col(e),p,'e = (I − P)y');
+    $('pMats2').innerHTML=heat(Q,p,'Q (orthonormal columns)')+heat(R,p,'R (upper triangular)')+heat(QQ,p,'QQᵀ = P')+'<span class="op">⇒</span>'+heat(col(qty),p,'Qᵀy')+heat(col(w),p,'ŵ from Rŵ = Qᵀy');
+    const dP=Math.max(...P2.flat().map((x,i)=>Math.abs(x-Pm.flat()[i]))),dQ=Math.max(...QQ.flat().map((x,i)=>Math.abs(x-Pm.flat()[i])));
+    $('pRead').innerHTML=`‖P² − P‖ = ${dP.toExponential(1)}, P symmetric, eigenvalues ${ev.map(x=>ff(x)).join(', ')}, tr P = ${ff(Pm[0][0]+Pm[1][1]+Pm[2][2])} = p &nbsp; ‖QQᵀ − P‖ = ${dQ.toExponential(1)}<br>QᵀQ = I₂ but QQᵀ ≠ I₃ (rank 2) &nbsp; ŷᵀe = ${ff(yh.reduce((s,v,i)=>s+v*e[i],0))} &nbsp; back substitution on R gives ŵ = ${vec(w)}, no inverse of XᵀX needed`;
+  }
+  window.drawProj=draw;redraws.push(draw);
+})();
+
+/* ---------- 5. conditioning ---------- */
+(function(){
+  const cv=$('cvC'),n=40,ts=[...Array(n)].map((_,i)=>i/(n-1)),u=1.1e-16;
+  const res=[...Array(15)].map((_,k)=>{const d=k+1,X=ts.map(t=>[...Array(d+1)].map((_,j)=>t**j)),wt=new Array(d+1).fill(1),y=X.map(r=>r.reduce((s,v)=>s+v,0)),err=w=>w&&w.every(Number.isFinite)?Math.hypot(...w.map(x=>x-1))/Math.sqrt(d+1):Infinity;
+    const G=mm(T(X),X),b=mm(T(X),col(y)).map(r=>r[0]),L=chol(G),wN=L?cholSolve(L,b):solve(G,b),H=householder(X,y),wQ=backSub(H.R,H.qty),D=svdJ(X),wS=[...Array(d+1)].map((_,i)=>D.S.reduce((s,sg,k2)=>s+D.V[k2][i]*D.U[k2].reduce((a,uu,j)=>a+uu*y[j],0)/sg,0));
+    return{d,kap:D.S[0]/D.S[D.S.length-1],eN:err(wN),eQ:err(wQ),eS:err(wS),chol:!!L};});
+  function draw(){
+    const d=show('cD','oCD',0),p=P(),{ctx,w,h}=fit(cv),X=lin(0.5,15.5,44,w-10),Y=lin(-17,2,h-22,10),lg=v=>Number.isFinite(v)?Math.max(-17,Math.min(2,Math.log10(Math.max(v,1e-17)))):2;
+    axes(ctx,X,Y,0.5,15.5,-17,2,p,{xt:[1,3,5,7,9,11,13,15],yt:[-16,-12,-8,-4,0],yf:v=>'1e'+v});
+    [[r=>u*r.kap,p.muted,[4,3]],[r=>u*r.kap**2,p.muted,[2,3]]].forEach(([g,c,ds])=>{ctx.strokeStyle=c;ctx.lineWidth=1.4;ctx.setLineDash(ds);ctx.beginPath();res.forEach((r,i)=>i?ctx.lineTo(X(r.d),Y(lg(g(r)))):ctx.moveTo(X(r.d),Y(lg(g(r)))));ctx.stroke();ctx.setLineDash([]);});
+    [['eN',p.neg],['eQ',p.acc],['eS',p.pos]].forEach(([k,c])=>{ctx.strokeStyle=c;ctx.lineWidth=2.4;ctx.beginPath();res.forEach((r,i)=>i?ctx.lineTo(X(r.d),Y(lg(r[k]))):ctx.moveTo(X(r.d),Y(lg(r[k]))));ctx.stroke();res.forEach(r=>dot(ctx,X(r.d),Y(lg(r[k])),r.d===d?5:2.6,c));});
+    seg(ctx,X(d),Y(-17),X(d),Y(2),p.ink,1);label(ctx,'relative error of ŵ vs degree (log scale)',48,14,p.muted,p);
+    const r=res[d-1];
+    $('cRead').innerHTML=`degree ${d} (p = ${d+1}): κ(X) = <b>${r.kap.toExponential(2)}</b>, κ(XᵀX) = κ(X)² = ${(r.kap**2).toExponential(2)}<br>relative error: normal equations <b class="bad">${Number.isFinite(r.eN)?r.eN.toExponential(1):'failed'}</b>${r.chol?'':' (Cholesky broke down: XᵀX is numerically not positive definite)'} &nbsp; QR <b>${r.eQ.toExponential(1)}</b> &nbsp; SVD <b class="ok">${r.eS.toExponential(1)}</b>`;
+  }
+  onAny(['cD'],draw);redraws.push(draw);
+})();
+
+/* ---------- 6. rank deficiency ---------- */
+(function(){
+  const cv=$('cvR'),x1=[1,2,3,4],dv=[0.5,-1,1,-0.5],y=[1,2,2,5];
+  function draw(){
+    const z=$('rZ').checked,ld=+$('rD').value,dl=z?0:10**ld,p=P();$('oRD').textContent=z?'(δ = 0)':ld.toFixed(1);
+    const X=x1.map((v,i)=>[v,2*v+dl*dv[i]]),{G,b,w:wNE}=solveLS(X,y),J=(a,c)=>X.reduce((s,r,i)=>s+(y[i]-r[0]*a-r[1]*c)**2,0),pv=pinv(X,1e-12),wP=mm(pv.Pi,col(y)).map(r=>r[0]),wT=mm(pinv(X,1e-2).Pi,col(y)).map(r=>r[0]),D=pv.D,kG=(D.S[0]/D.S[1])**2;
+    const lo=-1.6,hi=1.6,{ctx,w,h}=fit(cv),Gr=square(w,h,lo,hi,8);contour(ctx,Gr,J,lo,hi,p);
+    const cst=x1.reduce((s,v,i)=>s+v*y[i],0)/x1.reduce((s,v)=>s+v*v,0);clipRect(ctx,Gr.ox,Gr.oy,Gr.S,Gr.S,()=>{
+      seg(ctx,Gr.X(lo),Gr.Y((cst-lo)/2),Gr.X(hi),Gr.Y((cst-hi)/2),z?p.warn:rgba(p.warn,0.85),z?2.6:1.8,z?[]:[5,4]);
+      const rr=Math.hypot(...wT);ctx.strokeStyle=p.pos;ctx.lineWidth=1.6;ctx.setLineDash([4,3]);ctx.beginPath();ctx.arc(Gr.X(0),Gr.Y(0),rr*Gr.S/(hi-lo),0,7);ctx.stroke();ctx.setLineDash([]);
+      seg(ctx,Gr.X(lo),Gr.Y(0),Gr.X(hi),Gr.Y(0),rgba(p.ink,0.3),1);seg(ctx,Gr.X(0),Gr.Y(lo),Gr.X(0),Gr.Y(hi),rgba(p.ink,0.3),1);
+      dot(ctx,Gr.X(wT[0]),Gr.Y(wT[1]),6,p.pos,p.bg,2);label(ctx,'truncated X⁺y',Gr.X(wT[0])+8,Gr.Y(wT[1])-6,p.pos,p);if(z)label(ctx,'= X⁺y',Gr.X(wT[0])+8,Gr.Y(wT[1])+10,p.pos,p);
+      if(wNE&&wNE.every(Number.isFinite)){dot(ctx,Gr.X(wNE[0]),Gr.Y(wNE[1]),6,p.neg,p.bg,2);label(ctx,'(XᵀX)⁻¹Xᵀy',Gr.X(wNE[0])+8,Gr.Y(wNE[1])+14,p.neg,p);}});
+    const inWin=wNE&&wNE.every(v=>Number.isFinite(v)&&Math.abs(v)<hi);
+    $('rRead').innerHTML=`σ(X) = ${D.S.map(s=>s.toExponential(2)).join(', ')} &nbsp; κ(XᵀX) = <b class="${kG>1e12?'bad':''}">${Number.isFinite(kG)?kG.toExponential(1):'∞'}</b><br>normal equations: ${wNE&&wNE.every(Number.isFinite)&&!z?`ŵ = ${vec(wNE)}${inWin?'':' (outside the window)'}, ‖ŵ‖ = ${ff(Math.hypot(...wNE))}`:'<b class="bad">XᵀX singular: no solution from the formula</b>'} &nbsp; exact X⁺y = ${vec(wP)} (‖·‖ = ${ff(Math.hypot(...wP))})<br>truncated X⁺y (σ below 10⁻²σ₁ dropped) = <b class="ok">${vec(wT)}</b>, ‖·‖ = ${ff(Math.hypot(...wT))}, J = ${ff(J(...wT))} against J = ${ff(J(...wP))} for the exact solution${z?' — at δ = 0 both are the minimum-norm point of the line of minimizers':''}`;
+  }
+  onAny(['rD','rZ'],draw);redraws.push(draw);
+})();
+
+/* ---------- 7. pseudoinverse ---------- */
+(function(){
+  const M={slide:{X:XS,y:[1,3,8]},r1:{X:[[1,2],[2,4],[3,6]],y:[1,3,8]},wide:{X:[[1,1,1],[1,2,3]],y:[1,2]},ill:{X:[[1,1],[1,1.0001],[1,0.9999]],y:[1,3,8]}};
+  function draw(){
+    const k=$('xP').value,{X,y}=M[k],lt=+$('xT').value,tol=10**lt,p=P();$('oXT').textContent=lt.toFixed(1);
+    const {Pi,D}=pinv(X,tol),m=X.length,n=X[0].length,Sp=D.S.map(s=>s>tol*D.S[0]&&s>0?1/s:0),w=mm(Pi,col(y)).map(r=>r[0]),r=y.map((v,i)=>v-X[i].reduce((s,x,j)=>s+x*w[j],0));
+    const U=T(D.U),V=T(D.V),Sg=D.S.map((s,i)=>D.S.map((_,j)=>i===j?s:0)),SgP=Sp.map((s,i)=>Sp.map((_,j)=>i===j?s:0));
+    $('xMats').innerHTML=heat(X,p,`X (${m} × ${n})`)+'<span class="op">=</span>'+heat(U,p,'U')+heat(Sg,p,'Σ')+heat(D.V,p,'Vᵀ')+'<span class="op">⇒</span>'+heat(V,p,'V')+heat(SgP,p,'Σ⁺')+heat(D.U,p,'Uᵀ')+'<span class="op">=</span>'+heat(Pi,p,`X⁺ (${n} × ${m})`);
+    const c=[mm(mm(X,Pi),X),mm(mm(Pi,X),Pi)],XP=mm(X,Pi),PX=mm(Pi,X),dif=(A,B)=>Math.max(...A.flat().map((x,i)=>Math.abs(x-B.flat()[i])));
+    const rows=[['XX⁺X = X',dif(c[0],X)],['X⁺XX⁺ = X⁺',dif(c[1],Pi)],['(XX⁺)ᵀ = XX⁺ (projector onto C(X))',dif(T(XP),XP)],['(X⁺X)ᵀ = X⁺X (projector onto the row space)',dif(T(PX),PX)]];
+    $('xTab').innerHTML='<tr><th>Penrose condition</th><th class="num">max deviation</th></tr>'+rows.map(([t,v])=>`<tr><td>${t}</td><td class="num" style="color:var(${v<1e-8?'--pos':'--neg'})">${v.toExponential(1)}</td></tr>`).join('');
+    const rank=Sp.filter(x=>x>0).length,full=rank===n&&m>=n;let cmp='';if(full){const NE=mm(inv(mm(T(X),X)),T(X));cmp=` &nbsp; full column rank: ‖X⁺ − (XᵀX)⁻¹Xᵀ‖ = ${dif(NE,Pi).toExponential(1)}`;}
+    $('xRead').innerHTML=`σ = ${D.S.map(s=>s.toExponential(3)).join(', ')} &nbsp; kept: ${rank} (σ &gt; ${tol.toExponential(0)}·σ₁)${cmp}<br>y = ${vec(y)}: ŵ = X⁺y = <b>${vec(w)}</b>, ‖ŵ‖ = <b>${ff(Math.hypot(...w))}</b>, residual ‖y − Xŵ‖ = <b>${ff(Math.hypot(...r))}</b>`;
+  }
+  onAny(['xP','xT'],draw);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

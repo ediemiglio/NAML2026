@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kernel methods, visualized</title>
+<meta name="claude:search" content="Interactive companion to a lecture on kernel methods for least squares. Lift data with feature maps, separate a circle with a plane, compare kernel and explicit feature costs, test Gram matrices for positive semi-definiteness, follow the representer theorem, tune bandwidth and regularization in kernel ridge regression, compute leave-one-out error, compare solvers and run conjugate gradient.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: companion to the Gradient Descent lecture, same system as the Neural Networks page.
+   Beamer-blue accent, cool grey neutrals, red = violation/divergence, teal = accepted/optimum.
+   Layout: sticky chip nav, one section per concept: text column + live canvas. */
+:root{
+  --bg:#f4f5fa; --surface:#ffffff; --ink:#1b1c2e; --muted:#5b5e78; --line:#dadced;
+  --accent:#3333b2; --accent-soft:#e7e7f8; --neg:#c23b3b; --pos:#11847a; --warn:#b7791f;
+  --display:"IBM Plex Serif", Georgia, serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+    --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11121c; --surface:#1a1b29; --ink:#e7e8f3; --muted:#9a9cb8; --line:#2e3046;
+  --accent:#8f8fff; --accent-soft:#25264a; --neg:#ff7b72; --pos:#3cc9b6; --warn:#e3a94b;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+header.top{max-width:1180px;margin:0 auto;padding:40px 20px 18px}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px;text-wrap:balance}
+header.top p{max-width:68ch;color:var(--muted);margin:0}
+nav.chips{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.chips .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:8px;overflow-x:auto}
+nav.chips a{flex:none;font-size:13.5px;color:var(--ink);text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+nav.chips a:hover,nav.chips a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+main{max-width:1180px;margin:0 auto;padding:10px 20px 60px;display:grid;gap:26px}
+section.demo{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;scroll-margin-top:64px}
+@media (max-width:860px){section.demo{grid-template-columns:1fr}}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h2{font-family:var(--display);font-weight:600;font-size:23px;line-height:1.2;margin:10px 0 8px;text-wrap:balance}
+.txt p{margin:0 0 10px;font-size:15px}
+.txt .try{font-size:14px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px}
+.stage{display:grid;gap:12px;min-width:0}
+canvas{width:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:8px;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}
+.ctl label{color:var(--muted);white-space:nowrap}
+.ctl output{font-family:var(--mono);font-size:13px;min-width:4.5ch;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--accent);width:120px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{font:inherit;font-size:14px;font-weight:500;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--surface)}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.readout{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.6}
+.readout b{color:var(--ink);font-weight:500}
+.readout .ok{color:var(--pos)} .readout .bad{color:var(--neg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.math{font-family:var(--mono);font-size:13.5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+.legend label input{accent-color:var(--accent);margin:0}
+.tbl-wrap{overflow-x:auto}
+table.rates{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.rates th,table.rates td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rates th{font-weight:600;color:var(--muted);font-size:12.5px}
+table.rates td.num{font-family:var(--mono);font-size:13px;text-align:right;white-space:nowrap}
+table.rates th.num{text-align:right}
+table.rates td.f{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.rates tr.best td.num{color:var(--pos);font-weight:600}
+table.rates i.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.cap{font-size:12.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;text-align:center}
+.bars{display:grid;gap:7px;font-size:13.5px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 7ch;align-items:center;gap:10px}
+.bar .tr{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .fill{height:100%}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.mats{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;font-family:var(--mono);font-size:13px}
+.mat{display:inline-grid;gap:3px;vertical-align:middle}
+.mat span{padding:3px 7px;border-radius:4px;text-align:right;min-width:6ch;font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+</style>
+</head>
+<body>
+<style>
+.mats .op{color:var(--muted);font-size:16px}
+.mats .t{display:grid;gap:4px;justify-items:center}
+.mats .t .cap{margin:0}
+</style>
+<header class="top">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div class="kicker">Numerical Analysis for Machine Learning · Kernel Methods for Least Squares</div>
+  <h1>Kernel methods, visualized</h1>
+  <p>Ten live experiments that follow the lecture, from feature maps to kernel ridge regression and how to solve it. Notation follows the slides: feature map φ, Gram matrix K = ΦΦᵀ with eigenvalues μ<sub>i</sub>, regularization λ, dual coefficients α = (K + λI)⁻¹y, hat matrix H<sub>λ</sub> = K(K + λI)⁻¹. The 11 data points are read off the figure on slide 3; they reproduce the slides' numbers.</p>
+</header>
+<nav class="chips" aria-label="Sections"><div class="in">
+  <a href="#lift">Feature maps</a><a href="#circle">Circle to plane</a><a href="#trick">Kernel trick</a><a href="#valid">Valid kernels</a>
+  <a href="#represent">Representer theorem</a><a href="#krr">σ and λ</a><a href="#smoother">Smoother and LOO</a><a href="#solve">Which solver</a><a href="#cg">Conjugate gradient</a><a href="#example">Worked example</a>
+</div></nav>
+<main>
+
+<section class="demo" id="lift">
+  <div class="txt">
+    <span class="tag">Motivation · Feature maps</span>
+    <h2>Linear in the features, curved in x</h2>
+    <p>The best straight line through these points is almost flat. Keep least squares but change the features: with φ(x) = (1, x, x²)ᵀ the model w₀ + w₁x + w₂x² is still linear in w.</p>
+    <p>On the right each point is lifted to (x, x², y). Least squares in the lifted space fits a plane; the data lie on the parabolic surface s = x², and cutting it with the plane gives the quadratic curve.</p>
+    <p class="try">Try: switch to features (1, x): the plane can no longer tilt along x², and the fit collapses to the flat line. Drag the 3D view to rotate it.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvF" style="height:300px" aria-label="Data with linear and quadratic least-squares fits"></canvas>
+      <canvas id="cvF3" style="height:300px" aria-label="Lifted data and fitted plane in three dimensions"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--ink)"></i>data</span><span><i style="background:var(--neg)"></i>least-squares line</span><span><i style="background:var(--pos)"></i>fit with chosen features</span><span><i style="background:var(--accent)"></i>fitted plane</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="fM">features φ(x)</label><select id="fM"><option value="2">(1, x, x²)</option><option value="1">(1, x)</option></select></div>
+    </div>
+    <div class="readout" id="fRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="circle">
+  <div class="txt">
+    <span class="tag">Geometric view · Homogeneous quadratic map</span>
+    <h2>A circle becomes a plane</h2>
+    <p>With φ(x) = (x₁², x₂², √2x₁x₂)ᵀ the circle x₁² + x₂² = c is 1·φ₁ + 1·φ₂ + 0·φ₃ = c: a plane in feature space. Points that no line can separate in ℝ² are separated by a plane after the lift.</p>
+    <p>The 3D view plots x₁, x₂ and x₁² + x₂² = φ₁ + φ₂. Inner points sit low on the paraboloid, outer points high, and the green plane at height c cuts between them.</p>
+    <p class="try">Try: move c. Every value between the two groups separates them perfectly; outside that range the readout counts the errors.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvO" style="height:300px" aria-label="Two classes in the plane with a circular boundary"></canvas>
+      <canvas id="cvO3" style="height:300px" aria-label="Lifted points with a separating plane"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>inner class</span><span><i style="background:var(--neg)"></i>outer class</span><span><i style="background:var(--pos)"></i>circle x₁² + x₂² = c, plane at height c</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="oC">c</label><input id="oC" type="range" min="0.1" max="4" step="0.05" value="1"><output id="oOC"></output></div>
+      <button id="oNew">New sample</button>
+    </div>
+    <div class="readout" id="oRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="trick">
+  <div class="txt">
+    <span class="tag">The kernel trick · Counting the operations</span>
+    <h2>The inner product without the features</h2>
+    <p>Many algorithms, ridge regression included, need only inner products φ(x)ᵀφ(z). A kernel returns that number directly: K(x, z) = (xᵀz + c)<sup>q</sup> costs O(p), while the explicit map has D = C(p + q, q) entries.</p>
+    <p>Below the bars, both routes are evaluated on two points of ℝ², with the √2 factors that make φ(x)ᵀφ(z) = K(x, z) hold exactly.</p>
+    <p class="try">Try: p = 100, q = 5 gives D ≈ 9.7·10⁷ features against about 203 flops for the kernel.</p>
+  </div>
+  <div class="stage">
+    <div class="bars" id="tBars"></div>
+    <div class="controls">
+      <div class="ctl"><label for="tP">p (input dimension)</label><input id="tP" type="range" min="1" max="300" step="1" value="100"><output id="oTP"></output></div>
+      <div class="ctl"><label for="tQ">degree q</label><input id="tQ" type="range" min="1" max="8" step="1" value="2"><output id="oTQ"></output></div>
+    </div>
+    <div class="readout" id="tRead"></div>
+    <div class="controls">
+      <div class="ctl"><label for="tK">kernel on ℝ²</label><select id="tK"><option value="h">(xᵀz)², φ ∈ ℝ³</option><option value="i">(xᵀz + 1)², φ ∈ ℝ⁶</option></select></div>
+      <div class="ctl"><label for="tx1">x</label><input id="tx1" type="range" min="-2" max="2" step="0.1" value="1"><input id="tx2" type="range" min="-2" max="2" step="0.1" value="1"></div>
+      <div class="ctl"><label for="tz1">z</label><input id="tz1" type="range" min="-2" max="2" step="0.1" value="1"><input id="tz2" type="range" min="-2" max="2" step="0.1" value="0"></div>
+    </div>
+    <div class="readout" id="tRead2"></div>
+  </div>
+</section>
+
+<section class="demo" id="valid">
+  <div class="txt">
+    <span class="tag">Which functions are valid kernels?</span>
+    <h2>Every Gram matrix must be PSD</h2>
+    <p>Mercer / Moore–Aronszajn: K is an inner product φ(x)ᵀφ(z) for some feature map exactly when it is symmetric and every Gram matrix [K(x<sub>i</sub>, x<sub>j</sub>)] is positive semi-definite.</p>
+    <p>Sums, positive multiples, products and exp of kernels are kernels. The "sigmoid" similarity tanh(xᵀz − 1) is not: s(0, 0) = tanh(−1) &lt; 0, while K(x, x) = ‖φ(x)‖² ≥ 0.</p>
+    <p class="try">Try: pick the sigmoid with the origin included. A negative eigenvalue appears; for the true kernels the smallest eigenvalue never goes below zero, whatever the sample.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <div class="mats" id="vMat" style="justify-content:center"></div>
+      <canvas id="cvV" style="height:280px" aria-label="Eigenvalues of the Gram matrix"></canvas>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label for="vK">function</label><select id="vK"><option value="g">Gaussian, σ = 1</option><option value="p">polynomial (xᵀz + 1)²</option><option value="sum">Gaussian + polynomial</option><option value="prod">Gaussian × polynomial</option><option value="s" selected>sigmoid tanh(xᵀz − 1)</option></select></div>
+      <div class="ctl"><label for="vN">points n</label><input id="vN" type="range" min="2" max="8" step="1" value="5"><output id="oVN"></output></div>
+      <div class="ctl"><label><input type="checkbox" id="vO" checked> include the origin</label></div>
+      <button id="vNew">New points</button>
+    </div>
+    <div class="readout" id="vRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="represent">
+  <div class="txt">
+    <span class="tag">Representer theorem · Proof by projection</span>
+    <h2>Only the part in span{φ(x<sub>i</sub>)} counts</h2>
+    <p>The slide's example: ℋ = ℝ³, φ(x₁) = (1, 0, 0)ᵀ, φ(x₂) = (1, 1, 0)ᵀ, so S is the plane w₃ = 0. Any w splits as w<sub>∥</sub> + w<sub>⊥</sub>.</p>
+    <p>Predictions on the training points do not see w<sub>⊥</sub>, and ‖w‖² = ‖w<sub>∥</sub>‖² + ‖w<sub>⊥</sub>‖². So J(w) = J(w<sub>∥</sub>) + λ‖w<sub>⊥</sub>‖²: for λ &gt; 0 the minimizer lies in S and w* = Σα<sub>i</sub>φ(x<sub>i</sub>).</p>
+    <p class="try">Try: the default w = (2, 3, 2) gives α = (−1, 3). Then raise w₃: the error term does not move, only the penalty grows. Set λ = 0 and the penalty on w<sub>⊥</sub> disappears too.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvP" style="height:320px" aria-label="Orthogonal decomposition of w onto the span of the features"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>S = span{φ(x₁), φ(x₂)}</span><span><i style="background:var(--ink)"></i>w</span><span><i style="background:var(--pos)"></i>w<sub>∥</sub></span><span><i style="background:var(--neg)"></i>w<sub>⊥</sub></span><span><i style="background:var(--warn)"></i>minimizer w*</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="pw1">w</label><input id="pw1" type="range" min="-3" max="4" step="0.1" value="2"><input id="pw2" type="range" min="-3" max="4" step="0.1" value="3"><input id="pw3" type="range" min="-3" max="3" step="0.1" value="2"></div>
+      <div class="ctl"><label for="pL">λ</label><input id="pL" type="range" min="0" max="3" step="0.05" value="1"><output id="oPL"></output></div>
+      <button id="pStar">w = w*</button>
+    </div>
+    <div class="readout" id="pRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="krr">
+  <div class="txt">
+    <span class="tag">Kernel ridge regression · Two knobs</span>
+    <h2>The bandwidth σ and the regularization λ</h2>
+    <p>The fit is a sum of n scaled bumps, f̂(x) = Σα<sub>i</sub>K(x<sub>i</sub>, x), with α = (K + λI)⁻¹y. σ sets the width of each bump: a point influences f̂ only within about 2–3σ. λ is the price of large coefficients.</p>
+    <p>Below, the spectrum: the eigenvalues μ<sub>i</sub> of K decay fast, and ŷ keeps the i-th eigencomponent with filter factor μ<sub>i</sub>/(μ<sub>i</sub> + λ). Their sum is df = tr H<sub>λ</sub>; κ(K + λI) = (μ₁ + λ)/(μ<sub>n</sub> + λ).</p>
+    <p class="try">Try the presets from slides 35–40. A small training error does not mean a good fit: σ = 0.15 and λ = 10⁻⁴ both overfit.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvK" style="height:300px" aria-label="Kernel ridge regression fit as a sum of bumps"></canvas>
+    <div class="legend"><span><i style="background:var(--ink)"></i>data</span><span><i style="background:var(--muted)"></i>quadratic trend (reference)</span><span><i style="background:var(--line)"></i>bumps α<sub>i</sub>K(x<sub>i</sub>, ·)</span><span><i style="background:var(--accent)"></i>f̂</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="kT">kernel</label><select id="kT"><option value="g">Gaussian</option><option value="p">polynomial (xz + 1)^q</option></select></div>
+      <div class="ctl" id="kSw"><label for="kS">σ = 10^</label><input id="kS" type="range" min="-1.3" max="0.7" step="0.01" value="-0.222"><output id="oKS"></output></div>
+      <div class="ctl" id="kQw" style="display:none"><label for="kQ">q</label><input id="kQ" type="range" min="1" max="10" step="1" value="2"><output id="oKQ"></output></div>
+      <div class="ctl"><label for="kL">λ = 10^</label><input id="kL" type="range" min="-6" max="2" step="0.05" value="-1"><output id="oKL"></output></div>
+      <div class="ctl"><label><input type="checkbox" id="kB" checked> bumps</label></div>
+    </div>
+    <div class="controls" id="kPre"></div>
+    <div class="two">
+      <canvas id="cvKe" style="height:220px" aria-label="Eigenvalues of K and the value of lambda"></canvas>
+      <canvas id="cvKf" style="height:220px" aria-label="Filter factors"></canvas>
+    </div>
+    <div class="readout" id="kRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="smoother">
+  <div class="txt">
+    <span class="tag">Linear smoothers · Leave-one-out for free</span>
+    <h2>Each fitted value is a weighted average</h2>
+    <p>ŷ = H<sub>λ</sub>y with H<sub>λ</sub> = K(K + λI)⁻¹ independent of y, so ŷ<sub>i</sub> = Σ<sub>j</sub>(H<sub>λ</sub>)<sub>ij</sub>y<sub>j</sub>. The left panel shows row i: which observations make up ŷ<sub>i</sub>. The weights can be negative.</p>
+    <p>From the eigendecomposition, the leave-one-out residuals cost nothing extra: y<sub>i</sub> − f̂<sup>(−i)</sup>(x<sub>i</sub>) = (y<sub>i</sub> − ŷ<sub>i</sub>)/(1 − (H<sub>λ</sub>)<sub>ii</sub>). The right panel sweeps λ for the σ of the section above.</p>
+    <p class="try">Try: pick a point at the edge and compare small and large λ. Then press the button to move λ to the LOO minimum.</p>
+  </div>
+  <div class="stage">
+    <div class="two">
+      <canvas id="cvH" style="height:280px" aria-label="Row of the hat matrix as weights"></canvas>
+      <canvas id="cvHc" style="height:280px" aria-label="Training and leave-one-out error versus lambda"></canvas>
+    </div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>weights (H<sub>λ</sub>)<sub>ij</sub></span><span><i style="background:var(--neg)"></i>LOO RMSE</span><span><i style="background:var(--muted)"></i>training RMSE</span><span><i style="background:var(--pos)"></i>df / n</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="hI">point i</label><input id="hI" type="range" min="1" max="11" step="1" value="6"><output id="oHI"></output></div>
+      <button id="hBest">λ = LOO minimum</button>
+    </div>
+    <div class="readout" id="hRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="solve">
+  <div class="txt">
+    <span class="tag">Numerical aspects · Choosing a solver</span>
+    <h2>Cholesky, eigendecomposition or CG?</h2>
+    <p>K + λI is SPD. For one λ the default is Cholesky, about n³/3 flops; never form the inverse. For a grid of N<sub>λ</sub> values, one eigendecomposition (≈ 9n³) makes each new λ cost O(n²). The break-even is N<sub>λ</sub> ≈ 27.</p>
+    <p>For large n the n × n matrix itself is the problem (8n² bytes). Conjugate gradient needs only products with K + λI, computed by blocks, and about ½√κ ln(2/ε) iterations of 2n² flops each.</p>
+    <p class="try">Try: n = 1000 with N<sub>λ</sub> = 50 and 200 (the slide's table), then n = 10⁵ with κ = 100.</p>
+  </div>
+  <div class="stage">
+    <div class="bars" id="sBars"></div>
+    <div class="controls">
+      <div class="ctl"><label for="sN">n = 10^</label><input id="sN" type="range" min="2" max="6" step="0.05" value="3"><output id="oSN"></output></div>
+      <div class="ctl"><label for="sL">N<sub>λ</sub></label><input id="sL" type="range" min="1" max="300" step="1" value="50"><output id="oSL"></output></div>
+      <div class="ctl"><label for="sK">κ = 10^</label><input id="sK" type="range" min="0" max="8" step="0.1" value="2"><output id="oSK"></output></div>
+    </div>
+    <div class="readout" id="sRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="cg">
+  <div class="txt">
+    <span class="tag">Scaling up · Conjugate gradient</span>
+    <h2>Iterations depend on √κ, not on n</h2>
+    <p>CG solves (K + λI)α = y using one product Ap<sub>k</sub> per step. Its error in the A-norm obeys ‖α − α<sub>k</sub>‖<sub>A</sub> ≤ 2((√κ − 1)/(√κ + 1))<sup>k</sup>‖α − α₀‖<sub>A</sub>.</p>
+    <p>Here CG runs in your browser on n = 120 points with a Gaussian kernel. Since κ ≤ 1 + μ₁/λ, a tiny λ makes κ huge and CG slow: regularization helps the statistics and the solver.</p>
+    <p class="try">Try: lower λ from 10⁻¹ to 10⁻⁵ and watch the iteration count grow. The real curve is usually well below the bound.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvC" style="height:300px" aria-label="Conjugate gradient error versus iteration"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>‖α − α<sub>k</sub>‖<sub>A</sub>/‖α‖<sub>A</sub></span><span><i style="background:var(--muted)"></i>bound 2((√κ − 1)/(√κ + 1))<sup>k</sup></span><span><i style="background:var(--neg)"></i>tolerance 10⁻⁶</span></div>
+    <div class="controls">
+      <div class="ctl"><label for="cL">λ = 10^</label><input id="cL" type="range" min="-6" max="1" step="0.05" value="-1"><output id="oCL"></output></div>
+      <div class="ctl"><label for="cS">σ</label><input id="cS" type="range" min="0.1" max="1.5" step="0.05" value="0.6"><output id="oCS"></output></div>
+    </div>
+    <div class="readout" id="cRead"></div>
+  </div>
+</section>
+
+<section class="demo" id="example">
+  <div class="txt">
+    <span class="tag">Worked example · Polynomial kernel</span>
+    <h2>Three points, solved by hand</h2>
+    <p>x = (−1, 0, 1), K(x, z) = (xz + 1)², targets y = (1, 0, 1) from y = x². The Gram matrix is [4 1 0; 1 1 1; 0 1 4]. Expanding the kernel reveals φ(x) = (x², √2x, 1)ᵀ, and ΦΦᵀ gives the same matrix.</p>
+    <p>Solve (K + λI)α = y, then f̂(x) = Σα<sub>i</sub>K(x<sub>i</sub>, x) = wᵀφ(x) with w = Φᵀα. At λ = 1, α = ¼(1, −1, 1) and f̂(x) = ¼ + ½x²; at λ = 0 the fit interpolates, f̂(x) = x².</p>
+    <p class="try">Try: drag λ from 0 to 5 and watch the parabola shrink toward zero, with df falling from 3.</p>
+  </div>
+  <div class="stage">
+    <canvas id="cvX" style="height:280px" aria-label="Kernel ridge fit of three points"></canvas>
+    <div class="mats" id="xMats"></div>
+    <div class="controls">
+      <div class="ctl"><label for="xL">λ</label><input id="xL" type="range" min="0" max="5" step="0.05" value="1"><output id="oXL"></output></div>
+    </div>
+    <div class="readout" id="xRead"></div>
+  </div>
+</section>
+
+</main>
+<footer>Companion page to the slides "Kernel Methods for Least Squares: Beyond Linearity" (Numerical Analysis for Machine Learning). All computations run in your browser.</footer>
+<script>
+"use strict";
+/* ---------- shared helpers (same system as the Gradient Descent page) ---------- */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function P(){return {bg:tok('--surface'),page:tok('--bg'),ink:tok('--ink'),muted:tok('--muted'),line:tok('--line'),acc:tok('--accent'),neg:tok('--neg'),pos:tok('--pos'),warn:tok('--warn'),soft:tok('--accent-soft'),mono:tok('--mono'),body:tok('--body')};}
+function fit(cv){
+  const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+  const W=Math.max(10,Math.round(r.width*d)), H=Math.max(10,Math.round(r.height*d));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  return {ctx,w:r.width,h:r.height};
+}
+function lin(a0,a1,b0,b1){return v=>b0+(v-a0)*(b1-b0)/(a1-a0);}
+function hex(c){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');return[0,2,4].map(i=>parseInt(c.substr(i,2),16));}
+function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+function mixc(a,b,t){return 'rgb('+mix(hex(a),hex(b),Math.max(0,Math.min(1,t))).map(Math.round).join(',')+')';}
+function rgba(c,a){const v=hex(c);return `rgba(${v[0]},${v[1]},${v[2]},${a})`;}
+const fmt=(v,d=2)=>(Number.isFinite(v)?v.toFixed(d):String(v));
+const redraws=[];
+function onAny(ids,fn){ids.forEach(id=>{const e=$(id);e.addEventListener('input',fn);e.addEventListener('change',fn);});}
+function show(id,oid,d=2){const v=+$(id).value;$(oid).textContent=v.toFixed(d);return v;}
+function axes(ctx,X,Y,x0,x1,y0,y1,p,opt={}){
+  ctx.strokeStyle=p.line;ctx.lineWidth=1;ctx.font=`11px ${p.mono}`;ctx.fillStyle=p.muted;
+  (opt.xt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(t),Y(y0));ctx.lineTo(X(t),Y(y1));ctx.stroke();ctx.textAlign='center';ctx.fillText(opt.xf?opt.xf(t):t,X(t),Y(y0)+14);});
+  (opt.yt||[]).forEach(t=>{ctx.beginPath();ctx.moveTo(X(x0),Y(t));ctx.lineTo(X(x1),Y(t));ctx.stroke();ctx.textAlign='right';ctx.fillText(opt.yf?opt.yf(t):t,X(x0)-5,Y(t)+4);});
+  ctx.strokeStyle=p.muted;ctx.beginPath();
+  if(x0<=0&&x1>=0){ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(0),Y(y1));}
+  if(y0<=0&&y1>=0){ctx.moveTo(X(x0),Y(0));ctx.lineTo(X(x1),Y(0));}
+  ctx.stroke();
+}
+function curve(ctx,X,Y,f,x0,x1,col,w=2,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();let first=true;const n=400;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=f(x);if(!Number.isFinite(y)){first=true;continue;}const py=Y(y);if(first){ctx.moveTo(X(x),py);first=false;}else ctx.lineTo(X(x),py);}ctx.stroke();ctx.setLineDash([]);}
+function dot(ctx,x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function seg(ctx,x0,y0,x1,y1,col,w=1.5,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.setLineDash([]);}
+function arrow(ctx,x0,y0,x1,y1,col,w=2.2){seg(ctx,x0,y0,x1,y1,col,w);const a=Math.atan2(y1-y0,x1-x0),L=9;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-L*Math.cos(a-0.4),y1-L*Math.sin(a-0.4));ctx.lineTo(x1-L*Math.cos(a+0.4),y1-L*Math.sin(a+0.4));ctx.closePath();ctx.fill();}
+function label(ctx,t,x,y,col,p,align='left'){ctx.fillStyle=col;ctx.font=`12px ${p.mono}`;ctx.textAlign=align;ctx.fillText(t,x,y);}
+/* equal-aspect square plotting region */
+function square(w,h,lo,hi,pad=12){const S=Math.min(w,h)-2*pad,ox=(w-S)/2,oy=(h-S)/2;return{S,ox,oy,X:lin(lo,hi,ox,ox+S),Y:lin(lo,hi,oy+S,oy),Xi:lin(ox,ox+S,lo,hi),Yi:lin(oy+S,oy,lo,hi)};}
+function clipRect(ctx,x,y,w,h,fn){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();fn();ctx.restore();}
+/* seeded random numbers */
+function RNG(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};
+  const n=()=>{let x=0;while(!x)x=u();return Math.sqrt(-2*Math.log(x))*Math.cos(2*Math.PI*u());};return{u,n};}
+/* ---------- linear algebra ---------- */
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mm=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const eye=n=>[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>+(i===j)));
+const add=(A,B,b=1)=>A.map((r,i)=>r.map((v,j)=>v+b*B[i][j]));
+const frob=A=>Math.sqrt(A.reduce((s,r)=>s+r.reduce((t,v)=>t+v*v,0),0));
+const norm1=A=>Math.max(...A[0].map((_,j)=>A.reduce((s,r)=>s+Math.abs(r[j]),0)));
+const normInf=A=>Math.max(...A.map(r=>r.reduce((s,v)=>s+Math.abs(v),0)));
+const normMax=A=>Math.max(...A.map(r=>Math.max(...r.map(Math.abs))));
+/* symmetric eigenproblem, cyclic Jacobi; values descending, vecs[i] = i-th eigenvector */
+function symEig(S0){const n=S0.length,S=S0.map(r=>r.slice()),V=eye(n);
+  for(let sw=0;sw<100;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=S[p][q]**2;if(off<1e-300)break;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){if(S[p][q]===0)continue;
+      const th=(S[q][q]-S[p][p])/(2*S[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const a=S[k][p],b=S[k][q];S[k][p]=c*a-s*b;S[k][q]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=S[p][k],b=S[q][k];S[p][k]=c*a-s*b;S[q][k]=s*a+c*b;}
+      for(let k=0;k<n;k++){const a=V[k][p],b=V[k][q];V[k][p]=c*a-s*b;V[k][q]=s*a+c*b;}}}
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b][b]-S[a][a]);
+  return{vals:idx.map(i=>S[i][i]),vecs:idx.map(i=>V.map(r=>r[i]))};}
+/* SVD by one-sided (Hestenes) Jacobi: accurate small singular values.
+   Returns U[j], V[j] = j-th singular vectors (arrays), S descending, j < min(m,n). */
+function svdJ(A0){let A=A0,m=A.length,n=A[0].length;const tr=m<n;if(tr){A=T(A);[m,n]=[n,m];}
+  const C=[],V=[];for(let j=0;j<n;j++){const c=new Float64Array(m);for(let i=0;i<m;i++)c[i]=A[i][j];C.push(c);const v=new Float64Array(n);v[j]=1;V.push(v);}
+  for(let sw=0;sw<80;sw++){let rot=0;
+    for(let p=0;p<n-1;p++)for(let q=p+1;q<n;q++){const x=C[p],y=C[q];let a=0,b=0,c=0;for(let i=0;i<m;i++){a+=x[i]*x[i];b+=y[i]*y[i];c+=x[i]*y[i];}
+      if(c===0||Math.abs(c)<=1e-15*Math.sqrt(a*b))continue;rot++;
+      const z=(b-a)/(2*c),t=Math.sign(z||1)/(Math.abs(z)+Math.sqrt(1+z*z)),cs=1/Math.sqrt(1+t*t),sn=cs*t;
+      for(let i=0;i<m;i++){const u=x[i],w=y[i];x[i]=cs*u-sn*w;y[i]=sn*u+cs*w;}
+      const vp=V[p],vq=V[q];for(let i=0;i<n;i++){const u=vp[i],w=vq[i];vp[i]=cs*u-sn*w;vq[i]=sn*u+cs*w;}}
+    if(!rot)break;}
+  const S=C.map(c=>{let s=0;for(const v of c)s+=v*v;return Math.sqrt(s);});
+  const idx=[...Array(n).keys()].sort((a,b)=>S[b]-S[a]);
+  const Ss=idx.map(j=>S[j]),Us=idx.map(j=>Array.from(C[j],v=>S[j]>0?v/S[j]:0)),Vs=idx.map(j=>Array.from(V[j]));
+  return tr?{U:Vs,S:Ss,V:Us}:{U:Us,S:Ss,V:Vs};}
+const sv=A=>svdJ(A).S;
+/* rank-k reconstruction from an svdJ result */
+function lowRank(D,k,m,n){const B=[...Array(m)].map(()=>new Array(n).fill(0));for(let j=0;j<k;j++){const s=D.S[j],u=D.U[j],v=D.V[j];for(let i=0;i<m;i++){const a=s*u[i];if(a)for(let l=0;l<n;l++)B[i][l]+=a*v[l];}}return B;}
+/* simple orthographic 3D view with drag rotation */
+function proj3(yaw,pitch){const ca=Math.cos(yaw),sa=Math.sin(yaw),cb=Math.cos(pitch),sb=Math.sin(pitch);
+  return q=>{const x=ca*q[0]-sa*q[1],y=sa*q[0]+ca*q[1];return[x,q[2]*cb-y*sb,q[2]*sb+y*cb];};}
+function dragRotate(cv,st,redraw){let last=null;
+  cv.addEventListener('pointerdown',e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+  cv.addEventListener('pointermove',e=>{if(!last)return;st.yaw+=(e.clientX-last[0])*0.01;st.pitch=Math.max(-1.45,Math.min(1.45,st.pitch+(e.clientY-last[1])*0.01));last=[e.clientX,e.clientY];redraw();});
+  const up=()=>{last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);}
+</script>
+<script>
+"use strict";
+/* ---------- page helpers ---------- */
+const ff=(v,d=2)=>{if(Math.abs(v)<5e-13)v=0;return (v<0?'−':'')+(Number.isInteger(+v.toFixed(8))?Math.abs(Math.round(v)):Math.abs(v).toFixed(d));};
+const vec=v=>'('+v.map(x=>ff(x,3)).join(', ')+')';
+const mat=M=>'['+M.map(r=>r.map(x=>ff(x,3)).join(' ')).join('; ')+']';
+const sup=e=>{const m={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};return String(e).split('').map(c=>m[c]||c).join('');};
+const sci=v=>{if(!Number.isFinite(v))return '∞';if(v===0)return '0';const e=Math.floor(Math.log10(Math.abs(v))),m=v/10**e;return Math.abs(e)<4?(Math.abs(v)>=100?Math.round(v).toLocaleString('en-US'):v.toPrecision(3)):`${m.toFixed(2)}·10${sup(e)}`;};
+function heat(M,p,cap){const mx=Math.max(1e-9,...M.flat().map(Math.abs));
+  return `<div class="t"><div class="mat" style="grid-template-columns:repeat(${M[0].length},auto)">${M.flat().map(v=>`<span style="background:${rgba(v<0?p.neg:p.acc,0.06+0.5*Math.abs(v)/mx)}">${ff(v)}</span>`).join('')}</div><div class="cap">${cap}</div></div>`;}
+function scene3(cv,st,L){const {ctx,w,h}=fit(cv),pr=proj3(st.yaw,st.pitch),k=Math.min(w,h)/(2.35*L),S=q=>{const r=pr(q);return[w/2+r[0]*k,h/2-r[1]*k];};return{ctx,w,h,S};}
+function arr3(ctx,S,a,b,col,lw,t,p){const A=S(a),B=S(b);if(Math.hypot(B[0]-A[0],B[1]-A[1])<2)return;arrow(ctx,A[0],A[1],B[0],B[1],col,lw);if(t)label(ctx,t,B[0]+5,B[1]-5,col,p);}
+function quad3(ctx,S,c,col,a=0.14){const q=c.map(S);ctx.beginPath();q.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));ctx.closePath();ctx.fillStyle=rgba(col,a);ctx.fill();ctx.strokeStyle=rgba(col,0.7);ctx.lineWidth=1.3;ctx.stroke();}
+function line3(ctx,S,a,b,col,lw=1,dash=[]){const A=S(a),B=S(b);seg(ctx,A[0],A[1],B[0],B[1],col,lw,dash);}
+function chol(A){const n=A.length,L=A.map(()=>new Array(n).fill(0));for(let j=0;j<n;j++){let s=A[j][j];for(let k=0;k<j;k++)s-=L[j][k]**2;if(!(s>0))return null;L[j][j]=Math.sqrt(s);for(let i=j+1;i<n;i++){let t=A[i][j];for(let k=0;k<j;k++)t-=L[i][k]*L[j][k];L[i][j]=t/L[j][j];}}return L;}
+function cholSolve(L,b){const n=L.length,y=new Array(n),x=new Array(n);for(let i=0;i<n;i++){let s=b[i];for(let k=0;k<i;k++)s-=L[i][k]*y[k];y[i]=s/L[i][i];}for(let i=n-1;i>=0;i--){let s=y[i];for(let k=i+1;k<n;k++)s-=L[k][i]*x[k];x[i]=s/L[i][i];}return x;}
+function lsq(Phi,y){const G=mm(T(Phi),Phi),r=mm(T(Phi),y.map(v=>[v])).map(r=>r[0]);return cholSolve(chol(G),r);}
+/* data of slide 3 (read off the figure) */
+const XD=[-2.31,-1.86,-1.35,-0.95,-0.62,0,0.48,0.89,1.45,1.82,2.29],YD=[2,1.04,0.14,-0.29,-0.32,-0.23,-0.32,0.14,0.43,0.87,2.03],ND=11;
+const TR=(()=>{const w=lsq(XD.map(x=>[1,x,x*x]),YD);return x=>w[0]+w[1]*x+w[2]*x*x;})();
+function plot1(cv,p,yl=[-1,2.6],xr=2.7){const {ctx,w,h}=fit(cv),X=lin(-xr,xr,10,w-10),Y=lin(yl[0],yl[1],h-12,10);
+  seg(ctx,X(-xr),Y(0),X(xr),Y(0),p.muted,1);seg(ctx,X(0),Y(yl[0]),X(0),Y(yl[1]),p.muted,1);label(ctx,'x',X(xr)-10,Y(0)-6,p.muted,p);label(ctx,'y',X(0)+6,Y(yl[1])+10,p.muted,p);return{ctx,w,h,X,Y};}
+
+/* ---------- 1. feature maps ---------- */
+(function(){
+  const cv=$('cvF'),c3=$('cvF3'),st={yaw:-0.6,pitch:0.32};
+  function draw(){
+    const deg=+$('fM').value,p=P(),wl=lsq(XD.map(x=>[1,x]),YD),w=deg===2?lsq(XD.map(x=>[1,x,x*x]),YD):wl.concat(0),f=x=>w[0]+w[1]*x+w[2]*x*x,fl=x=>wl[0]+wl[1]*x;
+    {const {ctx,X,Y}=plot1(cv,p);curve(ctx,X,Y,fl,-2.7,2.7,p.neg,2,[6,4]);curve(ctx,X,Y,f,-2.7,2.7,p.pos,2.6);XD.forEach((x,i)=>dot(ctx,X(x),Y(YD[i]),4,p.ink));}
+    {const N=q=>[q[0]/2.4,(q[1]/5.6)*2-1,(q[2]-0.85)/1.3],{ctx,S,h}=scene3(c3,st,1.35),Sn=q=>S(N(q));
+     line3(ctx,Sn,[-2.6,0,-0.5],[2.6,0,-0.5],p.line,1);line3(ctx,Sn,[0,0,-0.5],[0,5.6,-0.5],p.line,1);line3(ctx,Sn,[0,0,-0.5],[0,0,2.3],p.line,1);
+     label(ctx,'x',Sn([2.6,0,-0.5])[0]+4,Sn([2.6,0,-0.5])[1],p.muted,p);label(ctx,'x²',Sn([0,5.6,-0.5])[0]+4,Sn([0,5.6,-0.5])[1],p.muted,p);label(ctx,'y',Sn([0,0,2.3])[0]+4,Sn([0,0,2.3])[1],p.muted,p);
+     const pl=(x,s)=>[x,s,w[0]+w[1]*x+w[2]*s];
+     for(let i=0;i<=6;i++){const x=-2.4+0.8*i;line3(ctx,Sn,pl(x,0),pl(x,5.6),rgba(p.acc,0.35),1);const s=5.6*i/6;line3(ctx,Sn,pl(-2.4,s),pl(2.4,s),rgba(p.acc,0.35),1);}
+     quad3(ctx,Sn,[pl(-2.4,0),pl(2.4,0),pl(2.4,5.6),pl(-2.4,5.6)],p.acc,0.08);
+     ctx.strokeStyle=rgba(p.muted,0.6);ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.beginPath();for(let i=0;i<=60;i++){const x=-2.36+4.72*i/60,q=Sn([x,x*x,-0.5]);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();ctx.setLineDash([]);
+     ctx.strokeStyle=p.pos;ctx.lineWidth=2.6;ctx.beginPath();for(let i=0;i<=80;i++){const x=-2.36+4.72*i/80,q=Sn([x,x*x,f(x)]);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();
+     XD.forEach((x,i)=>{const a=Sn([x,x*x,YD[i]]),b=Sn([x,x*x,-0.5]);seg(ctx,a[0],a[1],b[0],b[1],rgba(p.muted,0.4),1);dot(ctx,a[0],a[1],3.8,p.ink);});
+     label(ctx,'lifted (x, x², y) · drag',8,h-8,p.muted,p);}
+    const rm=g=>Math.sqrt(XD.reduce((s,x,i)=>s+(g(x)-YD[i])**2,0)/ND);
+    $('fRead').innerHTML=`least-squares line: y ≈ ${ff(wl[0],3)} + ${ff(wl[1],3)}x, RMSE <b class="bad">${rm(fl).toFixed(3)}</b><br>${deg===2?`quadratic features: y ≈ ${ff(w[0],3)} + ${ff(w[1],3)}x + ${ff(w[2],3)}x², RMSE <b class="ok">${rm(f).toFixed(3)}</b> &nbsp; (still a linear least-squares problem in w)`:'with features (1, x) the plane cannot use the x² direction: same fit as the line'}`;
+  }
+  dragRotate(c3,st,draw);onAny(['fM'],draw);redraws.push(draw);
+})();
+
+/* ---------- 2. circle to plane ---------- */
+(function(){
+  const cv=$('cvO'),c3=$('cvO3'),st={yaw:-0.7,pitch:0.3};let seed=8,pts=[];
+  function gen(){const r=RNG(seed);pts=[];for(let i=0;i<22;i++){const a=r.u()*6.283,ra=0.85*Math.sqrt(r.u());pts.push([ra*Math.cos(a),ra*Math.sin(a),0]);}for(let i=0;i<26;i++){const a=r.u()*6.283,ra=1.25+0.75*r.u();pts.push([ra*Math.cos(a),ra*Math.sin(a),1]);}}
+  function draw(){
+    const c=show('oC','oOC'),p=P(),col=k=>k?p.neg:p.acc;
+    {const {ctx,w,h}=fit(cv),G=square(w,h,-2.2,2.2,10);seg(ctx,G.X(-2.2),G.Y(0),G.X(2.2),G.Y(0),p.muted,1);seg(ctx,G.X(0),G.Y(-2.2),G.X(0),G.Y(2.2),p.muted,1);
+     ctx.strokeStyle=p.pos;ctx.lineWidth=2.2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.arc(G.X(0),G.Y(0),Math.sqrt(c)*G.S/4.4,0,7);ctx.stroke();ctx.setLineDash([]);
+     pts.forEach(q=>dot(ctx,G.X(q[0]),G.Y(q[1]),3.6,col(q[2])));label(ctx,'x₁, x₂: no separating line',G.ox+4,G.oy+14,p.muted,p);}
+    {const N=q=>[q[0]/2,q[1]/2,q[2]/2.2-0.9],{ctx,S,h}=scene3(c3,st,1.25),Sn=q=>S(N(q));
+     for(let i=0;i<=8;i++){const a=i/8*Math.PI;ctx.strokeStyle=rgba(p.muted,0.35);ctx.lineWidth=1;ctx.beginPath();for(let j=-20;j<=20;j++){const r=2*j/20,q=Sn([r*Math.cos(a),r*Math.sin(a),r*r]);j>-20?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.stroke();}
+     const under=pts.filter(q=>q[0]**2+q[1]**2<c),over=pts.filter(q=>q[0]**2+q[1]**2>=c);
+     under.forEach(q=>{const a=Sn([q[0],q[1],q[0]**2+q[1]**2]);dot(ctx,a[0],a[1],3.4,col(q[2]));});
+     quad3(ctx,Sn,[[-2,-2,c],[2,-2,c],[2,2,c],[-2,2,c]],p.pos,0.18);
+     over.forEach(q=>{const a=Sn([q[0],q[1],q[0]**2+q[1]**2]);dot(ctx,a[0],a[1],3.4,col(q[2]));});
+     label(ctx,'(x₁, x₂, x₁² + x₂²) · drag',8,h-8,p.muted,p);}
+    const err=pts.filter(q=>(q[0]**2+q[1]**2>=c)!==(q[2]===1)).length,ri=Math.max(...pts.filter(q=>!q[2]).map(q=>q[0]**2+q[1]**2)),ro=Math.min(...pts.filter(q=>q[2]).map(q=>q[0]**2+q[1]**2));
+    $('oRead').innerHTML=`plane φ₁ + φ₂ = ${c.toFixed(2)} (circle of radius ${Math.sqrt(c).toFixed(2)}): <b class="${err?'bad':'ok'}">${err?err+' points on the wrong side':'perfect separation'}</b><br>any c in (${ri.toFixed(2)}, ${ro.toFixed(2)}) separates this sample`;
+  }
+  dragRotate(c3,st,draw);onAny(['oC'],draw);$('oNew').addEventListener('click',()=>{seed++;gen();draw();});gen();redraws.push(draw);
+})();
+
+/* ---------- 3. kernel trick ---------- */
+(function(){
+  const binom=(n,k)=>{let r=1;for(let i=1;i<=k;i++)r=r*(n-k+i)/i;return r;};
+  function draw(){
+    const p=show('tP','oTP',0),q=show('tQ','oTQ',0),kf=2*p-1+1+Math.ceil(Math.log2(q))+(q===1?0:0),D=binom(p+q,q),ex=4*D-1,mx=Math.log10(Math.max(ex,kf))+0.3;
+    const b=(n,v,c)=>`<div class="bar"><span>${n}</span><div class="tr"><div class="fill" style="width:${100*Math.log10(Math.max(1,v))/mx}%;background:${c}"></div></div><span class="v">${sci(v)}</span></div>`;
+    $('tBars').innerHTML=b('kernel (xᵀz + c)<sup>q</sup>',kf,'var(--pos)')+b(`explicit φ, D = ${sci(D)}`,ex,'var(--neg)')+`<div class="cap" style="text-align:left">flops, log scale</div>`;
+    $('tRead').innerHTML=`kernel: p multiplications + (p − 1) additions for xᵀz, 1 addition, ${Math.ceil(Math.log2(q))} multiplications for the power: <b class="ok">${sci(kf)} flops</b><br>explicit map: D = C(p + q, q) = ${sci(D)} features, ≈ 2D to build φ(x), φ(z) and 2D − 1 for the product: <b class="bad">${sci(ex)} flops</b>, ${sci(ex/kf)}× more`;
+    const k=$('tK').value,x=[+$('tx1').value,+$('tx2').value],z=[+$('tz1').value,+$('tz2').value],r2=Math.SQRT2;
+    const phi=k==='h'?v=>[v[0]**2,v[1]**2,r2*v[0]*v[1]]:v=>[1,r2*v[0],r2*v[1],v[0]**2,v[1]**2,r2*v[0]*v[1]];
+    const s=x[0]*z[0]+x[1]*z[1],K=k==='h'?s*s:(s+1)**2,fx=phi(x),fz=phi(z),ip=fx.reduce((a,v,i)=>a+v*fz[i],0);
+    $('tRead2').innerHTML=`x = ${vec(x)}, z = ${vec(z)} &nbsp; kernel route: xᵀz = ${ff(s)}, K = ${k==='h'?'(xᵀz)²':'(xᵀz + 1)²'} = <b>${ff(K,4)}</b><br>explicit route: φ(x) = ${vec(fx)}, φ(z) = ${vec(fz)}, φ(x)ᵀφ(z) = <b class="ok">${ff(ip,4)}</b>`;
+  }
+  onAny(['tP','tQ','tK','tx1','tx2','tz1','tz2'],draw);redraws.push(draw);
+})();
+
+/* ---------- 4. valid kernels ---------- */
+(function(){
+  const cv=$('cvV');let seed=4;
+  const g=(x,z)=>Math.exp(-((x[0]-z[0])**2+(x[1]-z[1])**2)/2),pl=(x,z)=>(x[0]*z[0]+x[1]*z[1]+1)**2;
+  const KF={g,p:pl,sum:(x,z)=>g(x,z)+pl(x,z),prod:(x,z)=>g(x,z)*pl(x,z),s:(x,z)=>Math.tanh(x[0]*z[0]+x[1]*z[1]-1)};
+  function draw(){
+    const n=show('vN','oVN',0),p=P(),r=RNG(seed),X=[...Array(n)].map(()=>[r.n(),r.n()].map(v=>Math.round(v*10)/10));if($('vO').checked)X[0]=[0,0];
+    const k=KF[$('vK').value],K=X.map(a=>X.map(b=>k(a,b))),E=symEig(K),mn=E.vals[n-1],psd=mn>-1e-10;
+    $('vMat').innerHTML=heat(K,p,'Gram matrix [K(x<sub>i</sub>, x<sub>j</sub>)]');
+    const {ctx,w,h}=fit(cv),top=Math.max(...E.vals,0.1)*1.1,bot=Math.min(0,mn)*1.3-0.05,X1=lin(0.4,n+0.6,40,w-10),Y=lin(bot,top,h-22,12);
+    const yt=[];const st=top-bot>20?10:top-bot>6?2:top-bot>2?0.5:0.25;for(let v=Math.ceil(bot/st)*st;v<=top;v+=st)yt.push(+v.toFixed(2));
+    axes(ctx,X1,Y,0.4,n+0.6,bot,top,p,{xt:[...Array(n)].map((_,i)=>i+1),yt});
+    E.vals.forEach((v,i)=>{ctx.fillStyle=v<-1e-10?p.neg:p.acc;const y0=Y(0),y1=Y(v);ctx.fillRect(X1(i+1)-10,Math.min(y0,y1),20,Math.abs(y1-y0)||1);});
+    label(ctx,'eigenvalues of the Gram matrix',44,12,p.muted,p);
+    $('vRead').innerHTML=`points: ${X.map(vec).join(' ')}<br>symmetric: <b class="ok">yes</b> &nbsp; smallest eigenvalue <b class="${psd?'ok':'bad'}">${mn.toExponential(2)}</b> &nbsp; ${psd?'Gram matrix is PSD for this sample':'<b class="bad">not PSD: this function is not a kernel</b>'}${$('vK').value==='s'&&$('vO').checked?` &nbsp; K(0, 0) = tanh(−1) = ${Math.tanh(-1).toFixed(3)} &lt; 0`:''}`;
+  }
+  onAny(['vK','vN','vO'],draw);$('vNew').addEventListener('click',()=>{seed++;draw();});redraws.push(draw);
+})();
+
+/* ---------- 5. representer theorem ---------- */
+(function(){
+  const cv=$('cvP'),st={yaw:-0.9,pitch:0.4},f1=[1,0,0],f2=[1,1,0],yv=[1,2],d3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  let wst=null;
+  function draw(){
+    const w=['pw1','pw2','pw3'].map(i=>+$(i).value),lam=show('pL','oPL'),p=P();
+    const wp=[w[0],w[1],0],wo=[0,0,w[2]],al=[wp[0]-wp[1],wp[1]];
+    const J=v=>{const e=[d3(v,f1)-yv[0],d3(v,f2)-yv[1]];return e[0]**2+e[1]**2+lam*d3(v,v);};
+    const K=[[1,1],[1,2]],A=[[K[0][0]+lam,K[0][1]],[K[1][0],K[1][1]+lam]],det=A[0][0]*A[1][1]-A[0][1]*A[1][0];
+    let as=null;if(Math.abs(det)>1e-12)as=[(A[1][1]*yv[0]-A[0][1]*yv[1])/det,(-A[1][0]*yv[0]+A[0][0]*yv[1])/det];
+    wst=as?[as[0]+as[1],as[1],0]:null;
+    const {ctx,S,h}=scene3(cv,st,3.6),O=[0,0,0];
+    [[4,0,0,'e₁'],[0,4,0,'e₂'],[0,0,3.5,'e₃']].forEach(q=>{line3(ctx,S,O,q.slice(0,3),p.line,1);const b=S(q.slice(0,3));label(ctx,q[3],b[0]+3,b[1]-3,p.muted,p);});
+    quad3(ctx,S,[[-3,-3,0],[4,-3,0],[4,4,0],[-3,4,0]],p.acc,0.1);
+    arr3(ctx,S,O,f1,p.acc,2.4,'φ(x₁)',p);arr3(ctx,S,O,f2,p.acc,2.4,'φ(x₂)',p);
+    line3(ctx,S,wp,w,p.neg,2,[5,4]);arr3(ctx,S,O,wp,p.pos,2.6,'w∥',p);arr3(ctx,S,wp,w,p.neg,2.4,'w⊥',p);arr3(ctx,S,O,w,p.ink,2.8,'w',p);
+    if(wst){const q=S(wst);dot(ctx,q[0],q[1],6,p.warn,p.bg,2);label(ctx,'w*',q[0]+8,q[1]+12,p.warn,p);}
+    label(ctx,'ℋ = ℝ³, S = plane w₃ = 0 · drag',8,h-8,p.muted,p);
+    $('pRead').innerHTML=`w∥ = ${vec(wp)} = ${ff(al[0])}·φ(x₁) + ${ff(al[1])}·φ(x₂), so α = ${vec(al)} &nbsp; w⊥ = ${vec(wo)}<br>⟨w, φ(x₁)⟩ = ${ff(d3(w,f1))} = ⟨w∥, φ(x₁)⟩ &nbsp; ⟨w, φ(x₂)⟩ = ${ff(d3(w,f2))} = ⟨w∥, φ(x₂)⟩ &nbsp; ‖w‖² = ${ff(d3(w,w))} = ${ff(d3(wp,wp))} + ${ff(d3(wo,wo))}<br>with y = (1, 2), λ = ${lam.toFixed(2)}: J(w) = <b>${J(w).toFixed(3)}</b> = J(w∥) + λ‖w⊥‖² = ${J(wp).toFixed(3)} + ${(lam*d3(wo,wo)).toFixed(3)} &nbsp; ${wst?`minimizer w* = Φᵀα* = ${vec(wst)}, α* = (K + λI)⁻¹y = ${vec(as)}, J(w*) = ${J(wst).toFixed(3)}`:''}${lam===0?' &nbsp; <b class="bad">λ = 0: w⊥ is free, the minimizer is not unique</b>':''}`;
+  }
+  dragRotate(cv,st,draw);onAny(['pw1','pw2','pw3','pL'],draw);
+  $('pStar').addEventListener('click',()=>{if(wst)wst.forEach((v,i)=>{$('pw'+(i+1)).step='any';$('pw'+(i+1)).value=v;});draw();});redraws.push(draw);
+})();
+
+/* ---------- 6. KRR, σ and λ (shared state with 7) ---------- */
+const KR={cache:{},get(){const t=$('kT').value,s=10**+$('kS').value,q=+$('kQ').value,key=t+s+q;
+  if(!this.cache[key]){const k=t==='g'?(a,b)=>Math.exp(-((a-b)**2)/(2*s*s)):(a,b)=>(a*b+1)**q;const K=XD.map(a=>XD.map(b=>k(a,b))),E=symEig(K);
+    const c=E.vecs.map(u=>u.reduce((s_,v,i)=>s_+v*YD[i],0));this.cache[key]={k,K,mu:E.vals.map(v=>Math.max(v,0)),U:E.vecs,c};}
+  return this.cache[key];},
+  solve(D,lam){const n=ND,alpha=new Array(n).fill(0),yh=new Array(n).fill(0),Hd=new Array(n).fill(0);
+    D.U.forEach((u,j)=>{const m=D.mu[j],a=D.c[j]/(m+lam),f=m/(m+lam);for(let i=0;i<n;i++){alpha[i]+=a*u[i];yh[i]+=f*D.c[j]*u[i];Hd[i]+=f*u[i]*u[i];}});
+    const df=D.mu.reduce((s,m)=>s+m/(m+lam),0),rm=Math.sqrt(yh.reduce((s,v,i)=>s+(v-YD[i])**2,0)/n),loo=Math.sqrt(yh.reduce((s,v,i)=>s+((YD[i]-v)/(1-Hd[i]))**2,0)/n);
+    return{alpha,yh,Hd,df,rm,loo};}};
+(function(){
+  const cv=$('cvK'),ce=$('cvKe'),cf=$('cvKf');
+  const pre=[['σ = 0.15',0.15,-1],['σ = 0.6, λ = 0.1',0.6,-1],['σ = 3',3,-1],['λ = 10⁻⁴',0.6,-4],['λ = 10',0.6,1]];
+  $('kPre').innerHTML=pre.map((q,i)=>`<button data-i="${i}">${q[0]}</button>`).join('');
+  $('kPre').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{const q=pre[+b.dataset.i];$('kT').value='g';$('kS').value=Math.log10(q[1]);$('kL').value=q[2];drawAll();}));
+  function draw(){
+    const t=$('kT').value;$('kSw').style.display=t==='g'?'':'none';$('kQw').style.display=t==='p'?'':'none';
+    const s=10**+$('kS').value,lam=10**+$('kL').value,q=show('kQ','oKQ',0);$('oKS').textContent=s.toFixed(2);$('oKL').textContent=lam<0.01?lam.toExponential(0):lam.toPrecision(2);
+    const D=KR.get(),R=KR.solve(D,lam),p=P(),f=x=>R.alpha.reduce((a,v,i)=>a+v*D.k(XD[i],x),0);
+    {const {ctx,X,Y}=plot1(cv,p,[-1.2,2.7]);clipRect(ctx,0,0,cv.getBoundingClientRect().width,cv.getBoundingClientRect().height,()=>{
+       curve(ctx,X,Y,TR,-2.7,2.7,p.muted,1.4,[5,4]);if($('kB').checked)R.alpha.forEach((a,i)=>curve(ctx,X,Y,x=>a*D.k(XD[i],x),-2.7,2.7,rgba(p.muted,0.45),1));
+       curve(ctx,X,Y,f,-2.7,2.7,p.acc,2.8);});XD.forEach((x,i)=>dot(ctx,X(x),Y(YD[i]),4.2,p.ink));}
+    const mu=D.mu,fl=Math.max(mu[0]*1e-17,1e-17);
+    {const {ctx,w,h}=fit(ce),lo=Math.floor(Math.log10(Math.max(fl,Math.min(...mu.map(m=>m||fl),lam))))-0.3,hi=Math.ceil(Math.log10(Math.max(mu[0],lam)))+0.3,X=lin(0.4,ND+0.6,42,w-8),Y=lin(lo,hi,h-20,10),yt=[];
+     for(let v=Math.ceil(lo);v<=hi;v+=Math.max(1,Math.ceil((hi-lo)/5)))yt.push(v);axes(ctx,X,Y,0.4,ND+0.6,lo,hi,p,{xt:[1,3,5,7,9,11],yt,yf:v=>'1e'+v});
+     mu.forEach((m,i)=>{const v=Math.log10(Math.max(m,fl));ctx.fillStyle=m>lam?p.acc:p.soft;ctx.fillRect(X(i+1)-8,Y(v),16,Y(lo)-Y(v));ctx.strokeStyle=p.acc;ctx.strokeRect(X(i+1)-8,Y(v),16,Y(lo)-Y(v));});
+     seg(ctx,X(0.4),Y(Math.log10(lam)),X(ND+0.6),Y(Math.log10(lam)),p.neg,1.6,[5,4]);label(ctx,'λ',X(ND+0.6)-10,Y(Math.log10(lam))-5,p.neg,p);label(ctx,'eigenvalues μ_i of K',46,12,p.muted,p);}
+    {const {ctx,w,h}=fit(cf),X=lin(0.4,ND+0.6,36,w-8),Y=lin(0,1.05,h-20,10);axes(ctx,X,Y,0.4,ND+0.6,0,1.05,p,{xt:[1,3,5,7,9,11],yt:[0,0.5,1]});
+     mu.forEach((m,i)=>{const v=m/(m+lam);ctx.fillStyle=p.pos;ctx.fillRect(X(i+1)-8,Y(v),16,Y(0)-Y(v));});label(ctx,'filter factors μ_i/(μ_i + λ), sum = df',40,12,p.muted,p);}
+    const grid=[...Array(201)].map((_,i)=>-2.31+4.6*i/200),dist=Math.sqrt(grid.reduce((a,x)=>a+(f(x)-TR(x))**2,0)/grid.length),kap=(mu[0]+lam)/(mu[ND-1]+lam),am=Math.max(...R.alpha.map(Math.abs));
+    const verdict=R.rm<0.1&&dist>0.15?'<b class="bad">overfitting</b>: tiny training error, wiggles between the points':R.df<3.5&&dist>0.2?'<b class="bad">underfitting</b>: too few effective parameters':dist<0.16?'<b class="ok">good fit</b>':'in between';
+    $('kRead').innerHTML=`train RMSE <b>${R.rm.toFixed(2)}</b> &nbsp; distance from trend <b>${dist.toFixed(2)}</b> &nbsp; df = tr H<sub>λ</sub> = <b>${R.df.toFixed(2)}</b> of ${ND} &nbsp; → ${verdict}<br>κ₂(K) = ${sci(mu[0]/Math.max(mu[ND-1],fl))}, κ₂(K + λI) = <b>${sci(kap)}</b> &nbsp; max |α<sub>i</sub>| = ${am.toFixed(2)} &nbsp; ${t==='g'?`K(x<sub>i</sub>, x<sub>i±1</sub>) ≈ ${Math.exp(-(0.46**2)/(2*s*s)).toFixed(2)} for spacing 0.46`:''}`;
+  }
+  window.drawAll=()=>{draw();if(window.drawH)window.drawH();};
+  ['kT','kS','kQ','kL','kB'].forEach(id=>$(id).addEventListener('input',drawAll));$('kT').addEventListener('change',drawAll);redraws.push(draw);
+})();
+
+/* ---------- 7. smoother and LOO ---------- */
+(function(){
+  const cl=$('cvH'),cr=$('cvHc');
+  function draw(){
+    const i=show('hI','oHI',0)-1,lam=10**+$('kL').value,D=KR.get(),p=P();
+    const H=XD.map((_,a)=>XD.map((_,b)=>D.U.reduce((s,u,j)=>s+u[a]*u[b]*D.mu[j]/(D.mu[j]+lam),0))),row=H[i],R=KR.solve(D,lam);
+    {const {ctx,w,h}=fit(cl),mx=Math.max(0.2,...row.map(Math.abs))*1.15,X=lin(-2.7,2.7,36,w-8),Y=lin(-mx,mx,h-20,12);
+     axes(ctx,X,Y,-2.7,2.7,-mx,mx,p,{xt:[-2,-1,0,1,2],yt:[-mx/1.15,0,mx/1.15].map(v=>+v.toFixed(2))});
+     row.forEach((v,j)=>{seg(ctx,X(XD[j]),Y(0),X(XD[j]),Y(v),v<0?p.neg:p.acc,4);dot(ctx,X(XD[j]),Y(v),3.5,v<0?p.neg:p.acc);});
+     dot(ctx,X(XD[i]),Y(0),6,null,p.ink,2);label(ctx,`row ${i+1} of H_λ: ŷ_${i+1} = Σ_j H_${i+1}j y_j`,40,12,p.muted,p);}
+    const ls=[...Array(121)].map((_,k)=>-6+8*k/120),sw=ls.map(l=>KR.solve(D,10**l));let bi=0;sw.forEach((r,k)=>{if(r.loo<sw[bi].loo)bi=k;});
+    {const {ctx,w,h}=fit(cr),top=Math.min(2,Math.max(...sw.map(r=>Math.min(r.loo,2)))*1.1),X=lin(-6,2,36,w-8),Y=lin(0,top,h-22,12);
+     axes(ctx,X,Y,-6,2,0,top,p,{xt:[-6,-4,-2,0,2],xf:v=>'1e'+v,yt:[0,0.5,1,1.5,2].filter(v=>v<=top)});
+     [[r=>r.rm,p.muted,1.6],[r=>Math.min(r.loo,top),p.neg,2.4],[r=>r.df/ND*top,p.pos,1.4]].forEach(([g,c,lw])=>{ctx.strokeStyle=c;ctx.lineWidth=lw;ctx.beginPath();sw.forEach((r,k)=>k?ctx.lineTo(X(ls[k]),Y(g(r))):ctx.moveTo(X(ls[k]),Y(g(r))));ctx.stroke();});
+     seg(ctx,X(+$('kL').value),Y(0),X(+$('kL').value),Y(top),p.ink,1);dot(ctx,X(ls[bi]),Y(sw[bi].loo),5,p.neg,p.bg,2);label(ctx,'λ (log scale)',40,12,p.muted,p);}
+    window.drawH.best=ls[bi];
+    $('hRead').innerHTML=`ŷ<sub>${i+1}</sub> = ${R.yh[i].toFixed(3)} from y<sub>${i+1}</sub> = ${YD[i].toFixed(2)}: its own weight (H<sub>λ</sub>)<sub>ii</sub> = <b>${row[i].toFixed(3)}</b>, sum of the row = ${row.reduce((a,b)=>a+b,0).toFixed(3)}<br>at λ = ${lam.toPrecision(2)}: training RMSE ${R.rm.toFixed(3)}, LOO RMSE <b class="bad">${R.loo.toFixed(3)}</b>, df = ${R.df.toFixed(2)} &nbsp; LOO minimum at λ ≈ ${(10**ls[bi]).toPrecision(2)} (LOO RMSE ${sw[bi].loo.toFixed(3)})`;
+  }
+  window.drawH=draw;$('hI').addEventListener('input',draw);
+  $('hBest').addEventListener('click',()=>{$('kL').value=window.drawH.best;drawAll();});redraws.push(draw);
+})();
+
+/* ---------- 8. solver costs ---------- */
+(function(){
+  function draw(){
+    const n=10**+$('sN').value,Nl=show('sL','oSL',0),kap=10**+$('sK').value,eps=1e-6;$('oSN').textContent=sci(n);$('oSK').textContent=sci(kap);
+    const ch=Nl*(n**3/3+2*n*n),eg=9*n**3+2*n*n+Nl*2*n*n,it=Math.ceil(0.5*Math.sqrt(kap)*Math.log(2/eps)),cg=Nl*it*2*n*n,mx=Math.log10(Math.max(ch,eg,cg))+0.5,mn=Math.log10(Math.min(ch,eg,cg))-1;
+    const best=Math.min(ch,eg,cg),b=(nm,v)=>`<div class="bar"><span>${nm}</span><div class="tr"><div class="fill" style="width:${100*(Math.log10(v)-mn)/(mx-mn)}%;background:${v===best?'var(--pos)':'var(--accent)'}"></div></div><span class="v">${sci(v)}</span></div>`;
+    $('sBars').innerHTML=b('Cholesky for each λ',ch)+b('one eigendecomposition',eg)+b(`CG, ${it} iterations per λ`,cg)+`<div class="cap" style="text-align:left">flops, log scale; green = cheapest</div>`;
+    const mem=8*n*n;
+    $('sRead').innerHTML=`Cholesky: N<sub>λ</sub>(n³/3 + 2n²) &nbsp; eigen: 9n³ + 2n² + N<sub>λ</sub>·2n² &nbsp; break-even N<sub>λ</sub> ≈ 27 (here ${Nl<27?'Cholesky':'eigen'} wins between the two direct methods)<br>CG: k ≈ ½√κ ln(2/ε) = <b>${it}</b> iterations for ε = 10⁻⁶ &nbsp; storing K needs <b class="${mem>16e9?'bad':''}">${mem>=1e9?(mem/1e9).toPrecision(3)+' GB':(mem/1e6).toPrecision(3)+' MB'}</b>${mem>16e9?': matrix-free CG computes K by blocks instead':''}`;
+  }
+  onAny(['sN','sL','sK'],draw);redraws.push(draw);
+})();
+
+/* ---------- 9. conjugate gradient ---------- */
+(function(){
+  const cv=$('cvC'),n=120,xs=[...Array(n)].map((_,i)=>-2.3+4.6*i/(n-1)),ys=xs.map(x=>TR(x)+0.15*Math.sin(7*x)),cache={};
+  function getK(s){if(!cache[s]){const K=xs.map(a=>xs.map(b=>Math.exp(-((a-b)**2)/(2*s*s))));cache[s]={K,E:symEig(K).vals};}return cache[s];}
+  function draw(){
+    const lam=10**+$('cL').value,s=show('cS','oCS'),p=P();$('oCL').textContent=lam.toExponential(0);
+    const {K,E}=getK(s),A=K.map((r,i)=>r.map((v,j)=>v+(i===j?lam:0))),L=chol(A),ex=L?cholSolve(L,ys):null,kap=(Math.max(...E)+lam)/(Math.max(Math.min(...E),0)+lam);
+    const mv=v=>A.map(r=>r.reduce((a,x,j)=>a+x*v[j],0)),An=v=>{const Av=mv(v);return Math.sqrt(Math.max(0,v.reduce((a,x,i)=>a+x*Av[i],0)));};
+    let al=new Array(n).fill(0),r=ys.slice(),pp=r.slice(),rr=r.reduce((a,v)=>a+v*v,0);const nA=ex?An(ex):1,errs=[1];let kHit=-1;
+    for(let k=1;k<=300;k++){const q=mv(pp),a=rr/pp.reduce((s_,v,i)=>s_+v*q[i],0);al=al.map((v,i)=>v+a*pp[i]);r=r.map((v,i)=>v-a*q[i]);const r2=r.reduce((s_,v)=>s_+v*v,0);pp=r.map((v,i)=>v+(r2/rr)*pp[i]);rr=r2;
+      const e=ex?An(al.map((v,i)=>v-ex[i]))/nA:Math.sqrt(rr);errs.push(e);if(kHit<0&&e<=1e-6)kHit=k;if(e<1e-13)break;}
+    const {ctx,w,h}=fit(cv),K_=Math.max(40,Math.min(300,errs.length+10)),X=lin(0,K_,44,w-10),Y=lin(-16,0.5,h-22,10);
+    axes(ctx,X,Y,0,K_,-16,0.5,p,{xt:[0,K_/4,K_/2,3*K_/4,K_].map(Math.round),yt:[-15,-12,-9,-6,-3,0],yf:v=>'1e'+v});
+    const rho=(Math.sqrt(kap)-1)/(Math.sqrt(kap)+1);curve(ctx,X,Y,k=>Math.max(-16,Math.log10(2)+k*Math.log10(rho)),0,K_,p.muted,1.4,[5,4]);
+    seg(ctx,X(0),Y(-6),X(K_),Y(-6),p.neg,1.2,[3,3]);
+    ctx.strokeStyle=p.acc;ctx.lineWidth=2.4;ctx.beginPath();errs.forEach((e,k)=>{const v=Math.max(-16,Math.log10(Math.max(e,1e-17)));k?ctx.lineTo(X(k),Y(v)):ctx.moveTo(X(k),Y(v));});ctx.stroke();
+    if(kHit>0)dot(ctx,X(kHit),Y(-6),5,p.acc,p.bg,2);label(ctx,'iteration k',X(K_/2),h-4,p.muted,p,'center');
+    const est=Math.ceil(0.5*Math.sqrt(kap)*Math.log(2e6));
+    $('cRead').innerHTML=`κ₂(K + λI) = <b>${sci(kap)}</b> &nbsp; (K alone: ${Math.min(...E)<=1e-14*Math.max(...E)?'numerically singular':'κ₂ = '+sci(Math.max(...E)/Math.min(...E))}) &nbsp; bound ≤ 1 + μ₁/λ = ${sci(1+Math.max(...E)/lam)}<br>CG reaches 10⁻⁶ after <b class="ok">${kHit>0?kHit:'> 300'}</b> iterations; the bound ½√κ ln(2/ε) predicts ≤ ${est} &nbsp; each iteration is one product with K + λI (2n² = ${2*n*n} flops)`;
+  }
+  onAny(['cL','cS'],draw);redraws.push(draw);
+})();
+
+/* ---------- 10. worked example ---------- */
+(function(){
+  const cv=$('cvX'),x=[-1,0,1],y=[1,0,1],k=(a,b)=>(a*b+1)**2,K=x.map(a=>x.map(b=>k(a,b))),phi=v=>[v*v,Math.SQRT2*v,1],E=symEig(K).vals;
+  function draw(){
+    const lam=show('xL','oXL'),p=P(),A=K.map((r,i)=>r.map((v,j)=>v+(i===j?lam:0)));
+    let al;const L=chol(A);if(L)al=cholSolve(L,y);else al=[0.5,-1,0.5];
+    const w=[0,1,2].map(c=>al.reduce((s,a,i)=>s+a*phi(x[i])[c],0)),f=t=>w[0]*t*t+w[1]*Math.SQRT2*t+w[2],df=E.reduce((s,m)=>s+m/(m+lam),0);
+    const {ctx,X,Y}=plot1(cv,p,[-0.3,2.2],1.6);curve(ctx,X,Y,t=>t*t,-1.6,1.6,p.muted,1.4,[5,4]);curve(ctx,X,Y,f,-1.6,1.6,p.acc,2.8);x.forEach((v,i)=>dot(ctx,X(v),Y(y[i]),5,p.ink));
+    label(ctx,'f̂ (blue), y = x² (dashed)',14,18,p.muted,p);
+    $('xMats').innerHTML=heat(K,p,'K, via (xz + 1)²')+'<span class="op">+ λI →</span>'+heat(A,p,'K + λI')+'<span class="op">α =</span>'+heat(al.map(v=>[v]),p,'solve (K + λI)α = y');
+    $('xRead').innerHTML=`Φ rows: φ(−1) = (1, −√2, 1), φ(0) = (0, 0, 1), φ(1) = (1, √2, 1) &nbsp; ΦΦᵀ = ${'[4 1 0; 1 1 1; 0 1 4]'} = K <b class="ok">✓</b><br>α = ${vec(al)} &nbsp; w = Φᵀα = ${vec(w)} &nbsp; f̂(x) = ${ff(w[0],4)}x² + ${ff(w[1]*Math.SQRT2,4)}x + ${ff(w[2],4)} &nbsp; f̂(0) = ${ff(f(0),3)}, f̂(±1) = ${ff(f(1),3)}<br>eigenvalues of K: ${E.map(v=>v.toFixed(2)).join(', ')} &nbsp; df(${lam.toFixed(2)}) = <b>${df.toFixed(2)}</b> of 3${lam===0?' &nbsp; <b class="ok">λ = 0: exact interpolation, f̂(x) = x²</b>':''}`;
+  }
+  onAny(['xL'],draw);redraws.push(draw);
+})();
+</script>
+<script>
+"use strict";
+/* ---------- global redraw ---------- */
+function redrawAll(){redraws.forEach(f=>{try{f();}catch(e){console.error(e);}});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,80);});
+if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+redrawAll();
+</script>
+</body>
+</html>

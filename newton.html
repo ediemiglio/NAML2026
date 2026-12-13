@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newton and Quasi-Newton Lab</title>
+<meta name="claude:search" content="Interactive lab on Newton, quasi-Newton and Levenberg-Marquardt methods: root finding, minimization, basins of attraction, optimizer races, BFGS Hessian learning, Wolfe line search and cost at scale.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>window.MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] }, svg: { fontCache: 'global' } };</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js" async></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+/* Layout idea: a lecture-companion lab. Beamer-blue header and block titles echo the slides;
+   each tab = one concept, controls on the left, plots on the right, "what to look for" block below. */
+:root {
+  --bg: #f6f6fb;
+  --panel: #ffffff;
+  --ink: #1c1c33;
+  --muted: #5b5b78;
+  --line: #dcdcea;
+  --accent: #3333b2;        /* Beamer Madrid structure colour */
+  --accent-dark: #262686;
+  --block-body: #e9e9f3;    /* Beamer block body */
+  --alert: #bf0000;
+  --alert-body: #f9e5e5;
+  --good: #1e7a34;
+  --font-body: "Fira Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Fira Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12121c; --panel: #1b1b2a; --ink: #e6e6f2; --muted: #a2a2bf; --line: #2e2e46;
+    --accent: #7b7bf0; --accent-dark: #2d2d8c; --block-body: #23233a; --alert: #ff6b6b; --alert-body: #3a1f24; --good: #5fd07a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12121c; --panel: #1b1b2a; --ink: #e6e6f2; --muted: #a2a2bf; --line: #2e2e46;
+  --accent: #7b7bf0; --accent-dark: #2d2d8c; --block-body: #23233a; --alert: #ff6b6b; --alert-body: #3a1f24; --good: #5fd07a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+header { background: #3333b2; color: #fff; padding: 14px 20px 0; }
+header h1 { margin: 0; font-weight: 500; font-size: 22px; text-wrap: balance; }
+header p { margin: 2px 0 10px; opacity: .85; font-size: 14px; }
+nav { display: flex; flex-wrap: wrap; gap: 2px; }
+nav a { color: #fff; text-decoration: none; padding: 7px 12px; border-radius: 6px 6px 0 0; font-size: 14px; background: rgba(255,255,255,.08); }
+nav a:hover { background: rgba(255,255,255,.18); }
+nav a.on { background: var(--bg); color: var(--ink); font-weight: 600; }
+nav a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #ffb000; outline-offset: 2px; }
+main { padding: 18px 20px 40px; max-width: 1400px; margin: 0 auto; }
+section.tab { display: none; }
+section.tab.on { display: block; }
+h2 { font-weight: 500; font-size: 20px; margin: 0 0 4px; text-wrap: balance; }
+.lead { color: var(--muted); margin: 0 0 14px; max-width: 80ch; }
+.grid { display: grid; grid-template-columns: 290px 1fr; gap: 16px; align-items: start; }
+.plots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.plots.one { grid-template-columns: 1fr; }
+@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .plots { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; }
+.plot { width: 100%; height: 360px; }
+.plot.tall { height: 440px; }
+.block { border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.18); margin: 12px 0; }
+.block > h3 { margin: 0; background: #3333b2; color: #fff; font-weight: 500; font-size: 14px; padding: 4px 10px; }
+.block > div { background: var(--block-body); padding: 8px 12px; }
+.block.alert > h3 { background: #bf0000; }
+.block.alert > div { background: var(--alert-body); }
+.block ul { margin: 4px 0; padding-left: 20px; }
+.controls { display: flex; flex-direction: column; gap: 10px; }
+.controls label { display: block; font-size: 13px; color: var(--muted); }
+.controls label > select, .controls label > input[type=range] { display: block; width: 100%; margin-top: 4px; }
+.controls label.row { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 14px; }
+.controls .val { font-family: var(--font-mono); color: var(--ink); }
+select, button, input[type=number] { font: inherit; font-size: 14px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+button { cursor: pointer; background: #3333b2; color: #fff; border-color: #3333b2; }
+button.ghost { background: var(--panel); color: var(--ink); border-color: var(--line); }
+button:hover { filter: brightness(1.1); }
+.btns { display: flex; gap: 6px; flex-wrap: wrap; }
+input[type=range] { width: 100%; accent-color: #3333b2; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+td.mono, .mono { font-family: var(--font-mono); font-size: 12.5px; }
+.tablewrap { overflow-x: auto; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; }
+.pill.ok { background: rgba(30,122,52,.15); color: var(--good); }
+.pill.bad { background: rgba(191,0,0,.13); color: var(--alert); }
+.pill.warn { background: rgba(224,138,0,.18); color: #b26b00; }
+.small { font-size: 13px; color: var(--muted); }
+canvas#fractal { width: 100%; max-width: 560px; aspect-ratio: 1; border-radius: 6px; display: block; cursor: zoom-in; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+:root{--bg:#f4f5fa;--panel:#ffffff;--ink:#1b1c2e;--muted:#5b5e78;--line:#dadced;--accent:#3333b2;--block-body:#e7e7f8;--alert:#c23b3b;--alert-body:#f8e6e6;--good:#11847a;--font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11121c;--panel:#1a1b29;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--block-body:#25264a;--alert:#ff7b72;--alert-body:#3a1f24;--good:#3cc9b6}}
+:root[data-theme="dark"]{--bg:#11121c;--panel:#1a1b29;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--block-body:#25264a;--alert:#ff7b72;--alert-body:#3a1f24;--good:#3cc9b6}
+
+body{font-size:16px}
+header{background:transparent;color:var(--ink);max-width:1400px;margin:0 auto;padding:40px 20px 10px}
+header h1,h2{font-family:"IBM Plex Serif",Georgia,serif;font-weight:600}
+header h1{font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px}
+header p{opacity:1;color:var(--muted);font-size:1rem;margin:0 0 16px}
+h2{font-size:23px}
+nav{gap:8px}
+nav a{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13.5px}
+nav a:hover{background:var(--panel);border-color:var(--accent);color:var(--accent)}
+nav a.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+.block>h3,button{background:#3333b2}
+button.ghost{background:var(--panel)}
+.block.alert>h3{background:#c23b3b}
+</style>
+</head>
+<body>
+<header>
+  <a class="hub-back" href="index.html">← All demos</a>
+  <h1>Newton, Quasi-Newton and Levenberg–Marquardt: interactive lab</h1>
+  <p>Numerical Analysis for Machine Learning · companion to the slides</p>
+  <nav id="nav">
+    <a href="#root" data-t="root">1 · Newton root finding</a>
+    <a href="#min1d" data-t="min1d">2 · Newton minimization</a>
+    <a href="#basins" data-t="basins">3 · Basins of attraction</a>
+    <a href="#race" data-t="race">4 · Optimizer race (2D)</a>
+    <a href="#hessian" data-t="hessian">5 · Learning the Hessian</a>
+    <a href="#linesearch" data-t="linesearch">6 · Wolfe line search</a>
+    <a href="#lsq" data-t="lsq">7 · Gauss–Newton vs LM</a>
+    <a href="#scaling" data-t="scaling">8 · Cost at scale</a>
+  </nav>
+</header>
+<main>
+
+<!-- ======================================================= 1 ROOT -->
+<section class="tab" id="tab-root">
+  <h2>Newton's method for $f(x)=0$</h2>
+  <p class="lead">Tangent steps $x_{k+1}=x_k-f(x_k)/f'(x_k)$, compared with the secant method and bisection. Move $x_0$ and watch the error table: for a simple root the ratio $|e_{k+1}|/|e_k|^2$ settles to $|f''(x^*)/(2f'(x^*))|$.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Function <select id="r-fun"></select></label>
+      <label>Starting point $x_0$ = <span class="val" id="r-x0v"></span><input type="range" id="r-x0" step="0.01"></label>
+      <label>Tangent steps shown: <span class="val" id="r-kv"></span><input type="range" id="r-k" min="0" max="8" value="3"></label>
+      <div class="btns"><button id="r-step">Next step</button><button class="ghost" id="r-reset">Back to step 0</button></div>
+      <div class="block"><h3>What to look for</h3><div id="r-note" class="small"></div></div>
+    </div>
+    <div>
+      <div class="plots">
+        <div class="card"><div id="r-plot" class="plot"></div></div>
+        <div class="card"><div id="r-conv" class="plot"></div></div>
+      </div>
+      <div class="card tablewrap" style="margin-top:12px"><table id="r-table"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 2 MIN 1D -->
+<section class="tab" id="tab-min1d">
+  <h2>Newton for minimization: a parabola at every step</h2>
+  <p class="lead">Each step jumps to the stationary point of the quadratic model $q_k(x)=f(x_k)+f'(x_k)(x-x_k)+\tfrac12 f''(x_k)(x-x_k)^2$. When $f''(x_k)<0$ the model is concave (drawn in red) and pure Newton walks uphill. The safeguarded variant falls back to a gradient step with backtracking.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Function <select id="m-fun">
+        <option value="w">f(x) = x⁴/4 − x² + 0.3x</option>
+        <option value="e">f(x) = e^{x/2} − x (from the slides)</option>
+      </select></label>
+      <label>Starting point $x_0$ = <span class="val" id="m-x0v"></span><input type="range" id="m-x0" min="-2.4" max="2.4" step="0.01" value="0.3"></label>
+      <label>Method <select id="m-meth"><option value="pure">Pure Newton</option><option value="safe">Safeguarded Newton (backtracking, gradient step if f'' ≤ 0)</option></select></label>
+      <label>Iteration shown $k$ = <span class="val" id="m-kv"></span><input type="range" id="m-k" min="0" max="12" value="0"></label>
+      <div class="btns"><button id="m-step">Next step</button><button class="ghost" id="m-reset">Back to step 0</button></div>
+      <div class="block"><h3>Outcome</h3><div id="m-out" class="small"></div></div>
+    </div>
+    <div class="card"><div id="m-plot" class="plot tall"></div></div>
+  </div>
+  <div class="block"><h3>Try this</h3><div class="small"><ul>
+    <li>First function, $x_0=0.3$: $f''(0.3)<0$, so pure Newton converges to the <b>local maximum</b> near $x\approx0.15$. Switch to the safeguarded method.</li>
+    <li>$x_0=1.2$: both methods converge quadratically to the right-hand minimum.</li>
+    <li>Second function: the parabola always lies above the curve on the right, so the first steps undershoot, then convergence becomes quadratic.</li>
+  </ul></div></div>
+</section>
+
+<!-- ======================================================= 3 BASINS -->
+<section class="tab" id="tab-basins">
+  <h2>Basins of attraction in the complex plane</h2>
+  <p class="lead">Newton's method for a polynomial $p(z)=0$ with complex starting points. Each pixel is coloured by the root it converges to; darker means more iterations; black means no convergence. Sensitivity to $x_0$ is extreme near basin boundaries. Click to zoom in.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Polynomial <select id="b-poly">
+        <option value="z3">z³ − 1</option>
+        <option value="cyc">z³ − 2z + 2 (has a 2-cycle 0 ↔ 1)</option>
+        <option value="z4">z⁴ − 1</option>
+        <option value="z5">z⁵ − 1</option>
+      </select></label>
+      <label>Max iterations: <span class="val" id="b-itv"></span><input type="range" id="b-it" min="10" max="80" value="40"></label>
+      <div class="btns"><button class="ghost" id="b-reset">Reset zoom</button></div>
+      <div class="small" id="b-info"></div>
+      <div class="block"><h3>What to look for</h3><div class="small"><ul>
+        <li>The boundaries are fractal: arbitrarily close starting points can reach different roots.</li>
+        <li>For $z^3-2z+2$ the black regions around $0$ and $1$ are starting points captured by the attracting cycle from the slides, so they never reach a root.</li>
+        <li>Near each root the basin is a whole disk: this is the <i>local</i> convergence theorem.</li>
+      </ul></div></div>
+    </div>
+    <div class="card"><canvas id="fractal" width="560" height="560" aria-label="Newton fractal"></canvas></div>
+  </div>
+</section>
+
+<!-- ======================================================= 4 RACE -->
+<section class="tab" id="tab-race">
+  <h2>Optimizer race on 2D test functions</h2>
+  <p class="lead">Click anywhere on the contour plot to restart all methods from that point. Gradient descent and SR1 use Armijo backtracking, BFGS and L-BFGS use a strong Wolfe line search, damped Newton uses Hessian modification plus backtracking, pure Newton takes full steps.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Function <select id="o-fun"></select></label>
+      <div id="o-meths" class="controls" style="gap:4px"></div>
+      <label>L-BFGS memory $m$ = <span class="val" id="o-mv"></span><input type="range" id="o-m" min="1" max="10" value="5"></label>
+      <label>Show iterations up to $k$ = <span class="val" id="o-kv"></span><input type="range" id="o-k" min="0" max="200" value="200"></label>
+      <div class="small">Start: <span class="mono" id="o-start"></span></div>
+      <div class="btns"><button class="ghost" id="o-def">Default start</button></div>
+      <div class="block"><h3>About this function</h3><div class="small" id="o-note"></div></div>
+    </div>
+    <div>
+      <div class="plots">
+        <div class="card"><div id="o-contour" class="plot tall"></div></div>
+        <div class="card"><div id="o-conv" class="plot tall"></div></div>
+      </div>
+      <div class="card tablewrap" style="margin-top:12px"><table id="o-table"></table></div>
+    </div>
+  </div>
+  <div class="block"><h3>Try this</h3><div class="small"><ul>
+    <li><b>Quadratic</b>: Newton and SR1 need 1–2 steps; gradient descent zig-zags because $\kappa=30$; BFGS with inexact line search needs a few more steps than with exact line search (where it would stop in $n=2$).</li>
+    <li><b>Himmelblau</b>, default start: pure Newton converges in 3 steps, to the <b>maximum</b>. All the descent methods find a minimum.</li>
+    <li><b>Double well</b>: start with $|x|&lt;0.5$ and pure Newton is attracted by the saddle $(0,0)$.</li>
+    <li><b>Rosenbrock</b>: compare function evaluations, not only iterations. Change $m$ and watch L-BFGS.</li>
+  </ul></div></div>
+</section>
+
+<!-- ======================================================= 5 HESSIAN -->
+<section class="tab" id="tab-hessian">
+  <h2>How well do quasi-Newton matrices learn the Hessian?</h2>
+  <p class="lead">Left: at iterate $\mathbf x_k$, the unit level sets $\{\mathbf d:\ \mathbf d^\top M\mathbf d=1\}$ of the true Hessian $D^2f(\mathbf x_k)$ and of the approximation $B_k$. Right: the matrix error $\|B_k-D^2f(\mathbf x^*)\|_F/\|D^2f(\mathbf x^*)\|_F$ against the Dennis–Moré ratio $\|(B_k-D^2f(\mathbf x^*))\mathbf d_k\|/\|\mathbf d_k\|$. Superlinear convergence only needs the second one to go to zero.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Function <select id="h-fun"></select></label>
+      <label>Method <select id="h-meth"><option value="bfgs">BFGS</option><option value="sr1">SR1</option><option value="lbfgs">L-BFGS (m = 3)</option></select></label>
+      <label>Iteration $k$ = <span class="val" id="h-kv"></span><input type="range" id="h-k" min="0" max="40" value="0"></label>
+      <div class="small" id="h-info"></div>
+      <div class="block"><h3>What to look for</h3><div class="small"><ul>
+        <li>On Rosenbrock the BFGS matrix error typically stalls at a sizeable value while the Dennis–Moré ratio still goes to zero.</li>
+        <li>On the quadratic, SR1 recovers the exact Hessian after two linearly independent steps.</li>
+        <li>L-BFGS forgets old pairs, so its matrix stays a rough approximation; it still converges fast.</li>
+      </ul></div></div>
+    </div>
+    <div class="plots">
+      <div class="card"><div id="h-ell" class="plot tall"></div></div>
+      <div class="card"><div id="h-err" class="plot tall"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 6 LINE SEARCH -->
+<section class="tab" id="tab-linesearch">
+  <h2>The Wolfe conditions on a real $\phi(\alpha)$</h2>
+  <p class="lead">$\phi(\alpha)=f(\mathbf x_k+\alpha\mathbf d_k)$ for the Rosenbrock function. Bands under the axis show where the Armijo condition (W1), the curvature condition (W2) and both hold. Dots are the trial steps of Armijo backtracking starting at $\alpha=1$.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Point $\mathbf x_k$ <select id="l-pt"><option value="0">(−1.2, 1)</option><option value="1">(0, 0)</option><option value="2">(0.6, 0.2)</option><option value="3">(1.5, 1.5)</option></select></label>
+      <label>Direction $\mathbf d_k$ <select id="l-dir"><option value="sd">steepest descent, −∇f/‖∇f‖</option><option value="nt">(modified) Newton</option></select></label>
+      <label>$c_1$ = <span class="val" id="l-c1v"></span><input type="range" id="l-c1" min="-4" max="-0.31" step="0.01" value="-1"></label>
+      <label>$c_2$ = <span class="val" id="l-c2v"></span><input type="range" id="l-c2" min="0.05" max="0.99" step="0.01" value="0.9"></label>
+      <label class="row"><input type="checkbox" id="l-strong"> strong Wolfe ($|\phi'(\alpha)|\le c_2|\phi'(0)|$)</label>
+      <label>Backtracking factor $\rho$ = <span class="val" id="l-rv"></span><input type="range" id="l-r" min="0.1" max="0.9" step="0.05" value="0.5"></label>
+      <div class="block"><h3>Result</h3><div class="small" id="l-out"></div></div>
+    </div>
+    <div class="card"><div id="l-plot" class="plot tall"></div></div>
+  </div>
+  <div class="block"><h3>Try this</h3><div class="small"><ul>
+    <li>With the Newton direction at a point where the model is good, $\alpha=1$ is immediately acceptable: the reason why (quasi-)Newton methods always try the unit step first.</li>
+    <li>With steepest descent, $\alpha=1$ is far too long: backtracking needs many halvings, and the accepted step can violate W2 when $\rho$ is small.</li>
+    <li>Lower $c_2$ (e.g. 0.1, as for nonlinear CG) and the Wolfe set shrinks towards the exact minimizer.</li>
+  </ul></div></div>
+</section>
+
+<!-- ======================================================= 7 LSQ -->
+<section class="tab" id="tab-lsq">
+  <h2>Nonlinear least squares: GD, Gauss–Newton and Levenberg–Marquardt</h2>
+  <p class="lead">Fit $\varphi(x;\mathbf w)=a\,e^{-bx}\cos(cx)$ to noisy samples of $2e^{-0.5x}\cos(3x)$ by minimizing $F(\mathbf w)=\tfrac12\|\mathbf r(\mathbf w)\|^2$. The frequency $c$ makes the problem strongly nonlinear.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Noise $\sigma$ = <span class="val" id="q-sv"></span><input type="range" id="q-s" min="0" max="0.6" step="0.01" value="0.05"></label>
+      <div class="btns"><button class="ghost" id="q-seed">New noise sample</button></div>
+      <label>Initial $a_0$ = <span class="val" id="q-av"></span><input type="range" id="q-a" min="0.2" max="4" step="0.05" value="1"></label>
+      <label>Initial $b_0$ = <span class="val" id="q-bv"></span><input type="range" id="q-b" min="0" max="2" step="0.05" value="1"></label>
+      <label>Initial $c_0$ = <span class="val" id="q-cv"></span><input type="range" id="q-c" min="0.5" max="5" step="0.05" value="1.5"></label>
+      <div id="q-meths" class="controls" style="gap:4px"></div>
+      <label>Show iterate $k$ = <span class="val" id="q-kv"></span><input type="range" id="q-k" min="0" max="200" value="200"></label>
+    </div>
+    <div>
+      <div class="plots">
+        <div class="card"><div id="q-fit" class="plot"></div></div>
+        <div class="card"><div id="q-conv" class="plot"></div></div>
+        <div class="card"><div id="q-lam" class="plot"></div></div>
+        <div class="card">
+          <div class="block" style="margin-top:0"><h3>Try this</h3><div class="small"><ul>
+            <li>Default start ($c_0=1.5$): pure Gauss–Newton blows up; damped GN and LM converge.</li>
+            <li>$c_0=2.5$: all Newton-type methods converge in a handful of steps; GD crawls.</li>
+            <li>Raise $\sigma$: larger residuals at the solution make the GN model worse and its final convergence slower.</li>
+            <li>Watch $\lambda_k$: large while far away (gradient-like steps), then it collapses (Gauss–Newton steps).</li>
+          </ul></div></div>
+        </div>
+      </div>
+      <div class="card tablewrap" style="margin-top:12px"><table id="q-table"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= 8 SCALING -->
+<section class="tab" id="tab-scaling">
+  <h2>What one iteration costs as $n$ grows</h2>
+  <p class="lead">Dense linear-algebra cost per iteration and memory for the matrices each method keeps (double precision, 8 bytes per number). Function and gradient evaluations are excluded. Flop counts are leading-order estimates.</p>
+  <div class="grid">
+    <div class="card controls">
+      <label>Number of variables $n$ = <span class="val" id="s-nv"></span><input type="range" id="s-n" min="1" max="9" step="0.1" value="5"></label>
+      <label>L-BFGS memory $m$ = <span class="val" id="s-mv"></span><input type="range" id="s-m" min="1" max="50" value="10"></label>
+      <label>Machine speed <select id="s-gf"><option value="1e10">10 GFLOP/s (laptop core)</option><option value="1e12">1 TFLOP/s (GPU, dense)</option></select></label>
+    </div>
+    <div>
+      <div class="card tablewrap"><table id="s-table"></table></div>
+      <div class="plots" style="margin-top:12px">
+        <div class="card"><div id="s-mem" class="plot"></div></div>
+        <div class="card"><div id="s-flop" class="plot"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+// ===================== numerical core (pure functions, testable in node) =====================
+const LA = {
+  dot(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; },
+  axpy(a, x, y) { return y.map((v, i) => v + a * x[i]); },          // y + a*x
+  scal(a, x) { return x.map(v => a * v); },
+  sub(a, b) { return a.map((v, i) => v - b[i]); },
+  norm(x) { return Math.sqrt(LA.dot(x, x)); },
+  matvec(A, x) { return A.map(r => LA.dot(r, x)); },
+  outer(a, b) { return a.map(ai => b.map(bj => ai * bj)); },
+  madd(A, B, s = 1) { return A.map((r, i) => r.map((v, j) => v + s * B[i][j])); },
+  eye(n, s = 1) { return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? s : 0))); },
+  fro(A) { let s = 0; for (const r of A) for (const v of r) s += v * v; return Math.sqrt(s); },
+  solve(A, b) { // Gaussian elimination with partial pivoting; null if (numerically) singular
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    const scale = Math.max(1e-300, ...A.flat().map(Math.abs));
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      if (Math.abs(M[p][c]) < 1e-13 * scale) return null;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = c + 1; r < n; r++) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    const x = new Array(n).fill(0);
+    for (let r = n - 1; r >= 0; r--) { let s = M[r][n]; for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
+    return x;
+  },
+  inv2(A) { const d = A[0][0] * A[1][1] - A[0][1] * A[1][0]; if (Math.abs(d) < 1e-300) return null; return [[A[1][1] / d, -A[0][1] / d], [-A[1][0] / d, A[0][0] / d]]; },
+  eig2(A) { // symmetric 2x2
+    const a = A[0][0], b = (A[0][1] + A[1][0]) / 2, c = A[1][1];
+    const m = (a + c) / 2, r = Math.sqrt(((a - c) / 2) ** 2 + b * b);
+    return [m - r, m + r];
+  },
+};
+
+// ------------------------------------------------ 2D test functions
+const FUN2D = (() => {
+  const th = Math.PI / 6, cs = Math.cos(th), sn = Math.sin(th);
+  const quadA = k => { // R diag(1,k) R^T
+    return [[cs * cs + k * sn * sn, cs * sn * (1 - k)], [cs * sn * (1 - k), sn * sn + k * cs * cs]];
+  };
+  return {
+    rosen: {
+      name: 'Rosenbrock', f: ([x, y]) => 100 * (y - x * x) ** 2 + (1 - x) ** 2,
+      g: ([x, y]) => [-400 * x * (y - x * x) - 2 * (1 - x), 200 * (y - x * x)],
+      H: ([x, y]) => [[1200 * x * x - 400 * y + 2, -400 * x], [-400 * x, 200]],
+      x0: [-1.2, 1], xr: [-2, 2], yr: [-1, 3], log: true,
+      note: 'Curved narrow valley; minimizer (1,1). The classic test for globalization and quasi-Newton updates.'
+    },
+    quad: {
+      name: 'Ill-conditioned quadratic (κ = 30)', kappa: 30,
+      f(p) { const A = quadA(this.kappa); return 0.5 * LA.dot(p, LA.matvec(A, p)); },
+      g(p) { return LA.matvec(quadA(this.kappa), p); },
+      H() { return quadA(this.kappa); },
+      x0: [2.5, 1.5], xr: [-3, 3], yr: [-3, 3], log: false,
+      note: 'f = ½xᵀAx, eigenvalues 1 and 30. Newton converges in one step; gradient descent zig-zags; BFGS learns A in ≤ 2 steps.'
+    },
+    himmel: {
+      name: 'Himmelblau', f: ([x, y]) => (x * x + y - 11) ** 2 + (x + y * y - 7) ** 2,
+      g: ([x, y]) => [4 * x * (x * x + y - 11) + 2 * (x + y * y - 7), 2 * (x * x + y - 11) + 4 * y * (x + y * y - 7)],
+      H: ([x, y]) => [[12 * x * x + 4 * y - 42, 4 * x + 4 * y], [4 * x + 4 * y, 4 * x + 12 * y * y - 26]],
+      x0: [-0.3, -0.9], xr: [-5, 5], yr: [-5, 5], log: true,
+      note: 'Four minima, one maximum near (−0.27,−0.92) and four saddles. Pure Newton happily converges to the maximum or to saddles.'
+    },
+    dwell: {
+      name: 'Double well', f: ([x, y]) => x ** 4 / 4 - x * x / 2 + y * y / 2,
+      g: ([x, y]) => [x ** 3 - x, y], H: ([x, y]) => [[3 * x * x - 1, 0], [0, 1]],
+      x0: [0.3, 1.5], xr: [-2, 2], yr: [-2, 2], log: false,
+      note: 'Minima (±1,0), saddle (0,0). For |x| < 0.577 the Hessian is indefinite: pure Newton is attracted by the saddle.'
+    },
+  };
+})();
+
+// ------------------------------------------------ line searches
+function backtrack(F, x, fx, g, d, c1 = 1e-4, rho = 0.5) {
+  let a = 1, ne = 0; const gd = LA.dot(g, d);
+  while (true) {
+    const fn = F.f(LA.axpy(a, d, x)); ne++;
+    if ((isFinite(fn) && fn <= fx + c1 * a * gd) || a < 1e-14) return { a, ne };
+    a *= rho;
+  }
+}
+function wolfeLS(F, x, fx, g, d, c1 = 1e-4, c2 = 0.9) { // strong Wolfe, Nocedal–Wright Alg. 3.5/3.6 (bisection zoom)
+  const phi = a => F.f(LA.axpy(a, d, x)), dphi = a => LA.dot(F.g(LA.axpy(a, d, x)), d);
+  const d0 = LA.dot(g, d); let ne = 0;
+  const zoom = (lo, hi, flo) => {
+    for (let i = 0; i < 60; i++) {
+      const a = 0.5 * (lo + hi), p = phi(a); ne++;
+      if (!(p <= fx + c1 * a * d0) || p >= flo) hi = a;
+      else {
+        const dp = dphi(a); if (Math.abs(dp) <= -c2 * d0) return { a, ne };
+        if (dp * (hi - lo) >= 0) hi = lo; lo = a; flo = p;
+      }
+    }
+    return { a: lo > 0 ? lo : 0.5 * (lo + hi), ne };
+  };
+  let a0 = 0, a1 = 1, fprev = fx;
+  for (let i = 1; i <= 40; i++) {
+    const p1 = phi(a1); ne++;
+    if (!(p1 <= fx + c1 * a1 * d0) || (i > 1 && p1 >= fprev)) return zoom(a0, a1, fprev);
+    const dp1 = dphi(a1); if (Math.abs(dp1) <= -c2 * d0) return { a: a1, ne };
+    if (dp1 >= 0) return zoom(a1, a0, p1);
+    a0 = a1; fprev = p1; a1 = 2 * a1;
+  }
+  return { a: a1, ne };
+}
+
+// ------------------------------------------------ L-BFGS two-loop: returns H*q
+function twoLoop(q, S, Y) {
+  q = q.slice(); const a = [];
+  for (let i = S.length - 1; i >= 0; i--) { const r = 1 / LA.dot(Y[i], S[i]); a[i] = r * LA.dot(S[i], q); q = LA.axpy(-a[i], Y[i], q); }
+  const th = S.length ? LA.dot(S.at(-1), Y.at(-1)) / LA.dot(Y.at(-1), Y.at(-1)) : 1;
+  let r = LA.scal(th, q);
+  for (let i = 0; i < S.length; i++) { const b = LA.dot(Y[i], r) / LA.dot(Y[i], S[i]); r = LA.axpy(a[i] - b, S[i], r); }
+  return r;
+}
+
+// ------------------------------------------------ 2D optimizer runner
+// method: gd | newton | dnewton | sr1 | bfgs | lbfgs
+function runOpt(F, method, x0, opt = {}) {
+  const maxit = opt.maxit ?? 200, tol = opt.tol ?? 1e-10, m = opt.m ?? 5;
+  let x = x0.slice(), fx = F.f(x), g = F.g(x);
+  let Hi = LA.eye(2); const S = [], Y = [];
+  const hist = [{ x: x.slice(), f: fx, gn: LA.norm(g) }];
+  let status = 'max iterations', nfev = 1;
+  for (let k = 0; k < maxit; k++) {
+    if (LA.norm(g) < tol) { status = 'converged'; break; }
+    let d, a = 1, Bk = null, ls;
+    if (method === 'gd') { d = LA.scal(-1, g); ls = backtrack(F, x, fx, g, d); }
+    else if (method === 'newton') {
+      Bk = F.H(x); d = LA.solve(Bk, LA.scal(-1, g)); if (!d) { status = 'singular Hessian'; break; }
+    } else if (method === 'dnewton') {
+      const H = F.H(x), [l1, l2] = LA.eig2(H); const delta = 1e-8 * Math.max(1, Math.abs(l2));
+      const mu = l1 < delta ? delta - l1 : 0; Bk = LA.madd(H, LA.eye(2, mu));
+      d = LA.solve(Bk, LA.scal(-1, g)); ls = backtrack(F, x, fx, g, d);
+    } else if (method === 'sr1' || method === 'bfgs') {
+      d = LA.scal(-1, LA.matvec(Hi, g)); Bk = LA.inv2(Hi);
+      if (LA.dot(d, g) >= 0) { Hi = LA.eye(2); d = LA.scal(-1, g); Bk = LA.eye(2); hist.at(-1).reset = true; }
+      ls = method === 'bfgs' ? wolfeLS(F, x, fx, g, d) : backtrack(F, x, fx, g, d);
+    } else if (method === 'lbfgs') {
+      d = LA.scal(-1, twoLoop(g, S, Y));
+      const c0 = twoLoop([1, 0], S, Y), c1 = twoLoop([0, 1], S, Y); Bk = LA.inv2([[c0[0], c1[0]], [c0[1], c1[1]]]);
+      ls = wolfeLS(F, x, fx, g, d);
+    }
+    if (ls) { a = ls.a; nfev += ls.ne; } else nfev++;
+    const xn = LA.axpy(a, d, x), fn = F.f(xn), gnw = F.g(xn);
+    if (!isFinite(fn) || LA.norm(xn) > 1e8) { status = 'diverged'; hist.push({ x: xn, f: fn, gn: NaN }); break; }
+    const s = LA.sub(xn, x), y = LA.sub(gnw, g), ys = LA.dot(y, s);
+    if (method === 'sr1') {
+      const z = LA.sub(s, LA.matvec(Hi, y)), den = LA.dot(z, y);
+      if (Math.abs(den) >= 1e-8 * LA.norm(z) * LA.norm(y) && LA.norm(z) > 0) Hi = LA.madd(Hi, LA.outer(z, z), 1 / den);
+    } else if (method === 'bfgs' && ys > 1e-16) {
+      if (k === 0) Hi = LA.eye(2, ys / LA.dot(y, y));
+      const r = 1 / ys, Hy = LA.matvec(Hi, y);
+      Hi = LA.madd(LA.madd(Hi, LA.madd(LA.outer(s, Hy), LA.outer(Hy, s)), -r), LA.outer(s, s), r + r * r * LA.dot(y, Hy));
+    } else if (method === 'lbfgs' && ys > 1e-16) { S.push(s); Y.push(y); if (S.length > m) { S.shift(); Y.shift(); } }
+    Object.assign(hist.at(-1), { B: Bk, d, a });
+    x = xn; fx = fn; g = gnw;
+    hist.push({ x: x.slice(), f: fx, gn: LA.norm(g) });
+  }
+  if (LA.norm(g) < tol) status = 'converged';
+  let kind = '';
+  if (status === 'converged') {
+    const [l1] = LA.eig2(F.H(x)); kind = l1 > 1e-8 ? 'minimum' : (LA.eig2(F.H(x))[1] < -1e-8 ? 'MAXIMUM' : 'SADDLE point');
+  }
+  return { hist, status, kind, nfev, xfinal: x };
+}
+
+// ------------------------------------------------ 1D root finding
+const ROOT1D = {
+  sqrt2: { name: 'x² − 2', f: x => x * x - 2, df: x => 2 * x, roots: [Math.SQRT2, -Math.SQRT2], x0: 1, br: [0, 2], xr: [-0.5, 3] },
+  cosx: { name: 'cos x − x', f: x => Math.cos(x) - x, df: x => -Math.sin(x) - 1, roots: [0.7390851332151607], x0: 0, br: [0, 1], xr: [-1, 2.5] },
+  cycle: { name: 'x³ − 2x + 2 (cycle from x₀ = 0)', f: x => x ** 3 - 2 * x + 2, df: x => 3 * x * x - 2, roots: [-1.7692923542386314], x0: 0, br: [-3, 0], xr: [-2.5, 2] },
+  atan: { name: 'arctan x (diverges for |x₀| > 1.39)', f: x => Math.atan(x), df: x => 1 / (1 + x * x), roots: [0], x0: 1.5, br: [-2, 3], xr: [-6, 6] },
+  double: { name: '(x − 1)² (double root: linear rate)', f: x => (x - 1) ** 2, df: x => 2 * (x - 1), roots: [1], x0: 3, br: null, xr: [-0.5, 3.5] },
+  cubic: { name: 'x³ − x (three roots)', f: x => x ** 3 - x, df: x => 3 * x * x - 1, roots: [-1, 0, 1], x0: 0.5, br: [-0.5, 0.6], xr: [-2, 2] },
+};
+function newton1D(P, x0, n = 40) {
+  const xs = [x0];
+  for (let k = 0; k < n; k++) {
+    const x = xs.at(-1), d = P.df(x); if (d === 0 || !isFinite(x)) break;
+    const xn = x - P.f(x) / d; xs.push(xn);
+    if (P.f(xn) === 0 || Math.abs(xn - x) <= 4e-16 * Math.abs(x) || Math.abs(xn) > 1e12) break;
+  }
+  return xs;
+}
+function secant1D(P, x0, x1, n = 40) {
+  const xs = [x0, x1];
+  for (let k = 0; k < n; k++) {
+    const a = xs.at(-2), b = xs.at(-1), fa = P.f(a), fb = P.f(b); if (fb === fa) break;
+    const c = b - fb * (b - a) / (fb - fa); xs.push(c); if (P.f(c) === 0 || Math.abs(c - b) <= 4e-16 * Math.abs(b) || !isFinite(c) || Math.abs(c) > 1e12) break;
+  }
+  return xs;
+}
+function bisect1D(P, n = 60) {
+  if (!P.br) return [];
+  let [a, b] = P.br; const xs = [];
+  if (P.f(a) * P.f(b) > 0) return [];
+  for (let k = 0; k < n; k++) { const c = 0.5 * (a + b); xs.push(c); if (P.f(a) * P.f(c) <= 0) b = c; else a = c; }
+  return xs;
+}
+const rootErr = (P, x) => Math.min(...P.roots.map(r => Math.abs(x - r)));
+
+// ------------------------------------------------ nonlinear least squares (a e^{-bx} cos(cx))
+const LSQ = {
+  model: (x, w) => w[0] * Math.exp(-w[1] * x) * Math.cos(w[2] * x),
+  jac: (x, w) => { const e = Math.exp(-w[1] * x), c = Math.cos(w[2] * x), s = Math.sin(w[2] * x); return [e * c, -w[0] * x * e * c, -w[0] * x * e * s]; },
+};
+function makeData(N, sigma, seed, wtrue = [2, 0.5, 3]) {
+  let st = seed >>> 0 || 1; const rnd = () => { st ^= st << 13; st >>>= 0; st ^= st >>> 17; st ^= st << 5; st >>>= 0; return st / 4294967296; };
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const xs = [], ys = [];
+  for (let i = 0; i < N; i++) { const x = 4 * i / (N - 1); xs.push(x); ys.push(LSQ.model(x, wtrue) + sigma * gauss()); }
+  return { xs, ys };
+}
+function lsqEval(D, w) {
+  const r = D.xs.map((x, i) => LSQ.model(x, w) - D.ys[i]); const J = D.xs.map(x => LSQ.jac(x, w));
+  const F = 0.5 * LA.dot(r, r);
+  const JtJ = [0, 1, 2].map(i => [0, 1, 2].map(j => J.reduce((s, row) => s + row[i] * row[j], 0)));
+  const Jtr = [0, 1, 2].map(i => J.reduce((s, row, k) => s + row[i] * r[k], 0));
+  return { r, J, F, JtJ, Jtr };
+}
+const lsqF = (D, w) => { let s = 0; for (let i = 0; i < D.xs.length; i++) { const t = LSQ.model(D.xs[i], w) - D.ys[i]; s += t * t; } return 0.5 * s; };
+// method: gd | gn | dgn | lm
+function runLSQ(D, method, w0, maxit = 200) {
+  let w = w0.slice(), E = lsqEval(D, w);
+  let lam = 1e-3 * Math.max(...[0, 1, 2].map(i => E.JtJ[i][i])), nu = 2, eta = 1;
+  const hist = [{ w: w.slice(), F: E.F, gn: LA.norm(E.Jtr), lam: method === 'lm' ? lam : null }];
+  let status = 'max iterations';
+  for (let k = 0; k < maxit; k++) {
+    const gn = LA.norm(E.Jtr);
+    if (gn < 1e-10 * Math.max(1, E.F)) { status = 'converged'; break; }
+    if (method === 'gd') {
+      const d = LA.scal(-1, E.Jtr); let a = Math.min(1e3, eta * 4), ok = false;
+      for (let t = 0; t < 80; t++) { if (lsqF(D, LA.axpy(a, d, w)) <= E.F - 1e-4 * a * gn * gn) { ok = true; break; } a *= 0.5; }
+      if (!ok) { status = 'line search failed'; break; }
+      eta = a; w = LA.axpy(a, d, w);
+    } else if (method === 'gn' || method === 'dgn') {
+      const d = LA.solve(E.JtJ, LA.scal(-1, E.Jtr)); if (!d) { status = 'JᵀJ singular'; break; }
+      let a = 1;
+      if (method === 'dgn') { const gd = LA.dot(E.Jtr, d); while (lsqF(D, LA.axpy(a, d, w)) > E.F + 1e-4 * a * gd && a > 1e-12) a *= 0.5; }
+      w = LA.axpy(a, d, w);
+      if (!w.every(isFinite) || Math.abs(w[1]) > 50) { hist.push({ w: w.slice(), F: NaN, gn: NaN }); status = 'diverged'; break; }
+    } else if (method === 'lm') {
+      let accepted = false;
+      for (let t = 0; t < 60 && !accepted; t++) {
+        const A = LA.madd(E.JtJ, LA.eye(3, lam)), d = LA.solve(A, LA.scal(-1, E.Jtr));
+        const wn = LA.axpy(1, d, w), Fn = lsqF(D, wn);
+        const pred = 0.5 * LA.dot(d, LA.sub(LA.scal(lam, d), E.Jtr));
+        const rho = (E.F - Fn) / pred;
+        if (rho > 0 && isFinite(Fn)) { w = wn; lam *= Math.max(1 / 3, 1 - (2 * rho - 1) ** 3); nu = 2; accepted = true; }
+        else { lam *= nu; nu *= 2; }
+      }
+      if (!accepted) { status = 'converged'; break; }
+    }
+    const wprev = hist.at(-1).w; E = lsqEval(D, w);
+    hist.push({ w: w.slice(), F: E.F, gn: LA.norm(E.Jtr), lam: method === 'lm' ? lam : null });
+    if (method !== 'gd' && LA.norm(LA.sub(w, wprev)) <= 1e-10 * (LA.norm(w) + 1e-10)) { status = 'converged'; break; }
+  }
+  return { hist, status, w };
+}
+
+if (typeof module !== 'undefined') module.exports = { LA, FUN2D, runOpt, backtrack, wolfeLS, twoLoop, ROOT1D, newton1D, secant1D, bisect1D, rootErr, LSQ, makeData, runLSQ, lsqEval };
+
+</script>
+<script>
+// ============================================================== UI
+const $ = id => document.getElementById(id);
+const COL = { gd: '#808080', newton: '#3333b2', dnewton: '#1f9bd1', sr1: '#e08a00', bfgs: '#c00000', lbfgs: '#2a9d3a', gn: '#3333b2', dgn: '#1f9bd1', lm: '#c00000' };
+const NAME = { gd: 'Gradient descent', newton: 'Newton (pure)', dnewton: 'Damped Newton', sr1: 'SR1', bfgs: 'BFGS', lbfgs: 'L-BFGS', gn: 'Gauss–Newton (pure)', dgn: 'Gauss–Newton + line search', lm: 'Levenberg–Marquardt' };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function baseLayout(extra = {}) {
+  const ink = css('--ink'), line = css('--line');
+  return Object.assign({
+    margin: { l: 55, r: 12, t: 34, b: 44 }, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    font: { family: 'Fira Sans, system-ui, sans-serif', size: 12, color: ink },
+    xaxis: { gridcolor: line, zerolinecolor: line }, yaxis: { gridcolor: line, zerolinecolor: line },
+    legend: { orientation: 'h', y: -0.2, font: { size: 11 } }, showlegend: true,
+  }, extra);
+}
+const axis = (o = {}) => Object.assign({ gridcolor: css('--line'), zerolinecolor: css('--muted') }, o);
+const CFG = { displayModeBar: false, responsive: true };
+const fmt = (v, p = 4) => (v === undefined || v === null || !isFinite(v)) ? '—' : (Math.abs(v) >= 1e-3 && Math.abs(v) < 1e5 || v === 0 ? (+v.toPrecision(p)).toString() : v.toExponential(p - 2));
+const linspace = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+function typeset(el) { if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise(el ? [el] : undefined).catch(() => {}); }
+function bindRange(id, fmtFn, cb) { const el = $(id), v = $(id + 'v'); const upd = () => { if (v) v.textContent = fmtFn(+el.value); cb(); }; el.addEventListener('input', upd); return upd; }
+
+// ---------------------------------------------------------------- tab routing
+const TABS = ['root', 'min1d', 'basins', 'race', 'hessian', 'linesearch', 'lsq', 'scaling'];
+const drawn = {};
+function show(t) {
+  if (!TABS.includes(t)) t = 'root';
+  TABS.forEach(x => { $('tab-' + x).classList.toggle('on', x === t); });
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.t === t));
+  if (!drawn[t]) { drawn[t] = true; INIT[t](); }
+  else document.querySelectorAll('#tab-' + t + ' .js-plotly-plot').forEach(p => Plotly.Plots.resize(p));
+}
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+const INIT = {};
+
+// ================================================================ 1 ROOT
+INIT.root = () => {
+  const sel = $('r-fun');
+  for (const k in ROOT1D) sel.add(new Option(ROOT1D[k].name, k));
+  const NOTES = {
+    sqrt2: 'Quadratic convergence: the number of correct digits doubles; $|e_{k+1}|/|e_k|^2 \\to 1/(2\\sqrt2)\\approx0.354$. Secant is superlinear (order 1.618); bisection gains one bit per step.',
+    cosx: 'A transcendental equation with no closed-form root. Newton reaches machine precision in 4–5 steps from $x_0=0$.',
+    cycle: 'From $x_0=0$ Newton alternates $0,1,0,1,\\dots$ forever. Move $x_0$ slightly: most nearby starts eventually escape the cycle, but starts close to $0$ stay trapped.',
+    atan: 'For $|x_0|$ above about 1.39 the iterates overshoot with growing amplitude and diverge. Below it, convergence is very fast (in fact cubic here, since $f\'\'(0)=0$).',
+    double: 'At a double root $f\'(x^*)=0$: the ratio $|e_{k+1}|/|e_k|$ tends to $1/2$, i.e. only linear convergence. Bisection does not apply because $f$ does not change sign.',
+    cubic: 'Three roots. Which one you reach depends on $x_0$ in a complicated way near $\\pm1/\\sqrt3$ where $f\'=0$ (see the basins tab).',
+  };
+  let P, xs;
+  const upd = () => {
+    P = ROOT1D[sel.value];
+    const x0 = +$('r-x0').value; $('r-x0v').textContent = x0.toFixed(2);
+    const K = +$('r-k').value; $('r-kv').textContent = K;
+    xs = newton1D(P, x0, 40);
+    // left plot: function + tangents
+    const X = linspace(P.xr[0], P.xr[1], 400), Y = X.map(P.f);
+    const yr = [Math.min(...Y), Math.max(...Y)], pad = 0.15 * (yr[1] - yr[0]);
+    const tr = [{ x: X, y: Y, mode: 'lines', name: 'f(x)', line: { color: '#3333b2', width: 2.5 } }];
+    for (let k = 0; k < Math.min(K, xs.length - 1); k++) {
+      const a = xs[k], fa = P.f(a), d = P.df(a), b = xs[k + 1];
+      if (!isFinite(b)) break;
+      const lo = Math.min(a, b) - 0.15 * Math.abs(b - a), hi = Math.max(a, b) + 0.15 * Math.abs(b - a);
+      tr.push({ x: [lo, hi], y: [fa + d * (lo - a), fa + d * (hi - a)], mode: 'lines', line: { color: '#e08a00', dash: 'dash', width: 1.5 }, showlegend: k === 0, name: 'tangent' });
+      tr.push({ x: [a, a], y: [0, fa], mode: 'lines', line: { color: '#c00000', dash: 'dot', width: 1 }, showlegend: false, hoverinfo: 'skip' });
+    }
+    const shown = xs.slice(0, K + 1).filter(isFinite);
+    tr.push({ x: shown, y: shown.map(() => 0), text: shown.map((_, i) => 'x' + i), mode: 'markers+text', textposition: 'top center', marker: { color: '#1e7a34', size: 8 }, name: 'iterates' });
+    Plotly.react('r-plot', tr, baseLayout({ title: { text: 'Tangent steps', font: { size: 14 } }, xaxis: axis({ range: P.xr }), yaxis: axis({ range: [yr[0] - pad, yr[1] + pad] }) }), CFG);
+    // convergence comparison
+    const err = a => a.map(x => Math.max(rootErr(P, x), 1e-17));
+    const sc = secant1D(P, x0, x0 + 0.1, 40), bs = bisect1D(P, 60);
+    const conv = [
+      { y: err(xs), mode: 'lines+markers', name: 'Newton', line: { color: '#3333b2' } },
+      { y: err(sc), mode: 'lines+markers', name: 'Secant (x₁ = x₀ + 0.1)', line: { color: '#e08a00' } },
+    ];
+    if (bs.length) conv.push({ y: err(bs), mode: 'lines', name: 'Bisection on [' + P.br + ']', line: { color: '#808080' } });
+    Plotly.react('r-conv', conv, baseLayout({ title: { text: 'Error |x_k − x*| (nearest root)', font: { size: 14 } }, xaxis: axis({ title: 'iteration k', range: [0, 40] }), yaxis: axis({ type: 'log', exponentformat: 'power', range: [-17, 3] }) }), CFG);
+    // table
+    let h = '<tr><th>k</th><th>x<sub>k</sub></th><th>f(x<sub>k</sub>)</th><th>|e<sub>k</sub>|</th><th>|e<sub>k</sub>|/|e<sub>k−1</sub>|</th><th>|e<sub>k</sub>|/|e<sub>k−1</sub>|²</th></tr>';
+    xs.slice(0, 12).forEach((x, k) => {
+      const e = rootErr(P, x), ep = k ? rootErr(P, xs[k - 1]) : NaN;
+      h += `<tr${k === K ? ' style="background:var(--block-body)"' : ''}><td>${k}</td><td class="mono">${isFinite(x) ? x.toPrecision(16) : '—'}</td><td class="mono">${fmt(P.f(x), 3)}</td><td class="mono">${fmt(e, 3)}</td><td class="mono">${k && e > 1e-15 ? fmt(e / ep, 3) : ''}</td><td class="mono">${k && e > 1e-15 ? fmt(e / ep / ep, 3) : ''}</td></tr>`;
+    });
+    $('r-table').innerHTML = h;
+  };
+  const setFun = () => {
+    const P = ROOT1D[sel.value], r = $('r-x0');
+    r.min = P.xr[0]; r.max = P.xr[1]; r.value = P.x0; $('r-k').value = 3;
+    $('r-note').innerHTML = NOTES[sel.value]; typeset($('r-note')); upd();
+  };
+  sel.onchange = setFun; $('r-x0').oninput = upd; $('r-k').oninput = upd;
+  $('r-step').onclick = () => { $('r-k').value = Math.min(8, +$('r-k').value + 1); upd(); };
+  $('r-reset').onclick = () => { $('r-k').value = 0; upd(); };
+  setFun();
+};
+
+// ================================================================ 2 MIN 1D
+INIT.min1d = () => {
+  const F = {
+    w: { f: x => x ** 4 / 4 - x * x + 0.3 * x, d1: x => x ** 3 - 2 * x + 0.3, d2: x => 3 * x * x - 2, xr: [-2.5, 2.5] },
+    e: { f: x => Math.exp(x / 2) - x, d1: x => Math.exp(x / 2) / 2 - 1, d2: x => Math.exp(x / 2) / 4, xr: [-1.5, 4] },
+  };
+  const run = (P, x0, meth) => {
+    const xs = [x0], info = [];
+    for (let k = 0; k < 30; k++) {
+      const x = xs.at(-1), g = P.d1(x), h = P.d2(x);
+      if (Math.abs(g) < 1e-14) break;
+      let xn, how;
+      if (meth === 'pure') { if (h === 0) break; xn = x - g / h; how = h > 0 ? 'Newton' : 'Newton (concave model!)'; }
+      else {
+        let d = h > 1e-8 ? -g / h : -g; how = h > 1e-8 ? 'Newton' : 'gradient step'; let a = 1;
+        while (P.f(x + a * d) > P.f(x) + 1e-4 * a * g * d && a > 1e-12) a /= 2;
+        xn = x + a * d; if (a < 1) how += `, α = ${a}`;
+      }
+      info.push(how); xs.push(xn); if (!isFinite(xn) || Math.abs(xn) > 1e6) break;
+    }
+    return { xs, info };
+  };
+  const upd = () => {
+    const P = F[$('m-fun').value], x0 = +$('m-x0').value, K = +$('m-k').value; $('m-x0v').textContent = x0.toFixed(2); $('m-kv').textContent = K;
+    const { xs, info } = run(P, x0, $('m-meth').value);
+    const k = Math.min(K, xs.length - 1), xk = xs[k];
+    const X = linspace(P.xr[0], P.xr[1], 400), Y = X.map(P.f);
+    const lo = Math.min(...Y), hi = Math.max(...Y);
+    const tr = [{ x: X, y: Y, mode: 'lines', name: 'f(x)', line: { color: '#3333b2', width: 2.5 } }];
+    const g = P.d1(xk), h = P.d2(xk), q = x => P.f(xk) + g * (x - xk) + 0.5 * h * (x - xk) ** 2;
+    tr.push({ x: X, y: X.map(q), mode: 'lines', name: h > 0 ? 'quadratic model q_k (convex)' : 'quadratic model q_k (concave)', line: { color: h > 0 ? '#1e7a34' : '#c00000', dash: 'dash' } });
+    const pts = xs.slice(0, k + 1);
+    tr.push({ x: pts, y: pts.map(P.f), mode: 'markers+lines', name: 'iterates', marker: { size: 8, color: '#e08a00' }, line: { color: '#e08a00', width: 1 } });
+    if (k + 1 < xs.length && isFinite(xs[k + 1])) tr.push({ x: [xs[k + 1]], y: [P.f(xs[k + 1])], mode: 'markers', name: 'next iterate x_{k+1}', marker: { size: 11, symbol: 'star', color: '#c00000' } });
+    Plotly.react('m-plot', tr, baseLayout({ title: { text: `Iteration k = ${k}: x_k = ${xk.toFixed(4)}, f''(x_k) = ${h.toFixed(3)}`, font: { size: 14 } }, xaxis: axis({ range: P.xr }), yaxis: axis({ range: [lo - 0.2 * (hi - lo), hi + 0.1 * (hi - lo)] }) }), CFG);
+    const xf = xs.at(-1), h2 = P.d2(xf), conv = Math.abs(P.d1(xf)) < 1e-8;
+    $('m-out').innerHTML = `${xs.length - 1} iterations; final $x = ${fmt(xf, 8)}$. ` + (conv ? (h2 > 0 ? '<span class="pill ok">local minimum</span>' : '<span class="pill bad">local MAXIMUM</span>') : '<span class="pill warn">not converged</span>') +
+      (k < info.length ? `<br>Step ${k} → ${k + 1}: ${info[k]}.` : '');
+    typeset($('m-out'));
+  };
+  ['m-fun', 'm-meth'].forEach(i => $(i).onchange = upd); ['m-x0', 'm-k'].forEach(i => $(i).oninput = upd);
+  $('m-step').onclick = () => { $('m-k').value = +$('m-k').value + 1; upd(); };
+  $('m-reset').onclick = () => { $('m-k').value = 0; upd(); };
+  upd();
+};
+
+// ================================================================ 3 BASINS
+INIT.basins = () => {
+  const cv = $('fractal'), ctx = cv.getContext('2d'), W = cv.width;
+  let view = { cx: 0, cy: 0, r: 2 };
+  const POLY = {
+    z3: { c: [-1, 0, 0, 1] }, cyc: { c: [2, -2, 0, 1] }, z4: { c: [-1, 0, 0, 0, 1] }, z5: { c: [-1, 0, 0, 0, 0, 1] },
+  };
+  const roots = c => { // Durand–Kerner
+    const n = c.length - 1; let z = Array.from({ length: n }, (_, i) => [Math.cos(2 * Math.PI * i / n + 0.4) * 0.9, Math.sin(2 * Math.PI * i / n + 0.4) * 0.9]);
+    const ev = (x, y) => { let re = 0, im = 0; for (let k = n; k >= 0; k--) { const t = re * x - im * y + c[k]; im = re * y + im * x; re = t; } return [re, im]; };
+    for (let it = 0; it < 300; it++) z = z.map((zi, i) => { let [pr, pi] = ev(...zi); let dr = 1, di = 0; z.forEach((zj, j) => { if (j !== i) { const a = zi[0] - zj[0], b = zi[1] - zj[1]; const t = dr * a - di * b; di = dr * b + di * a; dr = t; } }); const m = dr * dr + di * di; return [zi[0] - (pr * dr + pi * di) / m, zi[1] - (pi * dr - pr * di) / m]; });
+    return z;
+  };
+  const HUES = [[228, 26, 28], [55, 126, 184], [77, 175, 74], [152, 78, 163], [255, 127, 0]];
+  const draw = () => {
+    const c = POLY[$('b-poly').value].c, n = c.length - 1, R = roots(c), maxit = +$('b-it').value; $('b-itv').textContent = maxit;
+    const img = ctx.createImageData(W, W);
+    for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) {
+      let x = view.cx + (px / W * 2 - 1) * view.r, y = view.cy - (py / W * 2 - 1) * view.r, it = 0, hit = -1;
+      for (; it < maxit; it++) {
+        let pr = 0, pi = 0, dr = 0, di = 0;
+        for (let k = n; k >= 0; k--) { const t = dr * x - di * y + pr; di = dr * y + di * x + pi; dr = t; const u = pr * x - pi * y + c[k]; pi = pr * y + pi * x; pr = u; }
+        const m = dr * dr + di * di; if (m < 1e-30) break;
+        x -= (pr * dr + pi * di) / m; y -= (pi * dr - pr * di) / m;
+        for (let j = 0; j < n; j++) if ((x - R[j][0]) ** 2 + (y - R[j][1]) ** 2 < 1e-10) { hit = j; break; }
+        if (hit >= 0) break;
+      }
+      const o = 4 * (py * W + px);
+      if (hit < 0) { img.data[o] = img.data[o + 1] = img.data[o + 2] = 0; }
+      else { const s = 1 - 0.75 * Math.min(1, it / Math.min(maxit, 30)); const h = HUES[hit % 5]; img.data[o] = h[0] * s; img.data[o + 1] = h[1] * s; img.data[o + 2] = h[2] * s; }
+      img.data[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    ctx.fillStyle = '#fff'; R.forEach(([rx, ry]) => { const px = ((rx - view.cx) / view.r + 1) / 2 * W, py = ((view.cy - ry) / view.r + 1) / 2 * W; ctx.beginPath(); ctx.arc(px, py, 4, 0, 7); ctx.fill(); ctx.stroke(); });
+    $('b-info').innerHTML = `View: centre (${view.cx.toFixed(4)}, ${view.cy.toFixed(4)}), half-width ${view.r.toExponential(2)}. White dots are the roots.`;
+  };
+  cv.onclick = e => { const b = cv.getBoundingClientRect(); const px = (e.clientX - b.left) / b.width, py = (e.clientY - b.top) / b.height; view = { cx: view.cx + (2 * px - 1) * view.r, cy: view.cy - (2 * py - 1) * view.r, r: view.r / 2.5 }; draw(); };
+  $('b-reset').onclick = () => { view = { cx: 0, cy: 0, r: 2 }; draw(); };
+  $('b-poly').onchange = () => { view = { cx: 0, cy: 0, r: 2 }; draw(); };
+  $('b-it').oninput = draw;
+  draw();
+};
+
+// ================================================================ 4 RACE
+const FMIN = { rosen: 0, quad: 0, himmel: 0, dwell: -0.25 };
+function contourTrace(key, F) {
+  const X = linspace(F.xr[0], F.xr[1], 120), Y = linspace(F.yr[0], F.yr[1], 120);
+  const Z = Y.map(y => X.map(x => { const v = F.f([x, y]) - FMIN[key]; return F.log ? Math.log10(v + 1e-2) : v; }));
+  return { x: X, y: Y, z: Z, type: 'contour', colorscale: [[0, '#1b1b6b'], [0.35, '#5a5ad6'], [0.7, '#bdbdf2'], [1, '#f2f2ff']], ncontours: 28, contours: { coloring: 'heatmap', showlines: true }, line: { width: 0.4, color: 'rgba(255,255,255,0.35)' }, showscale: false, hoverinfo: 'skip', name: 'f' };
+}
+INIT.race = () => {
+  const sel = $('o-fun'); for (const k in FUN2D) sel.add(new Option(FUN2D[k].name, k));
+  const M = ['gd', 'newton', 'dnewton', 'sr1', 'bfgs', 'lbfgs'], on = { gd: true, newton: true, dnewton: true, sr1: true, bfgs: true, lbfgs: true };
+  $('o-meths').innerHTML = M.map(m => `<label class="row"><input type="checkbox" id="o-c-${m}" checked><span class="swatch" style="background:${COL[m]}"></span>${NAME[m]}</label>`).join('');
+  let start = null, res = {};
+  const compute = () => {
+    const F = FUN2D[sel.value]; if (!start) start = F.x0.slice();
+    $('o-start').textContent = `(${start[0].toFixed(3)}, ${start[1].toFixed(3)})`;
+    res = {}; M.forEach(m => res[m] = runOpt(F, m, start, { m: +$('o-m').value, maxit: 200 }));
+    draw();
+  };
+  const draw = () => {
+    const key = sel.value, F = FUN2D[key], K = +$('o-k').value; $('o-kv').textContent = K; $('o-mv').textContent = $('o-m').value;
+    const act = M.filter(m => $('o-c-' + m).checked);
+    const tr = [contourTrace(key, F)];
+    act.forEach(m => { const h = res[m].hist.slice(0, K + 1); tr.push({ x: h.map(p => p.x[0]), y: h.map(p => p.x[1]), mode: 'lines+markers', name: NAME[m], line: { color: COL[m], width: 2 }, marker: { size: 4 } }); });
+    tr.push({ x: [start[0]], y: [start[1]], mode: 'markers', marker: { symbol: 'x', size: 12, color: '#ffb000', line: { width: 2 } }, name: 'start', showlegend: false });
+    Plotly.react('o-contour', tr, baseLayout({ title: { text: F.name + ' (click to set start)', font: { size: 14 } }, xaxis: axis({ range: F.xr, constrain: 'domain' }), yaxis: axis({ range: F.yr, scaleanchor: 'x' }), showlegend: false, margin: { l: 40, r: 10, t: 34, b: 30 } }), CFG);
+    const cv = act.map(m => { const h = res[m].hist.slice(0, K + 1); return { y: h.map(p => Math.max(p.gn, 1e-16)), mode: 'lines+markers', marker: { size: 3 }, name: NAME[m], line: { color: COL[m] } }; });
+    Plotly.react('o-conv', cv, baseLayout({ title: { text: '‖∇f(x_k)‖', font: { size: 14 } }, xaxis: axis({ title: 'iteration k', range: [0, Math.min(K, 200)] }), yaxis: axis({ type: 'log', exponentformat: 'power' }) }), CFG);
+    let h = '<tr><th>Method</th><th>iterations</th><th>f-evals</th><th>status</th><th>final x</th><th>stationary point</th></tr>';
+    act.forEach(m => { const r = res[m]; const pill = r.status === 'converged' ? (r.kind === 'minimum' ? 'ok' : 'bad') : 'warn';
+      h += `<tr><td><span class="swatch" style="background:${COL[m]}"></span> ${NAME[m]}</td><td>${r.hist.length - 1}</td><td>${r.nfev}</td><td>${r.status}</td><td class="mono">(${fmt(r.xfinal[0], 5)}, ${fmt(r.xfinal[1], 5)})</td><td><span class="pill ${pill}">${r.status === 'converged' ? r.kind : '—'}</span></td></tr>`; });
+    $('o-table').innerHTML = h;
+  };
+  const setFun = () => { start = null; $('o-note').textContent = FUN2D[sel.value].note; compute(); attach(); };
+  let attached = false;
+  const attach = () => {
+    if (attached) return; attached = true;
+    const gd = $('o-contour');
+    // click anywhere in the plotting area (contour hover is off, so use raw coordinates)
+    gd.addEventListener('click', e => {
+      const fl = gd._fullLayout; if (!fl) return; const xa = fl.xaxis, ya = fl.yaxis, b = gd.getBoundingClientRect();
+      const px = e.clientX - b.left - xa._offset, py = e.clientY - b.top - ya._offset;
+      if (px < 0 || py < 0 || px > xa._length || py > ya._length) return;
+      start = [xa.p2l(px), ya.p2l(py)]; compute();
+    });
+  };
+  sel.onchange = setFun; $('o-m').oninput = compute; $('o-k').oninput = draw;
+  M.forEach(m => $('o-c-' + m).onchange = draw);
+  $('o-def').onclick = () => { start = null; compute(); };
+  setFun();
+};
+
+// ================================================================ 5 HESSIAN
+INIT.hessian = () => {
+  const sel = $('h-fun'); ['rosen', 'quad', 'himmel', 'dwell'].forEach(k => sel.add(new Option(FUN2D[k].name, k)));
+  let R;
+  const ell = (M, label, color, dash) => {
+    const [l1, l2] = LA.eig2(M); if (!(l1 > 0)) return { x: [], y: [], name: label + ' (not positive definite)', mode: 'lines', line: { color } };
+    // M = Q diag(l) Q^T ; d = Q diag(1/sqrt l) [cos t, sin t]
+    const a = M[0][0], b = M[0][1], c = M[1][1];
+    let v1 = Math.abs(b) > 1e-14 ? [b, l1 - a] : (a <= c ? [1, 0] : [0, 1]); const n1 = Math.hypot(...v1); v1 = [v1[0] / n1, v1[1] / n1]; const v2 = [-v1[1], v1[0]];
+    const T = linspace(0, 2 * Math.PI, 200);
+    return { x: T.map(t => v1[0] * Math.cos(t) / Math.sqrt(l1) + v2[0] * Math.sin(t) / Math.sqrt(l2)), y: T.map(t => v1[1] * Math.cos(t) / Math.sqrt(l1) + v2[1] * Math.sin(t) / Math.sqrt(l2)), mode: 'lines', name: label, line: { color, width: 2.5, dash } };
+  };
+  const compute = () => { const F = FUN2D[sel.value]; R = runOpt(F, $('h-meth').value, F.x0, { m: 3, maxit: 200 }); $('h-k').max = Math.max(0, R.hist.length - 2); if (+$('h-k').value > +$('h-k').max) $('h-k').value = $('h-k').max; draw(); };
+  const draw = () => {
+    const F = FUN2D[sel.value], k = +$('h-k').value; $('h-kv').textContent = k;
+    const it = R.hist[k]; const Hs = F.H(R.xfinal);
+    const tr = [ell(F.H(it.x), 'true Hessian D²f(x_k)', '#3333b2', 'solid')];
+    if (it.B) tr.push(ell(it.B, 'B_k', '#c00000', 'dash'));
+    Plotly.react('h-ell', tr, baseLayout({ title: { text: `Unit level sets at k = ${k}`, font: { size: 14 } }, xaxis: axis({ title: 'd₁' }), yaxis: axis({ title: 'd₂', scaleanchor: 'x' }) }), CFG);
+    const hs = R.hist.filter(p => p.B && p.d);
+    const nH = LA.fro(Hs);
+    const me = hs.map(p => LA.fro(LA.madd(p.B, Hs, -1)) / nH), dm = hs.map(p => LA.norm(LA.matvec(LA.madd(p.B, Hs, -1), p.d)) / LA.norm(p.d) / nH);
+    Plotly.react('h-err', [
+      { y: me, mode: 'lines+markers', name: '‖B_k − D²f(x*)‖_F / ‖D²f(x*)‖_F', line: { color: '#e08a00' }, marker: { size: 4 } },
+      { y: dm, mode: 'lines+markers', name: 'Dennis–Moré ratio (normalized)', line: { color: '#3333b2' }, marker: { size: 4 } },
+      { x: [k, k], y: [1e-16, 1e3], mode: 'lines', line: { color: '#999', dash: 'dot' }, showlegend: false, hoverinfo: 'skip' },
+    ], baseLayout({ title: { text: 'Matrix error vs directional error', font: { size: 14 } }, xaxis: axis({ title: 'iteration k' }), yaxis: axis({ type: 'log', exponentformat: 'power', range: [-12, 1.5] }) }), CFG);
+    const fmtM = M => M ? `[[${fmt(M[0][0], 4)}, ${fmt(M[0][1], 4)}], [${fmt(M[1][0], 4)}, ${fmt(M[1][1], 4)}]]` : '—';
+    $('h-info').innerHTML = `${R.hist.length - 1} iterations (${R.status}).<br>x<sub>k</sub> = (${fmt(it.x[0], 5)}, ${fmt(it.x[1], 5)})<br>D²f(x<sub>k</sub>) = <span class="mono">${fmtM(F.H(it.x))}</span><br>B<sub>k</sub> = <span class="mono">${fmtM(it.B)}</span>`;
+  };
+  sel.onchange = compute; $('h-meth').onchange = compute; $('h-k').oninput = draw;
+  compute();
+};
+
+// ================================================================ 6 LINE SEARCH
+INIT.linesearch = () => {
+  const F = FUN2D.rosen, PTS = [[-1.2, 1], [0, 0], [0.6, 0.2], [1.5, 1.5]];
+  const upd = () => {
+    const c1 = 10 ** +$('l-c1').value; let c2 = +$('l-c2').value; const rho = +$('l-r').value, strong = $('l-strong').checked;
+    if (c2 <= c1) c2 = Math.min(0.99, c1 + 0.01);
+    $('l-c1v').textContent = c1.toExponential(1); $('l-c2v').textContent = c2.toFixed(2); $('l-rv').textContent = rho.toFixed(2);
+    const x = PTS[+$('l-pt').value], g = F.g(x);
+    let d;
+    if ($('l-dir').value === 'sd') d = LA.scal(-1 / LA.norm(g), g);
+    else { const H = F.H(x), [l1, l2] = LA.eig2(H); const mu = l1 < 1e-8 * l2 ? 1e-3 * l2 - l1 : 0; d = LA.solve(LA.madd(H, LA.eye(2, mu)), LA.scal(-1, g)); }
+    const phi = a => F.f(LA.axpy(a, d, x)), dphi = a => LA.dot(F.g(LA.axpy(a, d, x)), d), p0 = phi(0), d0 = dphi(0);
+    // range: up to 1.3x the largest of {1, first return above phi(0)}
+    let amax; { let a = 1e-6; while (a < 1e4 && phi(a) <= p0) a *= 1.05; amax = a >= 1e4 ? 2 : 1.3 * a; }
+    const A = linspace(0, amax, 700), P = A.map(phi);
+    const arm = A.map(a => phi(a) <= p0 + c1 * a * d0), cur = A.map(a => strong ? Math.abs(dphi(a)) <= c2 * Math.abs(d0) : dphi(a) >= c2 * d0);
+    const ymin = Math.min(...P), ymax = p0 + 0.35 * (p0 - ymin + 1e-9) + 0.05 * Math.abs(p0), span = ymax - ymin;
+    const band = (mask, level, color, name) => {
+      const xs = [], ys = []; mask.forEach((m, i) => { xs.push(A[i]); ys.push(m ? level : null); });
+      return { x: xs, y: ys, mode: 'lines', line: { color, width: 9 }, name, connectgaps: false, hoverinfo: 'skip' };
+    };
+    // backtracking trace
+    const bt = []; let a = 1; for (let t = 0; t < 40; t++) { bt.push(a); if (phi(a) <= p0 + c1 * a * d0) break; a *= rho; }
+    const acc = bt.at(-1), w2 = strong ? Math.abs(dphi(acc)) <= c2 * Math.abs(d0) : dphi(acc) >= c2 * d0;
+    const tr = [
+      { x: A, y: P, mode: 'lines', name: 'φ(α)', line: { color: '#3333b2', width: 2.5 } },
+      { x: [0, amax], y: [p0, p0 + c1 * amax * d0], mode: 'lines', name: 'Armijo line φ(0) + c₁αφ′(0)', line: { color: '#c00000', dash: 'dash' } },
+      band(arm, ymin - 0.08 * span, '#f2a0a0', 'W1 (Armijo) holds'),
+      band(cur, ymin - 0.16 * span, '#f5c26b', strong ? 'strong W2 holds' : 'W2 (curvature) holds'),
+      band(arm.map((v, i) => v && cur[i]), ymin - 0.24 * span, '#5cb85c', strong ? 'strong Wolfe' : 'Wolfe'),
+      { x: bt.filter(v => v <= amax), y: bt.filter(v => v <= amax).map(phi), mode: 'markers+text', text: bt.filter(v => v <= amax).map((v, i) => i === bt.length - 1 ? 'accepted' : ''), textposition: 'top center', name: 'backtracking trials', marker: { size: 9, color: bt.filter(v => v <= amax).map((v, i) => i === bt.length - 1 ? '#1e7a34' : '#e08a00') } },
+    ];
+    Plotly.react('l-plot', tr, baseLayout({ title: { text: `φ(α), φ′(0) = ${fmt(d0, 4)}`, font: { size: 14 } }, xaxis: axis({ title: 'α', range: [0, amax] }), yaxis: axis({ range: [ymin - 0.3 * span, ymax] }) }), CFG);
+    $('l-out').innerHTML = `Backtracking tried ${bt.length} step${bt.length > 1 ? 's' : ''} and accepted α = ${fmt(acc, 4)}.<br>` +
+      `W1: <span class="pill ok">yes</span> · W2: ${w2 ? '<span class="pill ok">yes</span>' : '<span class="pill bad">no: step too short for Wolfe</span>'}` +
+      `<br>Full step α = 1: ${phi(1) <= p0 + c1 * d0 ? '<span class="pill ok">satisfies Armijo</span>' : '<span class="pill bad">fails Armijo</span>'}`;
+  };
+  ['l-pt', 'l-dir', 'l-strong'].forEach(i => $(i).onchange = upd); ['l-c1', 'l-c2', 'l-r'].forEach(i => $(i).oninput = upd);
+  upd();
+};
+
+// ================================================================ 7 LSQ
+INIT.lsq = () => {
+  const M = ['gd', 'gn', 'dgn', 'lm'];
+  $('q-meths').innerHTML = M.map(m => `<label class="row"><input type="checkbox" id="q-c-${m}" checked><span class="swatch" style="background:${COL[m === 'gd' ? 'gd' : m]}"></span>${NAME[m]}</label>`).join('');
+  let seed = 7, D, res = {};
+  const compute = () => {
+    const s = +$('q-s').value; $('q-sv').textContent = s.toFixed(2);
+    const w0 = ['a', 'b', 'c'].map(k => { const v = +$('q-' + k).value; $('q-' + k + 'v').textContent = v.toFixed(2); return v; });
+    D = makeData(40, s, seed); res = {}; M.forEach(m => res[m] = runLSQ(D, m, w0, 200)); draw();
+  };
+  const draw = () => {
+    const K = +$('q-k').value; $('q-kv').textContent = K; const act = M.filter(m => $('q-c-' + m).checked);
+    const X = linspace(0, 4, 300);
+    const tr = [{ x: D.xs, y: D.ys, mode: 'markers', name: 'data', marker: { color: css('--muted'), size: 6 } },
+      { x: X, y: X.map(x => LSQ.model(x, [2, 0.5, 3])), mode: 'lines', name: 'true model', line: { color: css('--muted'), dash: 'dot' } }];
+    act.forEach(m => { const h = res[m].hist, w = h[Math.min(K, h.length - 1)].w; if (w.every(isFinite) && Math.abs(w[1]) < 20 && Math.abs(w[2]) < 30) tr.push({ x: X, y: X.map(x => LSQ.model(x, w)), mode: 'lines', name: NAME[m], line: { color: COL[m], width: 2 } }); });
+    Plotly.react('q-fit', tr, baseLayout({ title: { text: `Fit at iterate k = ${K}`, font: { size: 14 } }, yaxis: axis({ range: [-2.5, 2.8] }), xaxis: axis({ title: 'x' }) }), CFG);
+    Plotly.react('q-conv', act.map(m => ({ y: res[m].hist.slice(0, K + 1).map(p => isFinite(p.F) ? p.F : null), mode: 'lines+markers', marker: { size: 3 }, name: NAME[m], line: { color: COL[m] } })),
+      baseLayout({ title: { text: 'Cost F(w_k) = ½‖r‖²', font: { size: 14 } }, xaxis: axis({ title: 'iteration k' }), yaxis: axis({ type: 'log', exponentformat: 'power', range: (() => { const all = act.flatMap(m => res[m].hist.map(p => p.F)).filter(v => isFinite(v) && v > 0); const F0 = res.lm.hist[0].F; return [Math.log10(Math.min(...all)) - 0.5, Math.log10(F0) + 1.5]; })() }) }), CFG);
+    const lm = res.lm.hist.slice(0, K + 1);
+    Plotly.react('q-lam', [{ y: lm.map(p => p.lam), mode: 'lines+markers', name: 'λ_k (LM)', line: { color: COL.lm }, marker: { size: 4 } }],
+      baseLayout({ title: { text: 'LM damping λ_k (accepted steps)', font: { size: 14 } }, xaxis: axis({ title: 'iteration k' }), yaxis: axis({ type: 'log', exponentformat: 'power' }), showlegend: false }), CFG);
+    let h = '<tr><th>Method</th><th>iters</th><th>status</th><th>final F</th><th>a, b, c</th></tr>';
+    M.forEach(m => { const r = res[m], l = r.hist.at(-1); const pill = r.status === 'converged' ? 'ok' : (r.status === 'max iterations' ? 'warn' : 'bad');
+      h += `<tr><td><span class="swatch" style="background:${COL[m]}"></span> ${NAME[m]}</td><td>${r.hist.length - 1}</td><td><span class="pill ${pill}">${r.status}</span></td><td class="mono">${fmt(l.F, 4)}</td><td class="mono">${r.w.every(isFinite) ? r.w.map(v => fmt(v, 4)).join(', ') : '—'}</td></tr>`; });
+    h += '<tr><td>true parameters</td><td></td><td></td><td></td><td class="mono">2, 0.5, 3</td></tr>';
+    $('q-table').innerHTML = h;
+  };
+  ['q-s', 'q-a', 'q-b', 'q-c'].forEach(i => $(i).oninput = compute); $('q-k').oninput = draw; M.forEach(m => $('q-c-' + m).onchange = draw);
+  $('q-seed').onclick = () => { seed = (seed * 7919 + 13) % 100003; compute(); };
+  compute();
+};
+
+// ================================================================ 8 SCALING
+INIT.scaling = () => {
+  const human = b => { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB']; let i = 0; while (b >= 1000 && i < u.length - 1) { b /= 1000; i++; } return b.toPrecision(3) + ' ' + u[i]; };
+  const htime = s => s < 1e-6 ? (s * 1e9).toPrecision(3) + ' ns' : s < 1e-3 ? (s * 1e6).toPrecision(3) + ' µs' : s < 1 ? (s * 1e3).toPrecision(3) + ' ms' : s < 3600 ? s.toPrecision(3) + ' s' : s < 86400 * 365 ? (s / 3600).toPrecision(3) + ' h' : (s / 86400 / 365).toPrecision(3) + ' years';
+  const cost = (n, m) => ({
+    gd: { mem: 8 * 3 * n, flop: 2 * n },
+    newton: { mem: 8 * n * n, flop: n ** 3 / 3 + 2 * n * n },
+    bfgs: { mem: 8 * n * n, flop: 6 * n * n },
+    lbfgs: { mem: 8 * 2 * m * n, flop: 4 * m * n },
+  });
+  const upd = () => {
+    const n = Math.round(10 ** +$('s-n').value), m = +$('s-m').value, gf = +$('s-gf').value;
+    $('s-nv').textContent = n.toLocaleString('en'); $('s-mv').textContent = m;
+    const C = cost(n, m);
+    let h = '<tr><th>Method</th><th>stored matrices / vectors</th><th>memory</th><th>flops per iteration</th><th>time per iteration</th></tr>';
+    const desc = { gd: 'x, ∇f, d', newton: 'Hessian (n × n)', bfgs: 'H_k (n × n)', lbfgs: `${m} pairs (δᵢ, γᵢ)` };
+    for (const k of ['gd', 'lbfgs', 'bfgs', 'newton']) h += `<tr><td><span class="swatch" style="background:${COL[k]}"></span> ${NAME[k].replace(' (pure)', '')}</td><td>${desc[k]}</td><td class="mono">${human(C[k].mem)}</td><td class="mono">${C[k].flop.toExponential(2)}</td><td class="mono">${htime(C[k].flop / gf)}</td></tr>`;
+    $('s-table').innerHTML = h;
+    const N = Array.from({ length: 81 }, (_, i) => 10 ** (1 + i / 10));
+    const mk = key => ['gd', 'lbfgs', 'bfgs', 'newton'].map(k => ({ x: N, y: N.map(nn => cost(nn, m)[k][key]), mode: 'lines', name: NAME[k].replace(' (pure)', ''), line: { color: COL[k], width: 2.5 } })).concat([{ x: [n, n], y: key === 'mem' ? [1, 1e20] : [1, 1e30], mode: 'lines', line: { color: '#999', dash: 'dot' }, showlegend: false, hoverinfo: 'skip' }]);
+    const mem = mk('mem'); mem.push({ x: [10, 1e9], y: [6.4e10, 6.4e10], mode: 'lines', name: '64 GB RAM', line: { color: '#bf0000', dash: 'dash', width: 1 } });
+    Plotly.react('s-mem', mem, baseLayout({ title: { text: 'Memory (bytes)', font: { size: 14 } }, xaxis: axis({ type: 'log', title: 'n', exponentformat: 'power' }), yaxis: axis({ type: 'log', exponentformat: 'power', range: [1, 19] }) }), CFG);
+    Plotly.react('s-flop', mk('flop'), baseLayout({ title: { text: 'Flops per iteration', font: { size: 14 } }, xaxis: axis({ type: 'log', title: 'n', exponentformat: 'power' }), yaxis: axis({ type: 'log', exponentformat: 'power', range: [1, 28] }) }), CFG);
+  };
+  ['s-n', 's-m'].forEach(i => $(i).oninput = upd); $('s-gf').onchange = upd;
+  upd();
+};
+
+// ---------------------------------------------------------------- start
+document.querySelectorAll('#nav a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); try { history.replaceState(null, '', '#' + a.dataset.t); } catch (_) {} show(a.dataset.t); }));
+show(location.hash.slice(1) || 'root');
+window.addEventListener('load', () => typeset());
+</script>
+</body>
+</html>
