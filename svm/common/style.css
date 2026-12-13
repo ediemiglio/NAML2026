@@ -1,0 +1,166 @@
+/* Layout: beamer-style frame-title band on top, plot stage + control column, Madrid footer band */
+:root {
+  /* page */
+  --bg: #F5F5FA;
+  --surface: #FFFFFF;
+  --fg: #1C1D36;
+  --muted: #595B7A;
+  --line: #DADBEA;
+  --accent: #3333B3;          /* beamer structure blue */
+  --frame: #3333B3;           /* frame-title band */
+  --frame-ink: #FFFFFF;
+  --footer-a: #1A1A66;
+  --footer-b: #3333B3;
+  --focus: #E69F00;
+  /* plot */
+  --plot-bg: #FFFFFF;
+  --plot-grid: #ECECF4;
+  --plot-axis: #9091AA;
+  --plot-text: #4A4C68;
+  /* series (same meaning as on the slides) */
+  --c-pos: #4848C8;           /* class +1, data points */
+  --c-neg: #BF0000;           /* class -1 */
+  --c-model: #D40000;         /* SVR model curve */
+  --c-tube: #FFB3B3;          /* epsilon tube fill */
+  --c-ls: #4848C8;            /* least squares */
+  --c-slack: #2E8B57;         /* slacks, forces */
+  --c-free: #C98400;          /* free support vectors */
+  --c-region-pos: #D9D9F4;
+  --c-region-neg: #F7D6D6;
+  --c-ink: #1C1D36;           /* boundary lines, rings */
+  --c-faint: #B9BACB;
+
+  --font-ui: "Fira Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-num: "Fira Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10111D; --surface: #181A2B; --fg: #E5E6F4; --muted: #A3A5C2; --line: #2C2E48;
+    --accent: #8C8EF5; --frame: #2B2B8C; --frame-ink: #FFFFFF; --footer-a: #0B0B33; --footer-b: #2B2B8C; --focus: #F2B33D;
+    --plot-bg: #161827; --plot-grid: #23253A; --plot-axis: #5D6082; --plot-text: #B4B6D2;
+    --c-pos: #7476EE; --c-neg: #E85555; --c-model: #FF5A5A; --c-tube: #6B2A33; --c-ls: #7476EE; --c-slack: #3FA374;
+    --c-free: #D9A23A; --c-region-pos: #232657; --c-region-neg: #46212A; --c-ink: #E5E6F4; --c-faint: #4A4C68;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10111D; --surface: #181A2B; --fg: #E5E6F4; --muted: #A3A5C2; --line: #2C2E48;
+  --accent: #8C8EF5; --frame: #2B2B8C; --frame-ink: #FFFFFF; --footer-a: #0B0B33; --footer-b: #2B2B8C; --focus: #F2B33D;
+  --plot-bg: #161827; --plot-grid: #23253A; --plot-axis: #5D6082; --plot-text: #B4B6D2;
+  --c-pos: #7476EE; --c-neg: #E85555; --c-model: #FF5A5A; --c-tube: #6B2A33; --c-ls: #7476EE; --c-slack: #3FA374;
+  --c-free: #D9A23A; --c-region-pos: #232657; --c-region-neg: #46212A; --c-ink: #E5E6F4; --c-faint: #4A4C68;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 15px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---- beamer frame title ---- */
+.frametitle { background: var(--frame); color: var(--frame-ink); }
+.frametitle .wrap { display: flex; align-items: center; gap: 16px; padding-block: 14px; flex-wrap: wrap; }
+.frametitle h1 { margin: 0; font-size: 1.45rem; font-weight: 500; letter-spacing: 0.005em; text-wrap: balance; }
+.frametitle .sub { margin: 2px 0 0; font-size: 0.9rem; opacity: 0.85; }
+.frametitle .titles { flex: 1 1 320px; min-width: 0; }
+.frametitle .back { color: var(--frame-ink); text-decoration: none; font-size: 0.85rem; opacity: 0.9; white-space: nowrap; border: 1px solid rgba(255,255,255,0.35); border-radius: 999px; padding: 3px 12px; }
+.frametitle .back:hover { opacity: 1; background: rgba(255,255,255,0.12); }
+.slideref { font: 500 0.78rem var(--font-num); letter-spacing: 0.06em; text-transform: uppercase; background: rgba(255,255,255,0.16); padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+
+/* ---- demo layout ---- */
+.demo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; padding-block: 22px 28px; align-items: start; }
+@media (max-width: 880px) { .demo { grid-template-columns: minmax(0, 1fr); } }
+.stage { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.panel-title { font-size: 0.86rem; font-weight: 600; letter-spacing: 0.01em; color: var(--muted); margin: 0; }
+.plot { width: 100%; background: var(--plot-bg); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.plots-2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 640px) { .plots-2 { grid-template-columns: minmax(0, 1fr); } }
+.plots-2 > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.caption { margin: 0; color: var(--muted); font-size: 0.9rem; max-width: 72ch; }
+.caption b, .caption strong { color: var(--fg); font-weight: 600; }
+
+.plot2d { position: relative; }
+.plot2d canvas { display: block; }
+.plot-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.plot-label { position: absolute; white-space: nowrap; color: var(--plot-text); font: 12px/1.1 var(--font-ui); }
+.plot-label.tick { font: 11px/1 var(--font-num); padding: 2px 3px; }
+.plot-label.axlabel { font-size: 13px; font-style: italic; color: var(--plot-text); }
+.plot-label.note { font-size: 12.5px; color: var(--fg); }
+.plot-label.chip { background: var(--plot-bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-family: var(--font-num); font-size: 11.5px; }
+
+/* ---- legend ---- */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.86rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { flex: none; overflow: visible; }
+
+/* ---- controls ---- */
+.controls { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.group { display: flex; flex-direction: column; gap: 12px; }
+.group + .group { border-top: 1px solid var(--line); padding-top: 14px; }
+.ctrl { display: flex; flex-direction: column; gap: 4px; }
+.ctrl .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ctrl label { font-size: 0.92rem; }
+.ctrl output { font: 0.88rem var(--font-num); color: var(--accent); font-variant-numeric: tabular-nums; }
+.ctrl .hint { font-size: 0.78rem; color: var(--muted); }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 2px 0; }
+select { font: inherit; font-size: 0.92rem; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button { flex: 1; font: inherit; font-size: 0.86rem; padding: 6px 4px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { font: inherit; font-size: 0.88rem; padding: 6px 12px; border-radius: 5px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+.stats { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 0.9rem; }
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0; text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.tip { font-size: 0.82rem; color: var(--muted); margin: 0; }
+.tip kbd { font: 0.78rem var(--font-num); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+
+/* ---- footer (Madrid) ---- */
+.footer { display: grid; grid-template-columns: 1fr 1fr; font-size: 0.8rem; color: #fff; }
+.footer > div { padding: 5px 16px; }
+.footer .a { background: var(--footer-a); text-align: right; }
+.footer .b { background: var(--footer-b); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- pager and code ---- */
+.pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding-block: 0 18px; font-size: 0.9rem; }
+.pager a { text-decoration: none; }
+.pager a:hover { text-decoration: underline; }
+.code { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; font: 12.5px/1.5 var(--font-num); overflow-x: auto; margin: 0; color: var(--fg); }
+
+/* ---- course homogenization: house palette, IBM Plex, plain header and footer ---- */
+:root{--bg:#f4f5fa;--surface:#ffffff;--fg:#1b1c2e;--muted:#5b5e78;--line:#dadced;--accent:#3333b2;--accent-soft:#e7e7f8;--focus:#3333b2;--plot-bg:#ffffff;--thumb-bg:#ffffff;--font-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-num:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--font-display:"IBM Plex Serif",Georgia,serif}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11121c;--surface:#1a1b29;--fg:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--focus:#8f8fff;--plot-bg:#1a1b29;--thumb-bg:#1a1b29}}
+:root[data-theme="dark"]{--bg:#11121c;--surface:#1a1b29;--fg:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--focus:#8f8fff;--plot-bg:#1a1b29;--thumb-bg:#1a1b29}
+body{font-size:16px;line-height:1.55}
+
+.frametitle{background:transparent;color:var(--fg)}
+.frametitle .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;padding-block:34px 6px;align-items:end}
+.frametitle h1{font-family:var(--font-display);font-weight:600;font-size:clamp(28px,3.8vw,40px);line-height:1.12}
+.frametitle .sub{color:var(--muted);opacity:1;font-size:1rem;margin-top:6px}
+.frametitle .back{color:var(--accent);opacity:1;border:1px solid var(--line);background:var(--surface);font-size:13px;padding:6px 11px;justify-self:start;grid-column:1/-1}
+.frametitle .back:hover,.frametitle .back:focus-visible{background:var(--surface);border-color:var(--accent);outline:none}
+.slideref{background:var(--accent-soft);color:var(--accent)}
+.demo{padding-top:16px}
+.controls,.plot,.code{border-radius:10px}
+.footer{color:var(--muted);border-top:1px solid var(--line);max-width:1180px;margin:10px auto 0;grid-template-columns:1fr}
+.footer>div{padding:14px 16px 0}
+.footer .a,.footer .b{background:transparent;text-align:left}
+.footer .b{padding-bottom:36px}

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SVC: Which Points Matter?</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: SVC: Which Points Matter? (The optimality (KKT) conditions of SVC in one picture). Beyond the margin (yᵢf(xᵢ) &gt; 1) the weight is 0; inside the margin or misclassified it is C; exactly on the margin it is in between. This is C × |slope of the hinge loss|, the same picture as for SVR.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>SVC: Which Points Matter?</h1>
+      <p class="sub">The optimality (KKT) conditions of SVC in one picture</p>
+    </div>
+    <span class="slideref">Slide 39</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div class="plots-2"><div><p class="panel-title">Points and margin</p><div id="plotA" class="plot"></div></div><div><p class="panel-title">αᵢ vs yᵢ f(xᵢ)</p><div id="plotB" class="plot"></div></div></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Beyond the margin (yᵢf(xᵢ) > 1) the weight is 0; inside the margin or misclassified it is C; exactly on the margin it is in between. This is C × |slope of the hinge loss|, the same picture as for SVR.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="role-of-c.html">← Example 5: The Role of C</a> <a href="../index.html">All SVM figures</a> <a href="kernels.html">Example 7: Choosing the Kernel →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Classification · slide 39</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 39 — SVC: which points matter? alpha_i vs the functional margin y_i f(x_i)
+const makeData = (seed) => SVM.blobs(25, [1.1, 1.0], [-1.1, -1.0], 0.9, seed);
+let seed = 2, data = makeData(seed), kernel = "linear";
+const left = new Plot2D($("plotA"), { xlim: [-3.6, 3.6], ylim: [-3.4, 3.4], equal: true, aspect: 0.86 });
+const right = new Plot2D($("plotB"), { xlim: [-2, 4.5], ylim: [-0.15, 1.3], xlabel: "yᵢ f(xᵢ)", ylabel: "weight αᵢ", aspect: 0.86 });
+UI.legend($("legend"), [
+  { shape: "hollow", color: "--c-pos", label: "beyond the margin: αᵢ = 0" },
+  { shape: "diamond", color: "--c-free", label: "on the margin: 0 < αᵢ < C" },
+  { shape: "circle", color: "--c-model", label: "inside / misclassified: αᵢ = C" },
+  { shape: "line", color: "--plot-axis", label: "C × |slope of the hinge loss|", dash: true },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Model");
+UI.seg(g1, { label: "Kernel", options: [{ value: "linear", label: "linear" }, { value: "rbf", label: "RBF" }], value: "linear", onChange: (v) => { kernel = v; refit(); } });
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.01, max: 100, log: true, value: 1, onInput: () => refit() });
+const sG = UI.slider(g1, { id: "gamma", label: "γ (RBF only)", min: 0.05, max: 20, log: true, value: 1, onInput: () => refit() });
+const g2 = UI.group(Cn, "Point under the cursor");
+const st = UI.stats(g2, [
+  { key: "i", label: "Class" },
+  { key: "m", label: "yᵢ f(xᵢ)" },
+  { key: "a", label: "αᵢ" },
+  { key: "role", label: "Role" },
+]);
+const g3 = UI.group(Cn, "Data");
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; data = makeData(seed); refit(); } }]);
+UI.tip(g3, "Hover a point in either panel to find it in the other; drag points on the left.");
+
+let model, hover = -1;
+function cat(i) { const a = model.alpha[i], Cv = sC.get(), tol = 1e-6 * Math.max(1, Cv); return a < tol ? 0 : (a > Cv - tol ? 2 : 1); }
+function mark(plot, x, y, c, shape) {
+  if (c === 0) plot.marker(x, y, { shape, fill: null, stroke: css("--c-pos"), strokeWidth: 1.5, size: 4.4 });
+  else if (c === 1) plot.marker(x, y, { shape: "diamond", fill: css("--c-free"), stroke: css("--c-ink"), strokeWidth: 0.8, size: 5 });
+  else plot.marker(x, y, { shape, fill: css("--c-model"), stroke: css("--plot-bg"), strokeWidth: 1.2, size: 4.8 });
+}
+function fit() {
+  const k = kernel === "linear" ? { type: "linear" } : { type: "rbf", gamma: sG.get() };
+  model = SVM.fitSVC(data.X, data.y, { C: sC.get(), kernel: k });
+}
+function draw() {
+  const Cv = sC.get();
+  left.begin();
+  Draw.regions(left, model, { res: 3 });
+  Draw.classes(left, data.X, data.y, { size: 4.2 });
+  data.X.forEach((p, i) => { const c = cat(i); if (c === 1) left.marker(p[0], p[1], { fill: null, stroke: css("--c-free"), strokeWidth: 2, size: 8.5 }); if (c === 2) left.marker(p[0], p[1], { fill: null, stroke: css("--c-ink"), strokeWidth: 1.5, size: 8.5 }); });
+  if (hover >= 0) left.marker(data.X[hover][0], data.X[hover][1], { fill: null, stroke: css("--focus"), strokeWidth: 2.4, size: 11 });
+  left.end();
+  const m = data.y.map((yi, i) => yi * model.f[i]);
+  const xmin = Math.min(-0.5, ...m) - 0.3, xmax = Math.max(2.5, ...m) + 0.3;
+  right.setLimits([xmin, xmax], [-0.12 * Cv, 1.3 * Cv]);
+  right.o.yticks = [{ v: 0, label: "0" }, { v: Cv, label: "C" }];
+  right.begin();
+  right.line([[0, -Cv], [0, 2 * Cv]], { color: css("--plot-axis"), width: 1 });
+  right.line([[xmin, Cv], [1, Cv], [1, 0], [xmax, 0]], { color: css("--plot-axis"), width: 1.4, dash: [5, 4] });
+  right.text(xmin + 0.1, 1.18 * Cv, "misclassified", { anchor: "l", color: css("--c-neg") });
+  right.text(xmax - 0.1, 0.1 * Cv, "beyond the margin", { anchor: "r", color: css("--c-pos") });
+  m.forEach((v, i) => mark(right, v, model.alpha[i], cat(i), data.y[i] === 1 ? "circle" : "square"));
+  if (hover >= 0) right.marker(m[hover], model.alpha[hover], { fill: null, stroke: css("--focus"), strokeWidth: 2.4, size: 10 });
+  right.end();
+  if (hover >= 0) {
+    st.set("i", data.y[hover] === 1 ? "+1" : "−1");
+    st.set("m", m[hover].toFixed(3));
+    st.set("a", model.alpha[hover].toFixed(3));
+    st.set("role", ["not a SV", "free SV (on the margin)", "bounded SV"][cat(hover)]);
+  } else ["i", "m", "a", "role"].forEach((k) => st.set(k, "–"));
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+UI.dragPoints(left, { points: () => data.X, onMove: (i, x, y) => { data.X[i] = [x, y]; hover = i; refit(); } });
+function nearest(plot, ev, pts) {
+  const pos = plot.eventPos(ev); let best = -1, bd = 144;
+  pts.forEach(([x, y], i) => { const d = (plot.X(x) - pos.px) ** 2 + (plot.Y(y) - pos.py) ** 2; if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+left.canvas.addEventListener("pointermove", (ev) => { const h = nearest(left, ev, data.X); if (h !== hover) { hover = h; draw(); } });
+right.canvas.addEventListener("pointermove", (ev) => { const h = nearest(right, ev, data.y.map((yi, i) => [yi * model.f[i], model.alpha[i]])); if (h !== hover) { hover = h; draw(); } });
+left.onResize = draw; right.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example 7: Choosing the Kernel</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Example 7: Choosing the Kernel (Two moons, 90 training and 60 test points). The linear kernel cannot bend; polynomial and RBF kernels follow the moons. The margin is a straight band in feature space but a curved band in the input space. Click to add training points, drag to move them, double-click to remove.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Example 7: Choosing the Kernel</h1>
+      <p class="sub">Two moons, 90 training and 60 test points</p>
+    </div>
+    <span class="slideref">Slide 41</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div id="plot" class="plot"></div>
+<div id="legend" class="legend"></div>
+<p class="caption">The linear kernel cannot bend; polynomial and RBF kernels follow the moons. The margin is a straight band in feature space but a curved band in the input space. Click to add training points, drag to move them, double-click to remove.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="svc-weights.html">← SVC: Which Points Matter?</a> <a href="../index.html">All SVM figures</a> <a href="overfitting.html">Example 8: Under- and Over-Fitting →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Classification · slide 41</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 41 — Example 7: choosing the kernel (two moons)
+let seed = 0, kernel = "rbf", addClass = 1;
+function makeData() { const d = SVM.moons(150, 0.18, seed); return SVM.split(d, 0.4, seed + 1); }
+let D = makeData();
+const plot = new Plot2D($("plot"), { xlim: [-1.6, 2.6], ylim: [-1.2, 1.7], equal: true, aspect: 0.62 });
+UI.legend($("legend"), [
+  { shape: "circle", color: "--c-pos", label: "class +1" },
+  { shape: "square", color: "--c-neg", label: "class −1" },
+  { shape: "hollow", color: "--plot-axis", label: "test points (hollow)" },
+  { shape: "line", color: "--c-ink", label: "boundary f = 0" },
+  { shape: "line", color: "--c-ink", label: "margin f = ±1", dash: true },
+  { shape: "ring", color: "--c-ink", label: "support vectors" },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Kernel");
+UI.seg(g1, { options: [{ value: "linear", label: "linear" }, { value: "poly", label: "polynomial" }, { value: "rbf", label: "RBF" }], value: "rbf", onChange: (v) => { kernel = v; refit(); } });
+const sP = UI.slider(g1, { id: "deg", label: "Degree p (polynomial)", min: 1, max: 8, step: 1, value: 3, fmt: (v) => String(Math.round(v)), onInput: () => { kernel === "poly" && refit(); } });
+const sG = UI.slider(g1, { id: "gamma", label: "γ (RBF)", min: 0.05, max: 50, log: true, value: 1, onInput: () => { kernel === "rbf" && refit(); } });
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.01, max: 1000, log: true, value: 1, onInput: () => refit() });
+const g2 = UI.group(Cn, "Result");
+const st = UI.stats(g2, [
+  { key: "k", label: "Kernel" },
+  { key: "nsv", label: "Support vectors" },
+  { key: "tr", label: "Training accuracy" },
+  { key: "te", label: "Test accuracy" },
+]);
+const g3 = UI.group(Cn, "Data");
+const showTest = UI.check(g3, { id: "showtest", label: "Show test points", value: true, onChange: () => draw() });
+UI.seg(g3, { label: "Click on the plot adds a training point of", options: [{ value: 1, label: "class +1" }, { value: -1, label: "class −1" }], value: 1, onChange: (v) => { addClass = v; } });
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; D = makeData(); refit(); } }]);
+UI.tip(g3, "Polynomial kernel: K(x, z) = (xᵀz + 1)ᵖ. RBF kernel: K(x, z) = exp(−γ‖x − z‖²).");
+
+let model, kopt;
+function fit() {
+  kopt = kernel === "linear" ? { type: "linear" } : kernel === "poly" ? { type: "poly", degree: Math.round(sP.get()), gamma: 1, coef0: 1 } : { type: "rbf", gamma: sG.get() };
+  model = SVM.fitSVC(D.train.X, D.train.y, { C: sC.get(), kernel: kopt, maxIter: 60000 });
+}
+function draw() {
+  plot.begin();
+  Draw.regions(plot, model, { res: 3 });
+  if (showTest.get()) Draw.classes(plot, D.test.X, D.test.y, { hollow: true, size: 4.2 });
+  Draw.classes(plot, D.train.X, D.train.y, { size: 4.2 });
+  Draw.rings(plot, D.train.X, model.sv, { size: 8 });
+  plot.end();
+  st.set("k", Draw.kernelLabel(kopt));
+  st.set("nsv", model.sv.length + " / " + D.train.y.length);
+  st.set("tr", (100 * SVM.accuracy(model, D.train.X, D.train.y)).toFixed(1) + "%");
+  st.set("te", (100 * SVM.accuracy(model, D.test.X, D.test.y)).toFixed(1) + "%");
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+UI.dragPoints(plot, {
+  points: () => D.train.X,
+  onMove: (i, x, y) => { D.train.X[i] = [x, y]; refit(); },
+  onAdd: (x, y) => { D.train.X.push([x, y]); D.train.y.push(addClass); refit(); },
+  onRemove: (i) => { D.train.X.splice(i, 1); D.train.y.splice(i, 1); refit(); },
+});
+plot.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example 8: Under- and Over-Fitting</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Example 8: Under- and Over-Fitting (RBF kernel on noisy moons, 100 training and 100 test points). As γ grows the training accuracy keeps rising towards 100%, while the test accuracy peaks and then falls: the model starts to memorise the training points.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Example 8: Under- and Over-Fitting</h1>
+      <p class="sub">RBF kernel on noisy moons, 100 training and 100 test points</p>
+    </div>
+    <span class="slideref">Slide 42</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div class="plots-2"><div><p class="panel-title">Decision regions</p><div id="plotA" class="plot"></div></div><div><p class="panel-title">Accuracy vs γ (click to set γ)</p><div id="plotB" class="plot"></div></div></div>
+<div id="legend" class="legend"></div>
+<p class="caption">As γ grows the training accuracy keeps rising towards 100%, while the test accuracy peaks and then falls: the model starts to memorise the training points.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="kernels.html">← Example 7: Choosing the Kernel</a> <a href="../index.html">All SVM figures</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Classification · slide 42</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 42 — Example 8: under- and over-fitting with the RBF kernel
+let seed = 4;
+function makeData() { const d = SVM.moons(200, 0.3, seed); return SVM.split(d, 0.5, seed + 7); }
+let D = makeData();
+const LG = []; for (let k = -2; k <= 3.001; k += 0.2) LG.push(k);
+const left = new Plot2D($("plotA"), { xlim: [-1.8, 2.8], ylim: [-1.5, 2.0], equal: true, aspect: 0.8 });
+const right = new Plot2D($("plotB"), {
+  xlim: [-2, 3], ylim: [50, 100], xlabel: "γ", ylabel: "accuracy (%)", aspect: 0.86,
+  xticks: [-2, -1, 0, 1, 2, 3].map((v) => ({ v, label: "10<sup>" + v + "</sup>" })),
+});
+UI.legend($("legend"), [
+  { shape: "circle", color: "--c-pos", label: "class +1" },
+  { shape: "square", color: "--c-neg", label: "class −1" },
+  { shape: "hollow", color: "--plot-axis", label: "test points" },
+  { shape: "line", color: "--c-pos", label: "training accuracy (right)" },
+  { shape: "line", color: "--c-free", label: "test accuracy (right)" },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "RBF kernel  K(x, z) = exp(−γ‖x − z‖²)");
+const sG = UI.slider(g1, { id: "gamma", label: "γ", min: 0.01, max: 1000, log: true, value: 1, onInput: () => refit() });
+UI.buttons(g1, [0.05, 1, 10, 100].map((g) => ({ label: "γ = " + g, onClick: () => { sG.set(g); refit(); } })));
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.01, max: 1000, log: true, value: 1, onInput: () => { curve = null; refit(); } });
+const g2 = UI.group(Cn, "Result");
+const st = UI.stats(g2, [
+  { key: "tr", label: "Training accuracy" },
+  { key: "te", label: "Test accuracy" },
+  { key: "nsv", label: "Support vectors" },
+  { key: "diag", label: "Diagnosis" },
+]);
+const g3 = UI.group(Cn, "Data");
+const showTest = UI.check(g3, { id: "showtest", label: "Show test points", value: false, onChange: () => draw() });
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; D = makeData(); curve = null; refit(); } }]);
+UI.tip(g3, "Small γ: K is almost constant over the data and the boundary is nearly straight. Large γ: K(xᵢ, xⱼ) ≈ 0 for i ≠ j, every training point becomes an island.");
+
+let model, curve = null;
+const fitG = (g) => SVM.fitSVC(D.train.X, D.train.y, { C: sC.get(), kernel: { type: "rbf", gamma: g }, maxIter: 60000 });
+function fit() {
+  model = fitG(sG.get());
+  if (!curve) curve = LG.map((lg) => { const m = fitG(10 ** lg); return [lg, 100 * SVM.accuracy(m, D.train.X, D.train.y), 100 * SVM.accuracy(m, D.test.X, D.test.y)]; });
+}
+function draw() {
+  left.begin();
+  Draw.regions(left, model, { res: 2.5, margins: false });
+  if (showTest.get()) Draw.classes(left, D.test.X, D.test.y, { hollow: true, size: 4 });
+  Draw.classes(left, D.train.X, D.train.y, { size: 4 });
+  left.end();
+  const lo = Math.floor(Math.min(...curve.map((c) => Math.min(c[1], c[2]))) / 10) * 10;
+  right.setLimits(null, [Math.min(70, lo), 101]);
+  right.begin();
+  right.line(curve.map((c) => [c[0], c[1]]), { color: css("--c-pos"), width: 2.2 });
+  right.line(curve.map((c) => [c[0], c[2]]), { color: css("--c-free"), width: 2.2 });
+  const last = curve[curve.length - 1];
+  right.text(last[0], last[1], "train", { anchor: "br", dx: -4, dy: 4, color: css("--c-pos") });
+  right.text(last[0], last[2], "test", { anchor: "tr", dx: -4, dy: -4, color: css("--c-free") });
+  const lg = Math.log10(sG.get());
+  const tr = 100 * SVM.accuracy(model, D.train.X, D.train.y), te = 100 * SVM.accuracy(model, D.test.X, D.test.y);
+  right.line([[lg, right.ylim[0]], [lg, 101]], { color: css("--c-model"), width: 1.2 });
+  right.marker(lg, tr, { fill: css("--c-pos"), stroke: css("--plot-bg"), strokeWidth: 2, size: 5.5 });
+  right.marker(lg, te, { shape: "square", fill: css("--c-free"), stroke: css("--plot-bg"), strokeWidth: 2, size: 5.5 });
+  right.end();
+  st.set("tr", tr.toFixed(1) + "%"); st.set("te", te.toFixed(1) + "%");
+  st.set("nsv", model.sv.length + " / " + D.train.y.length);
+  const best = Math.max(...curve.map((c) => c[2]));
+  st.set("diag", tr - te > 8 ? "overfitting" : (te < best - 5 ? "underfitting" : "good fit"));
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+right.canvas.addEventListener("pointerdown", (ev) => { const p = right.eventPos(ev); if (p.inside) { sG.set(10 ** Math.max(-2, Math.min(3, p.x))); refit(); } });
+left.onResize = draw; right.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

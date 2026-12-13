@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example 4: The Effect of C and γ</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Example 4: The Effect of C and γ (Under- and over-fitting in regression, with a validation map). γ is an inverse squared length-scale: small γ gives a too smooth fit, large γ a wiggly one. Small C gives a flat, underfitted model, large C chases the outliers. The map shows the error on 200 fresh points from the same distribution; the amber square marks the best cell.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Example 4: The Effect of C and γ</h1>
+      <p class="sub">Under- and over-fitting in regression, with a validation map</p>
+    </div>
+    <span class="slideref">Slide 27</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div class="plots-2"><div><p class="panel-title">Fit</p><div id="plotA" class="plot"></div></div><div><p class="panel-title">Validation RMSE over (C, γ)</p><div id="plotB" class="plot"></div></div></div>
+<div id="legend" class="legend"></div>
+<p class="caption">γ is an inverse squared length-scale: small γ gives a too smooth fit, large γ a wiggly one. Small C gives a flat, underfitted model, large C chases the outliers. The map shows the error on 200 fresh points from the same distribution; the amber square marks the best cell.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="example3.html">← Example 3: The Effect of ε</a> <a href="../index.html">All SVM figures</a> <a href="margin.html">Geometry of the Margin →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Regression · slide 27</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 27 — Example 4: the effect of C and gamma (with a validation map)
+let seed = 0, data = SVM.sinData(40, 0.1, true, seed), valid = SVM.sinData(200, 0.1, false, 1000 + seed);
+const EPS = 0.1;
+const LC = [-2, -1, 0, 1, 2, 3];          // log10 C grid
+const LG = [-2, -1, 0, 1, 2];             // log10 gamma grid
+const left = new Plot2D($("plotA"), { xlim: [0, 5], ylim: [-2.1, 1.7], xlabel: "x", ylabel: "y", aspect: 0.72 });
+const right = new Plot2D($("plotB"), {
+  xlim: [-2.5, 2.5], ylim: [-2.5, 3.5], xlabel: "γ", ylabel: "C", aspect: 1.0,
+  xticks: LG.map((v) => ({ v, label: "10<sup>" + v + "</sup>" })), yticks: LC.map((v) => ({ v, label: "10<sup>" + v + "</sup>" })),
+});
+UI.legend($("legend"), [
+  { shape: "line", color: "--c-model", label: "SVR model" },
+  { shape: "band", color: "--c-tube", label: "ε-tube (ε = 0.1)" },
+  { shape: "circle", color: "--c-model", label: "support vectors" },
+  { shape: "band", color: "--c-pos", label: "right: validation RMSE (darker = larger error)" },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Hyperparameters (RBF kernel)");
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.01, max: 1000, log: true, value: 10, onInput: () => refit() });
+const sG = UI.slider(g1, { id: "gamma", label: "γ", min: 0.01, max: 100, log: true, value: 1, onInput: () => refit() });
+UI.tip(g1, "Click a cell of the map to jump to that (C, γ).");
+const g2 = UI.group(Cn, "Result");
+const st = UI.stats(g2, [
+  { key: "nsv", label: "Support vectors" },
+  { key: "tr", label: "Training RMSE" },
+  { key: "va", label: "Validation RMSE" },
+  { key: "diag", label: "Diagnosis" },
+]);
+UI.buttons(g2, [{ label: "New sample", onClick: () => { seed++; data = SVM.sinData(40, 0.1, true, seed); valid = SVM.sinData(200, 0.1, false, 1000 + seed); grid = null; refit(); } }]);
+
+let model, grid = null;
+const rmse = (m, D) => Math.sqrt(D.y.reduce((s, v, i) => s + (m.predict(D.X[i]) - v) ** 2, 0) / D.y.length);
+function fit() {
+  model = SVM.fitSVR(data.X, data.y, { C: sC.get(), epsilon: EPS, kernel: { type: "rbf", gamma: sG.get() } });
+  if (!grid) {
+    grid = [];
+    LC.forEach((lc) => LG.forEach((lg) => {
+      const m = SVM.fitSVR(data.X, data.y, { C: 10 ** lc, epsilon: EPS, kernel: { type: "rbf", gamma: 10 ** lg } });
+      grid.push({ lc, lg, err: rmse(m, valid) });
+    }));
+  }
+}
+function draw() {
+  left.begin();
+  left.fn(Math.sin, { color: css("--plot-axis"), width: 1.2, dash: [3, 4] });
+  Draw.svr(left, model, data.X, data.y, EPS);
+  left.end();
+  // validation map: one hue, light -> dark with the error
+  right.begin();
+  const lo = Math.min(...grid.map((g) => g.err)), hi = Math.max(...grid.map((g) => g.err));
+  const base = Theme.color("--plot-bg"), ink = Theme.color("--c-pos");
+  grid.forEach((g) => {
+    const t = Math.pow((g.err - lo) / (hi - lo || 1), 0.6);
+    const col = base.clone().lerp(ink, 0.08 + 0.85 * t);
+    right.rectFill(g.lg - 0.5, g.lc - 0.5, g.lg + 0.5, g.lc + 0.5, "#" + col.getHexString(), 1);
+    const el = right.text(g.lg, g.lc, g.err.toFixed(2), { cls: "tick" });
+    el.style.color = t > 0.55 ? "#FFFFFF" : css("--fg");
+  });
+  // grid gaps
+  LG.forEach((v) => right.line([[v + 0.5, -2.5], [v + 0.5, 3.5]], { color: css("--plot-bg"), width: 2 }));
+  LC.forEach((v) => right.line([[-2.5, v + 0.5], [2.5, v + 0.5]], { color: css("--plot-bg"), width: 2 }));
+  const best = grid.reduce((a, b) => (b.err < a.err ? b : a));
+  right.marker(best.lg, best.lc, { fill: null, stroke: css("--c-free"), strokeWidth: 2, size: 14, shape: "square" });
+  const cx = Math.log10(sG.get()), cy = Math.log10(sC.get());
+  right.marker(cx, cy, { fill: null, stroke: css("--c-model"), strokeWidth: 2.5, size: 15 });
+  right.end();
+  const tr = rmse(model, data), va = rmse(model, valid);
+  st.set("nsv", model.sv.length + " / " + data.y.length);
+  st.set("tr", tr.toFixed(3)); st.set("va", va.toFixed(3));
+  st.set("diag", va > 1.6 * best.err ? (tr < 0.6 * va ? "overfitting" : "underfitting") : "good fit");
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+right.canvas.addEventListener("pointerdown", (ev) => {
+  const p = right.eventPos(ev); if (!p.inside) return;
+  const lg = Math.max(-2, Math.min(2, Math.round(p.x))), lc = Math.max(-2, Math.min(3, Math.round(p.y)));
+  sG.set(10 ** lg); sC.set(10 ** lc); refit();
+});
+left.onResize = draw; right.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

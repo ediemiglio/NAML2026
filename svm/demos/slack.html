@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Soft-Margin SVC: Slack Variables</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Soft-Margin SVC: Slack Variables (Margin violations and their cost). Each violating point gets a slack ξᵢ = max(0, 1 − yᵢf(xᵢ)); the green arrow is its distance ξᵢ/‖w‖ to the margin line of its own class. ξᵢ ≤ 1 means correct side but inside the margin, ξᵢ &gt; 1 means misclassified.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Soft-Margin SVC: Slack Variables</h1>
+      <p class="sub">Margin violations and their cost</p>
+    </div>
+    <span class="slideref">Slide 32</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div id="plot" class="plot"></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Each violating point gets a slack ξᵢ = max(0, 1 − yᵢf(xᵢ)); the green arrow is its distance ξᵢ/‖w‖ to the margin line of its own class. ξᵢ ≤ 1 means correct side but inside the margin, ξᵢ > 1 means misclassified.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="margin.html">← Geometry of the Margin</a> <a href="../index.html">All SVM figures</a> <a href="role-of-c.html">Example 5: The Role of C →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Classification · slide 32</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 32 — Soft-margin SVC: slack variables
+function makeData(seed) {
+  const r = SVM.rng(seed), X = [], y = [];
+  for (let i = 0; i < 14; i++) { X.push([1.6 + 0.4 * r.normal(), 1.4 + 0.4 * r.normal()]); y.push(1); }
+  for (let i = 0; i < 14; i++) { X.push([-1.6 + 0.4 * r.normal(), -1.4 + 0.4 * r.normal()]); y.push(-1); }
+  X.push([0.25, 0.25]); y.push(1);       // inside the margin
+  X.push([-0.7, -0.5]); y.push(1);       // misclassified
+  X.push([0.9, 0.5]); y.push(-1);        // misclassified
+  return { X, y };
+}
+let seed = 0, data = makeData(seed), addClass = 1;
+const plot = new Plot2D($("plot"), { xlim: [-3, 3], ylim: [-2.6, 2.6], equal: true, aspect: 0.66 });
+UI.legend($("legend"), [
+  { shape: "circle", color: "--c-pos", label: "class +1" },
+  { shape: "square", color: "--c-neg", label: "class −1" },
+  { shape: "ring", color: "--c-free", label: "0 < ξᵢ ≤ 1: correct side, inside the margin" },
+  { shape: "ring", color: "--c-ink", label: "ξᵢ > 1: misclassified" },
+  { shape: "arrow", color: "--c-slack", label: "distance ξᵢ/‖w‖ to its own margin line" },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Cost of violations");
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.01, max: 1000, log: true, value: 10, onInput: () => refit() });
+const showXi = UI.check(g1, { id: "showxi", label: "Show ξ values", value: true, onChange: () => draw() });
+const g2 = UI.group(Cn, "Primal objective ½‖w‖² + C Σξᵢ");
+const st = UI.stats(g2, [
+  { key: "half", label: "½‖w‖²" },
+  { key: "sum", label: "Σ ξᵢ" },
+  { key: "obj", label: "Objective" },
+  { key: "m", label: "Margin 2/‖w‖" },
+  { key: "in", label: "Inside the margin (0 < ξ ≤ 1)" },
+  { key: "err", label: "Misclassified (ξ > 1)" },
+]);
+UI.tip(g2, "Σξᵢ is always at least the number of misclassified points.");
+const g3 = UI.group(Cn, "Edit the data");
+UI.seg(g3, { label: "Click on the plot adds", options: [{ value: 1, label: "class +1" }, { value: -1, label: "class −1" }], value: 1, onChange: (v) => { addClass = v; } });
+UI.buttons(g3, [
+  { label: "Reset", onClick: () => { data = makeData(seed); refit(); } },
+  { label: "New sample", onClick: () => { seed++; data = makeData(seed); refit(); } },
+]);
+UI.tip(g3, "Drag points to move them, double-click a point to remove it.");
+
+let model, xi = [];
+function fit() {
+  model = SVM.fitSVC(data.X, data.y, { C: sC.get(), kernel: { type: "linear" } });
+  xi = data.y.map((yi, i) => Math.max(0, 1 - yi * model.f[i]));
+}
+function draw() {
+  plot.begin();
+  const w = model.w, nw = Math.hypot(w[0], w[1]) || 1e-12, n = [w[0] / nw, w[1] / nw];
+  Draw.regions(plot, model, { res: 3 });
+  Draw.classes(plot, data.X, data.y, { size: 5 });
+  data.X.forEach((p, i) => {
+    if (xi[i] < 1e-3) return;
+    const d = xi[i] / nw, e = [p[0] + data.y[i] * d * n[0], p[1] + data.y[i] * d * n[1]];
+    plot.arrow(p[0], p[1], e[0], e[1], { color: css("--c-slack"), width: 1.8, head: 8 });
+    plot.marker(p[0], p[1], { fill: null, stroke: css(xi[i] > 1 ? "--c-ink" : "--c-free"), strokeWidth: 2, size: 10 });
+    if (showXi.get()) plot.text(p[0], p[1], "ξ = " + xi[i].toFixed(2), { anchor: "l", dx: 13, cls: "chip" });
+  });
+  plot.end();
+  const sum = xi.reduce((a, b) => a + b, 0);
+  st.set("half", (0.5 * nw * nw).toFixed(3));
+  st.set("sum", sum.toFixed(3));
+  st.set("obj", (0.5 * nw * nw + sC.get() * sum).toFixed(3));
+  st.set("m", (2 / nw).toFixed(3));
+  st.set("in", xi.filter((v) => v > 1e-3 && v <= 1).length);
+  st.set("err", xi.filter((v) => v > 1).length);
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+UI.dragPoints(plot, {
+  points: () => data.X,
+  onMove: (i, x, y) => { data.X[i] = [x, y]; refit(); },
+  onAdd: (x, y) => { data.X.push([x, y]); data.y.push(addClass); refit(); },
+  onRemove: (i) => { if (data.X.length > 4) { data.X.splice(i, 1); data.y.splice(i, 1); refit(); } },
+});
+plot.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

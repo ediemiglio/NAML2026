@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Three Regimes of ε</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: The Three Regimes of ε (How the tube half-width decides what is learned). Same data, RBF kernel; only ε changes. With a small ε almost every point touches or leaves the tube, so almost all are support vectors. With a large ε only a few points define a flatter fit. Once ε ≥ ½(max yᵢ − min yᵢ) the whole data set fits in a horizontal tube: w = 0, f is constant and there are no support vectors.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>The Three Regimes of ε</h1>
+      <p class="sub">How the tube half-width decides what is learned</p>
+    </div>
+    <span class="slideref">Slide 13</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div id="plot" class="plot"></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Same data, RBF kernel; only ε changes. With a <b>small</b> ε almost every point touches or leaves the tube, so almost all are support vectors. With a <b>large</b> ε only a few points define a flatter fit. Once ε ≥ ½(max yᵢ − min yᵢ) the whole data set fits in a horizontal tube: w = 0, f is constant and there are no support vectors.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="../index.html">All SVM figures</a> <a href="outliers.html">Example 1: Robustness to Outliers →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Regression · slide 13</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 13 — The three regimes of epsilon
+let seed = 5;
+let data = SVM.sinData(40, 0.12, false, seed);
+const yRange = () => [Math.min(...data.y), Math.max(...data.y)];
+const half = () => { const [a, b] = yRange(); return (b - a) / 2; };
+
+const plot = new Plot2D($("plot"), { xlim: [0, 5], ylim: [-1.9, 1.9], xlabel: "x", ylabel: "y", aspect: 0.56 });
+UI.legend($("legend"), [
+  { shape: "line", color: "--c-model", label: "SVR model f" },
+  { shape: "band", color: "--c-tube", label: "ε-tube" },
+  { shape: "circle", color: "--c-model", label: "support vectors (on/outside the tube)" },
+  { shape: "hollow", color: "--c-pos", label: "strictly inside the tube" },
+]);
+
+const C = $("controls");
+const g1 = UI.group(C, "Tube half-width");
+const sEps = UI.slider(g1, { id: "eps", label: "ε", min: 0, max: 1.4, step: 0.005, value: 0.1, fmt: (v) => v.toFixed(3), onInput: () => refit() });
+UI.buttons(g1, [
+  { label: "Small", onClick: () => { sEps.set(0.03); refit(); } },
+  { label: "Large", onClick: () => { sEps.set(0.35); refit(); } },
+  { label: "≥ ½ range", onClick: () => { sEps.set(Math.min(1.4, half() + 0.02)); refit(); } },
+]);
+const g2 = UI.group(C, "Model (RBF kernel)");
+const sC = UI.slider(g2, { id: "C", label: "C", min: 0.1, max: 1000, log: true, value: 10, onInput: () => refit() });
+const sG = UI.slider(g2, { id: "gamma", label: "γ", min: 0.05, max: 20, log: true, value: 0.5, onInput: () => refit() });
+const g3 = UI.group(C, "Result");
+const st = UI.stats(g3, [
+  { key: "regime", label: "Regime" },
+  { key: "nsv", label: "Support vectors" },
+  { key: "half", label: "½ (max yᵢ − min yᵢ)" },
+  { key: "w", label: "‖f‖ in feature space" },
+]);
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; data = SVM.sinData(40, 0.12, false, seed); refit(); } }]);
+
+let model;
+function fit() {
+  model = SVM.fitSVR(data.X, data.y, { C: sC.get(), epsilon: sEps.get(), kernel: { type: "rbf", gamma: sG.get() } });
+}
+function normF() {
+  // ||f||^2 = beta' K beta
+  const k = SVM.makeKernel({ type: "rbf", gamma: sG.get() });
+  let s = 0;
+  model.sv.forEach((i) => model.sv.forEach((j) => { s += model.beta[i] * model.beta[j] * k(data.X[i], data.X[j]); }));
+  return Math.sqrt(Math.max(0, s));
+}
+function draw() {
+  const eps = sEps.get(), [ymin, ymax] = yRange(), H = half();
+  plot.begin();
+  plot.line([[0, ymax], [5, ymax]], { color: css("--plot-axis"), width: 1, dash: [2, 4] });
+  plot.line([[0, ymin], [5, ymin]], { color: css("--plot-axis"), width: 1, dash: [2, 4] });
+  plot.text(4.98, ymax, "max yᵢ", { anchor: "br", dy: 3, cls: "chip" });
+  plot.text(4.98, ymin, "min yᵢ", { anchor: "tr", dy: -3, cls: "chip" });
+  Draw.svr(plot, model, data.X, data.y, eps);
+  plot.end();
+  const n = model.sv.length, N = data.y.length;
+  let regime = eps >= H ? "<b>constant f</b>: nothing is learned" : (n > 0.6 * N ? "<b>small ε</b>: almost all points are SVs" : (n <= 0.2 * N ? "<b>large ε</b>: few SVs, flat f" : "intermediate"));
+  st.set("regime", regime);
+  st.set("nsv", n + " / " + N);
+  st.set("half", H.toFixed(3));
+  st.set("w", normF().toFixed(3));
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+plot.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

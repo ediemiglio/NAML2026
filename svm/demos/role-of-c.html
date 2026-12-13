@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example 5: The Role of C</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Example 5: The Role of C (Linear SVC on overlapping classes). Small C: violations are cheap, the margin is wide, many points fall inside it and all of them are support vectors. Large C: violations are expensive, the margin narrows and few support vectors remain; C → ∞ is the hard margin.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Example 5: The Role of C</h1>
+      <p class="sub">Linear SVC on overlapping classes</p>
+    </div>
+    <span class="slideref">Slide 34</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div class="plots-2"><div><p class="panel-title">Decision boundary</p><div id="plotA" class="plot"></div></div><div><p class="panel-title">Support vectors vs C (click to set C)</p><div id="plotB" class="plot"></div></div></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Small C: violations are cheap, the margin is wide, many points fall inside it and all of them are support vectors. Large C: violations are expensive, the margin narrows and few support vectors remain; C → ∞ is the hard margin.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="slack.html">← Soft-Margin SVC: Slack Variables</a> <a href="../index.html">All SVM figures</a> <a href="svc-weights.html">SVC: Which Points Matter? →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Classification · slide 34</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 34 — Example 5: the role of C in classification (linear kernel)
+const makeData = (seed) => SVM.blobs(30, [1, 1], [-1, -1], 1.0, seed);
+let seed = 8, data = makeData(seed);
+const LOGC = [];
+for (let k = -3; k <= 3.001; k += 0.25) LOGC.push(k);
+const left = new Plot2D($("plotA"), { xlim: [-4, 4], ylim: [-4, 4], equal: true, aspect: 0.82 });
+const right = new Plot2D($("plotB"), {
+  xlim: [-3, 3], ylim: [0, 60], xlabel: "C", ylabel: "number of support vectors", aspect: 0.9,
+  xticks: [-3, -2, -1, 0, 1, 2, 3].map((v) => ({ v, label: "10<sup>" + v + "</sup>" })),
+});
+UI.legend($("legend"), [
+  { shape: "circle", color: "--c-pos", label: "class +1" },
+  { shape: "square", color: "--c-neg", label: "class −1" },
+  { shape: "line", color: "--c-ink", label: "boundary f = 0" },
+  { shape: "line", color: "--c-ink", label: "margin f = ±1", dash: true },
+  { shape: "ring", color: "--c-ink", label: "support vectors: on the margin, inside it, or misclassified" },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Cost of violations");
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.001, max: 1000, log: true, value: 1, onInput: () => refit() });
+UI.buttons(g1, [
+  { label: "C = 0.01", onClick: () => { sC.set(0.01); refit(); } },
+  { label: "C = 1", onClick: () => { sC.set(1); refit(); } },
+  { label: "C = 100", onClick: () => { sC.set(100); refit(); } },
+]);
+const g2 = UI.group(Cn, "Result");
+const st = UI.stats(g2, [
+  { key: "nsv", label: "Support vectors" },
+  { key: "free", label: "on the margin (0 < αᵢ < C)" },
+  { key: "bnd", label: "inside / misclassified (αᵢ = C)" },
+  { key: "m", label: "Margin 2/‖w‖" },
+  { key: "acc", label: "Training accuracy" },
+]);
+UI.tip(g2, "In SVC the support vectors are the points with yᵢf(xᵢ) ≤ 1. A wide margin contains many points, so small C gives many support vectors.");
+const g3 = UI.group(Cn, "Data");
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; data = makeData(seed); curve = null; refit(); } }]);
+
+let model, curve = null;
+function fit() {
+  model = SVM.fitSVC(data.X, data.y, { C: sC.get(), kernel: { type: "linear" } });
+  if (!curve) curve = LOGC.map((lc) => [lc, SVM.fitSVC(data.X, data.y, { C: 10 ** lc, kernel: { type: "linear" } }).sv.length]);
+}
+function draw() {
+  left.begin();
+  Draw.regions(left, model, { res: 3 });
+  Draw.classes(left, data.X, data.y, { size: 4.4 });
+  Draw.rings(left, data.X, model.sv, { size: 8 });
+  left.end();
+  right.setLimits(null, [0, data.y.length]);
+  right.begin();
+  right.line(curve, { color: css("--c-pos"), width: 2.2 });
+  const lc = Math.log10(sC.get());
+  right.line([[lc, 0], [lc, model.sv.length]], { color: css("--c-model"), width: 1.2 });
+  right.marker(lc, model.sv.length, { fill: css("--c-model"), stroke: css("--plot-bg"), strokeWidth: 2, size: 6 });
+  right.text(lc, model.sv.length, String(model.sv.length), { anchor: "bl", dx: 8, dy: 6, cls: "chip" });
+  right.end();
+  const Cv = sC.get(), tol = 1e-6 * Math.max(1, Cv);
+  let free = 0, bnd = 0; model.sv.forEach((i) => { if (model.alpha[i] > Cv - tol) bnd++; else free++; });
+  const nw = Math.hypot(model.w[0], model.w[1]);
+  const acc = data.y.filter((yi, i) => yi * model.f[i] > 0).length / data.y.length;
+  st.set("nsv", model.sv.length + " / " + data.y.length);
+  st.set("free", free); st.set("bnd", bnd);
+  st.set("m", (2 / nw).toFixed(2));
+  st.set("acc", (100 * acc).toFixed(1) + "%");
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+right.canvas.addEventListener("pointerdown", (ev) => { const p = right.eventPos(ev); if (p.inside) { sC.set(10 ** Math.max(-3, Math.min(3, p.x))); refit(); } });
+UI.dragPoints(left, { points: () => data.X, onMove: (i, x, y) => { data.X[i] = [x, y]; curve = null; refit(); } });
+left.onResize = draw; right.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

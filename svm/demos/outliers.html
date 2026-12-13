@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example 1: Robustness to Outliers</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Example 1: Robustness to Outliers (Linear SVR versus least squares, three gross outliers). Least squares penalises residuals quadratically, so a far-away point pulls the line with a force proportional to its residual. The ε-insensitive loss has linear tails: every point outside the tube pulls with the same bounded force (at most C).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Example 1: Robustness to Outliers</h1>
+      <p class="sub">Linear SVR versus least squares, three gross outliers</p>
+    </div>
+    <span class="slideref">Slide 15</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div id="plot" class="plot"></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Least squares penalises residuals quadratically, so a far-away point pulls the line with a force proportional to its residual. The ε-insensitive loss has linear tails: every point outside the tube pulls with the same bounded force (at most C).</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="eps-regimes.html">← The Three Regimes of ε</a> <a href="../index.html">All SVM figures</a> <a href="forces.html">From the Primal to the Dual: the Idea →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Regression · slide 15</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 15 — Example 1: robustness to outliers (linear SVR vs least squares)
+function makeData(seed) {
+  const r = SVM.rng(seed), X = [], y = [];
+  for (let i = 0; i < 30; i++) { const x = 10 * r.uniform(); X.push([x]); y.push(0.8 * x + 1 + 0.4 * r.normal()); }
+  const order = X.map((_, i) => i).sort((a, b) => X[a][0] - X[b][0]);
+  const Xs = order.map((i) => X[i]), ys = order.map((i) => y[i]);
+  [24, 26, 28].forEach((i, k) => { ys[i] -= [5, 6.5, 7][k]; });
+  return { X: Xs, y: ys, outliers: new Set([24, 26, 28]) };
+}
+let seed = 1, data = makeData(seed);
+
+const plot = new Plot2D($("plot"), { xlim: [0, 10], ylim: [-2, 11], xlabel: "x", ylabel: "y", aspect: 0.58 });
+UI.legend($("legend"), [
+  { shape: "line", color: "--plot-axis", label: "true trend 0.8x + 1", dash: true },
+  { shape: "line", color: "--c-ls", label: "least squares" },
+  { shape: "line", color: "--c-model", label: "linear SVR" },
+  { shape: "band", color: "--c-tube", label: "ε-tube" },
+  { shape: "square", color: "--c-ink", label: "outliers (drag them)" },
+]);
+
+const C = $("controls");
+const g1 = UI.group(C, "SVR parameters");
+const sEps = UI.slider(g1, { id: "eps", label: "ε", min: 0, max: 3, step: 0.01, value: 0.5, fmt: (v) => v.toFixed(2), onInput: () => refit() });
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.001, max: 1000, log: true, value: 1, onInput: () => refit(), hint: "Large C: violations are expensive, SVR behaves more like an L¹ fit with no tube." });
+const g2 = UI.group(C, "Slopes");
+const st = UI.stats(g2, [
+  { key: "true", label: "True slope" },
+  { key: "ls", label: "Least squares" },
+  { key: "svr", label: "Linear SVR" },
+  { key: "nsv", label: "Support vectors" },
+]);
+const g3 = UI.group(C, "Data");
+const showLS = UI.check(g3, { id: "showls", label: "Show least squares", value: true, onChange: () => draw() });
+UI.buttons(g3, [
+  { label: "Reset outliers", onClick: () => { data = makeData(seed); refit(); } },
+  { label: "No outliers", onClick: () => { const r = SVM.rng(seed + 99); data.outliers.forEach((i) => { data.y[i] = 0.8 * data.X[i][0] + 1 + 0.4 * r.normal(); }); refit(); } },
+  { label: "New sample", onClick: () => { seed++; data = makeData(seed); refit(); } },
+]);
+UI.tip(g3, "Drag any point. Pull an outlier further down: the least-squares line follows it, the SVR line barely moves.");
+
+let model, ls;
+function fit() {
+  model = SVM.fitSVR(data.X, data.y, { C: sC.get(), epsilon: sEps.get(), kernel: { type: "linear" } });
+  ls = SVM.leastSquares1D(data.X.map((p) => p[0]), data.y);
+}
+function draw() {
+  plot.begin();
+  plot.line([[0, 1], [10, 9]], { color: css("--plot-axis"), width: 1.5, dash: [3, 4] });
+  Draw.svr(plot, model, data.X, data.y, sEps.get(), { points: false });
+  if (showLS.get()) plot.line([[0, ls.intercept], [10, ls.intercept + 10 * ls.slope]], { color: css("--c-ls"), width: 2.2 });
+  const isSV = new Set(model.sv);
+  data.X.forEach((p, i) => {
+    if (data.outliers.has(i)) plot.marker(p[0], data.y[i], { shape: "square", fill: css("--c-ink"), stroke: isSV.has(i) ? css("--c-model") : null, strokeWidth: 2, size: 4.8 });
+    else if (isSV.has(i)) plot.marker(p[0], data.y[i], { fill: css("--c-model"), stroke: css("--plot-bg"), strokeWidth: 1.2, size: 4.4 });
+    else plot.marker(p[0], data.y[i], { fill: null, stroke: css("--c-pos"), strokeWidth: 1.5, size: 4.2 });
+  });
+  plot.end();
+  st.set("true", "0.800");
+  st.set("ls", ls.slope.toFixed(3) + ` <span style="color:var(--muted)">(${fmtErr(ls.slope)})</span>`);
+  st.set("svr", model.w[0].toFixed(3) + ` <span style="color:var(--muted)">(${fmtErr(model.w[0])})</span>`);
+  st.set("nsv", model.sv.length + " / " + data.y.length);
+}
+function fmtErr(s) { const e = s - 0.8; return (e >= 0 ? "+" : "−") + Math.abs(e).toFixed(2); }
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+UI.dragPoints(plot, {
+  points: () => data.X.map((p, i) => [p[0], data.y[i]]),
+  onMove: (i, x, y) => { data.X[i] = [Math.min(9.9, Math.max(0.1, x))]; data.y[i] = Math.min(10.8, Math.max(-1.8, y)); refit(); },
+});
+plot.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

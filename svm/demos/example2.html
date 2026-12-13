@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example 2: A Non-Linear Fit</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Example 2: A Non-Linear Fit (Noisy sine with outliers, RBF kernel). Defaults are the values on the slide (C = 100, γ = 0.1, ε = 0.1). The curve follows sin x and is not dragged by the outliers. Points can be dragged. The code below updates with the controls; the demo uses its own random generator, so its sample differs from NumPy&#x27;s.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Example 2: A Non-Linear Fit</h1>
+      <p class="sub">Noisy sine with outliers, RBF kernel</p>
+    </div>
+    <span class="slideref">Slide 24–25</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div id="plot" class="plot"></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Defaults are the values on the slide (C = 100, γ = 0.1, ε = 0.1). The curve follows sin x and is not dragged by the outliers. Points can be dragged. The code below updates with the controls; the demo uses its own random generator, so its sample differs from NumPy's.</p>
+<pre class="code" id="code" aria-label="Equivalent scikit-learn code"></pre>
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="weights.html">← Which Points Matter?</a> <a href="../index.html">All SVM figures</a> <a href="example3.html">Example 3: The Effect of ε →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Regression · slide 24–25</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slides 24–25 — Example 2: a non-linear fit with the RBF kernel
+let seed = 0;
+let data;
+const plot = new Plot2D($("plot"), { xlim: [0, 5], ylim: [-1.8, 1.6], xlabel: "x", ylabel: "y", aspect: 0.56 });
+UI.legend($("legend"), [
+  { shape: "line", color: "--c-model", label: "SVR model" },
+  { shape: "band", color: "--c-tube", label: "ε-tube" },
+  { shape: "circle", color: "--c-model", label: "support vectors" },
+  { shape: "hollow", color: "--c-pos", label: "data" },
+  { shape: "line", color: "--plot-axis", label: "sin x (ground truth)", dash: true },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Model");
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.01, max: 1000, log: true, value: 100, onInput: () => refit() });
+const sG = UI.slider(g1, { id: "gamma", label: "γ", min: 0.01, max: 50, log: true, value: 0.1, onInput: () => refit() });
+const sE = UI.slider(g1, { id: "eps", label: "ε", min: 0, max: 0.6, step: 0.005, value: 0.1, fmt: (v) => v.toFixed(3), onInput: () => refit() });
+const g2 = UI.group(Cn, "Data");
+const sN = UI.slider(g2, { id: "n", label: "Number of points", min: 10, max: 120, step: 1, value: 40, fmt: (v) => String(Math.round(v)), onInput: () => regen() });
+const sS = UI.slider(g2, { id: "noise", label: "Noise σ", min: 0, max: 0.5, step: 0.01, value: 0.1, fmt: (v) => v.toFixed(2), onInput: () => regen() });
+const cO = UI.check(g2, { id: "outl", label: "Outliers on every 5th point", value: true, onChange: () => regen() });
+UI.buttons(g2, [{ label: "New sample", onClick: () => { seed++; regen(); } }]);
+const g3 = UI.group(Cn, "Result");
+const st = UI.stats(g3, [
+  { key: "nsv", label: "Support vectors" },
+  { key: "rmse", label: "RMSE vs sin x" },
+  { key: "iter", label: "SMO iterations" },
+]);
+
+function regen() { data = SVM.sinData(Math.round(sN.get()), sS.get(), cO.get(), seed); refit(); }
+let model;
+function fit() { model = SVM.fitSVR(data.X, data.y, { C: sC.get(), epsilon: sE.get(), kernel: { type: "rbf", gamma: sG.get() } }); }
+function draw() {
+  plot.begin();
+  plot.fn(Math.sin, { color: css("--plot-axis"), width: 1.4, dash: [3, 4] });
+  Draw.svr(plot, model, data.X, data.y, sE.get());
+  plot.text(0.08, 1.52, `RBF kernel, C = ${UI.fmt(sC.get())}, γ = ${UI.fmt(sG.get())}: <b>${model.sv.length}</b> of ${data.y.length} points are SVs`, { anchor: "tl", cls: "chip" });
+  plot.end();
+  let s = 0; const M = 200;
+  for (let i = 0; i <= M; i++) { const x = 5 * i / M; s += (model.predict([x]) - Math.sin(x)) ** 2; }
+  st.set("nsv", model.sv.length + " / " + data.y.length);
+  st.set("rmse", Math.sqrt(s / (M + 1)).toFixed(3));
+  st.set("iter", model.iter);
+  $("code").textContent =
+`import numpy as np
+from sklearn.svm import SVR
+
+rng = np.random.RandomState(${seed})
+X = np.sort(5 * rng.rand(${data.y.length}, 1), axis=0)
+y = np.sin(X).ravel() + ${sS.get().toFixed(2)} * rng.randn(${data.y.length})${cO.get() ? `
+y[::5] += 1.2 * (0.5 - rng.rand(${Math.ceil(data.y.length / 5)}))     # outliers` : ""}
+
+model = SVR(kernel="rbf", C=${UI.fmt(sC.get())}, gamma=${UI.fmt(sG.get())}, epsilon=${sE.get().toFixed(3)}).fit(X, y)
+sv   = model.support_       # ${model.sv.length} support vectors
+beta = model.dual_coef_     # alpha_i - alpha_i^*  (only for SVs)
+b    = model.intercept_     # ${model.b.toFixed(4)}`;
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+UI.dragPoints(plot, {
+  points: () => data.X.map((p, i) => [p[0], data.y[i]]),
+  onMove: (i, x, y) => { data.X[i] = [Math.min(4.98, Math.max(0.02, x))]; data.y[i] = Math.max(-1.75, Math.min(1.55, y)); refit(); },
+});
+plot.onResize = draw; Theme.onChange(draw);
+data = SVM.sinData(40, 0.1, true, seed); fit(); draw();
+
+</script>
+</body>
+</html>

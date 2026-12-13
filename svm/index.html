@@ -1,0 +1,145 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>SVM Interactive Figures</title>
+<meta name="claude:search" content="Index of thirteen interactive figures from a lecture on support vector machines, regression and classification: epsilon-insensitive tubes, outliers, dual forces, margins, slack variables, the role of C, kernels and overfitting. Every model is trained live in the browser with an SMO solver.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+
+<style>
+/* Layout: beamer title-page block, then two decks of cards (SVR, SVC) in slide order */
+:root {
+  --bg: #F5F5FA; --surface: #FFFFFF; --fg: #1C1D36; --muted: #595B7A; --line: #DADBEA;
+  --accent: #3333B3; --frame: #3333B3; --frame-ink: #FFFFFF; --footer-a: #1A1A66; --footer-b: #3333B3; --focus: #E69F00;
+  --thumb-bg: #FFFFFF;
+  --font-ui: "Fira Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-num: "Fira Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #10111D; --surface: #181A2B; --fg: #E5E6F4; --muted: #A3A5C2; --line: #2C2E48;
+    --accent: #8C8EF5; --frame: #2B2B8C; --frame-ink: #FFFFFF; --footer-a: #0B0B33; --footer-b: #2B2B8C; --focus: #F2B33D; --thumb-bg: #161827; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #10111D; --surface: #181A2B; --fg: #E5E6F4; --muted: #A3A5C2; --line: #2C2E48;
+  --accent: #8C8EF5; --frame: #2B2B8C; --frame-ink: #FFFFFF; --footer-a: #0B0B33; --footer-b: #2B2B8C; --focus: #F2B33D; --thumb-bg: #161827; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.titlepage { padding-block: 40px 28px; }
+.titleblock { background: var(--frame); color: var(--frame-ink); border-radius: 10px; padding: 26px 28px; box-shadow: 0 6px 18px rgba(26,26,102,0.18); max-width: 760px; margin: 0 auto; text-align: center; }
+.titleblock h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight: 500; text-wrap: balance; }
+.titleblock p { margin: 6px 0 0; opacity: 0.88; }
+.intro { max-width: 68ch; margin: 22px auto 0; color: var(--muted); text-align: center; }
+section.deck { padding-block: 10px 26px; }
+.deck h2 { font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0 0 12px; display: flex; gap: 10px; align-items: center; }
+.deck h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.card .thumb { aspect-ratio: 16 / 9; width: 100%; max-width: 100%; background: var(--thumb-bg); border-bottom: 1px solid var(--line); overflow: hidden; }
+.card .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.card .thumb img.dark { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .card .thumb img.light { display: none; } :root:not([data-theme="light"]) .card .thumb img.dark { display: block; } }
+:root[data-theme="dark"] .card .thumb img.light { display: none; }
+:root[data-theme="dark"] .card .thumb img.dark { display: block; }
+.card .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.card .meta { font: 500 0.74rem var(--font-num); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.card h3 { margin: 0; font-size: 1.05rem; font-weight: 600; text-wrap: balance; }
+.card p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+.footer { display: grid; grid-template-columns: 1fr 1fr; font-size: 0.8rem; color: #fff; margin-top: 10px; }
+.footer > div { padding: 5px 16px; }
+.footer .a { background: var(--footer-a); text-align: right; }
+.footer .b { background: var(--footer-b); }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+</style>
+
+
+<style id="hub-style">
+:root{--bg:#f4f5fa;--surface:#ffffff;--fg:#1b1c2e;--muted:#5b5e78;--line:#dadced;--accent:#3333b2;--accent-soft:#e7e7f8;--focus:#3333b2;--plot-bg:#ffffff;--thumb-bg:#ffffff;--font-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-num:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--font-display:"IBM Plex Serif",Georgia,serif}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11121c;--surface:#1a1b29;--fg:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--focus:#8f8fff;--plot-bg:#1a1b29;--thumb-bg:#1a1b29}}
+:root[data-theme="dark"]{--bg:#11121c;--surface:#1a1b29;--fg:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--accent:#8f8fff;--accent-soft:#25264a;--focus:#8f8fff;--plot-bg:#1a1b29;--thumb-bg:#1a1b29}
+body{font-size:16px;line-height:1.55}
+
+:root{--frame:transparent}
+body{font-family:var(--font-ui)}
+.titlepage{padding-block:40px 18px}
+.titleblock{background:transparent;color:var(--fg);box-shadow:none;border-radius:0;padding:0;max-width:none;text-align:left}
+.titleblock h1{font-family:var(--font-display);font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px}
+.titleblock p{opacity:1;color:var(--muted)}
+.intro{margin:12px 0 0;text-align:left}
+.deck h2{font-family:var(--font-display);font-size:clamp(22px,2.6vw,26px);letter-spacing:0;text-transform:none;color:var(--fg);font-weight:600}
+.card{border-radius:10px}
+.card h3{font-family:var(--font-display);font-size:19px}
+.card .meta{letter-spacing:0;text-transform:none;font-family:var(--font-ui);font-size:13px}
+.footer{color:var(--muted);border-top:1px solid var(--line);max-width:1180px;margin:10px auto 0;grid-template-columns:1fr}
+.footer>div{padding:14px 16px 0}.footer .a,.footer .b{background:transparent;text-align:left}.footer .b{padding-bottom:36px}
+.hub-back{display:inline-flex;align-items:center;font:500 13px/1 var(--font-ui);color:var(--accent);text-decoration:none;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.hub-back:hover,.hub-back:focus-visible{border-color:var(--accent);outline:none}
+</style>
+<header class="titlepage wrap">
+  <a class="hub-back" href="../index.html">← All demos</a>
+  <div class="titleblock">
+    <h1>Support Vector Machines</h1>
+    <p>Regression and Classification · interactive figures</p>
+  </div>
+  <p class="intro">Thirteen figures from the lecture, rebuilt as live models. Every SVM is trained in your browser with the same SMO algorithm used by LIBSVM, so each slider change re-solves the dual problem.</p>
+</header>
+<section class="deck wrap" aria-labelledby="h-svr"><h2 id="h-svr">Support Vector Regression</h2><div class="grid">
+<a class="card" href="demos/eps-regimes.html">
+  <div class="thumb"><img class="light" src="thumbs/eps-regimes-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/eps-regimes-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 13</span><h3>The Three Regimes of ε</h3><p>Slide ε from small to beyond half the range of y and watch the support vectors disappear.</p></div>
+</a>
+<a class="card" href="demos/outliers.html">
+  <div class="thumb"><img class="light" src="thumbs/outliers-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/outliers-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 15</span><h3>Example 1: Robustness to Outliers</h3><p>Drag the outliers and change ε and C: the quadratic loss follows them, the ε-insensitive loss does not.</p></div>
+</a>
+<a class="card" href="demos/forces.html">
+  <div class="thumb"><img class="light" src="thumbs/forces-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/forces-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 19</span><h3>From the Primal to the Dual: the Idea</h3><p>Each point pulls the tube with a force αᵢ − αᵢ*: zero inside, capped at C outside.</p></div>
+</a>
+<a class="card" href="demos/weights.html">
+  <div class="thumb"><img class="light" src="thumbs/weights-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/weights-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 21</span><h3>Which Points Matter?</h3><p>Linked panels: the fit, and the weight of every point against its residual.</p></div>
+</a>
+<a class="card" href="demos/example2.html">
+  <div class="thumb"><img class="light" src="thumbs/example2-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/example2-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 24–25</span><h3>Example 2: A Non-Linear Fit</h3><p>The slide&#x27;s sine example with live C, γ, ε, noise and sample size, plus the matching scikit-learn code.</p></div>
+</a>
+<a class="card" href="demos/example3.html">
+  <div class="thumb"><img class="light" src="thumbs/example3-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/example3-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 26</span><h3>Example 3: The Effect of ε</h3><p>Fit on the left, share of support vectors as a function of ε on the right.</p></div>
+</a>
+<a class="card" href="demos/example4.html">
+  <div class="thumb"><img class="light" src="thumbs/example4-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/example4-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 27</span><h3>Example 4: The Effect of C and γ</h3><p>Tune C and γ, or click the validation-error map to jump to a pair.</p></div>
+</a>
+</div></section>
+<section class="deck wrap" aria-labelledby="h-svc"><h2 id="h-svc">Support Vector Classification</h2><div class="grid">
+<a class="card" href="demos/margin.html">
+  <div class="thumb"><img class="light" src="thumbs/margin-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/margin-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 30</span><h3>Geometry of the Margin</h3><p>Drag the points, read w, b and 2/‖w‖, and compare with a hyperplane of your own.</p></div>
+</a>
+<a class="card" href="demos/slack.html">
+  <div class="thumb"><img class="light" src="thumbs/slack-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/slack-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 32</span><h3>Soft-Margin SVC: Slack Variables</h3><p>Add, drag and remove points; every violation shows its slack ξᵢ and the objective updates.</p></div>
+</a>
+<a class="card" href="demos/role-of-c.html">
+  <div class="thumb"><img class="light" src="thumbs/role-of-c-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/role-of-c-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 34</span><h3>Example 5: The Role of C</h3><p>Sweep C over six decades and see the margin and the number of support vectors change.</p></div>
+</a>
+<a class="card" href="demos/svc-weights.html">
+  <div class="thumb"><img class="light" src="thumbs/svc-weights-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/svc-weights-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 39</span><h3>SVC: Which Points Matter?</h3><p>Linked panels: points coloured by αᵢ, and αᵢ against the functional margin yᵢf(xᵢ).</p></div>
+</a>
+<a class="card" href="demos/kernels.html">
+  <div class="thumb"><img class="light" src="thumbs/kernels-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/kernels-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 41</span><h3>Example 7: Choosing the Kernel</h3><p>Switch between linear, polynomial and RBF kernels and compare test accuracy.</p></div>
+</a>
+<a class="card" href="demos/overfitting.html">
+  <div class="thumb"><img class="light" src="thumbs/overfitting-light.png" alt="" loading="lazy"><img class="dark" src="thumbs/overfitting-dark.png" alt="" loading="lazy"></div>
+  <div class="body"><span class="meta">Slide 42</span><h3>Example 8: Under- and Over-Fitting</h3><p>Move γ across five decades; training and test accuracy curves show where overfitting starts.</p></div>
+</a>
+</div></section>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Numerical Analysis for Machine Learning</div></footer>
+
+</body></html>

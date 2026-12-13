@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Example 3: The Effect of ε</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Example 3: The Effect of ε (60 points, noise σ = 0.15, RBF kernel). As ε grows the solution becomes sparser. Around ε ≈ σ the fit is good with roughly half of the points as support vectors; for ε = 0.4 only a handful remain and the fit is too flat at the extrema.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Example 3: The Effect of ε</h1>
+      <p class="sub">60 points, noise σ = 0.15, RBF kernel</p>
+    </div>
+    <span class="slideref">Slide 26</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div class="plots-2"><div><p class="panel-title">Fit</p><div id="plotA" class="plot"></div></div><div><p class="panel-title">Support vectors vs ε (click to set ε)</p><div id="plotB" class="plot"></div></div></div>
+<div id="legend" class="legend"></div>
+<p class="caption">As ε grows the solution becomes sparser. Around ε ≈ σ the fit is good with roughly half of the points as support vectors; for ε = 0.4 only a handful remain and the fit is too flat at the extrema.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="example2.html">← Example 2: A Non-Linear Fit</a> <a href="../index.html">All SVM figures</a> <a href="example4.html">Example 4: The Effect of C and γ →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Regression · slide 26</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 26 — Example 3: the effect of epsilon (60 points, noise sigma = 0.15)
+const SIGMA = 0.15, N = 60;
+let seed = 2, data = SVM.sinData(N, SIGMA, false, seed);
+const left = new Plot2D($("plotA"), { xlim: [0, 5], ylim: [-1.7, 1.7], xlabel: "x", ylabel: "y", aspect: 0.72 });
+const right = new Plot2D($("plotB"), { xlim: [0, 0.6], ylim: [0, 100], xlabel: "ε", ylabel: "support vectors (% of points)", aspect: 0.86 });
+UI.legend($("legend"), [
+  { shape: "line", color: "--c-model", label: "SVR model" },
+  { shape: "band", color: "--c-tube", label: "ε-tube" },
+  { shape: "circle", color: "--c-model", label: "support vectors" },
+  { shape: "hollow", color: "--c-pos", label: "inside the tube" },
+  { shape: "line", color: "--c-ls", label: "% of SVs as ε varies (right)" },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Tube");
+const sE = UI.slider(g1, { id: "eps", label: "ε", min: 0, max: 0.6, step: 0.005, value: 0.15, fmt: (v) => v.toFixed(3), onInput: () => refit() });
+UI.buttons(g1, [
+  { label: "ε = 0.02", onClick: () => { sE.set(0.02); refit(); } },
+  { label: "ε = σ", onClick: () => { sE.set(SIGMA); refit(); } },
+  { label: "ε = 0.4", onClick: () => { sE.set(0.4); refit(); } },
+]);
+const g2 = UI.group(Cn, "Model (RBF kernel)");
+const sC = UI.slider(g2, { id: "C", label: "C", min: 0.1, max: 1000, log: true, value: 10, onInput: () => { curve = null; refit(); } });
+const sG = UI.slider(g2, { id: "gamma", label: "γ", min: 0.05, max: 20, log: true, value: 0.5, onInput: () => { curve = null; refit(); } });
+const g3 = UI.group(Cn, "Result");
+const st = UI.stats(g3, [
+  { key: "nsv", label: "Support vectors" },
+  { key: "rmse", label: "RMSE vs sin x" },
+]);
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; data = SVM.sinData(N, SIGMA, false, seed); curve = null; refit(); } }]);
+
+let model, curve = null;
+const opts = (eps) => ({ C: sC.get(), epsilon: eps, kernel: { type: "rbf", gamma: sG.get() } });
+function fit() {
+  model = SVM.fitSVR(data.X, data.y, opts(sE.get()));
+  if (!curve) {
+    curve = [];
+    for (let k = 0; k <= 40; k++) { const e = 0.6 * k / 40; curve.push([e, 100 * SVM.fitSVR(data.X, data.y, opts(e)).sv.length / N]); }
+  }
+}
+function draw() {
+  left.begin();
+  left.fn(Math.sin, { color: css("--plot-axis"), width: 1.2, dash: [3, 4] });
+  Draw.svr(left, model, data.X, data.y, sE.get());
+  left.text(0.08, 1.62, `ε = ${sE.get().toFixed(3)}: <b>${model.sv.length}/${N}</b> SVs`, { anchor: "tl", cls: "chip" });
+  left.end();
+  right.begin();
+  right.line([[SIGMA, 0], [SIGMA, 100]], { color: css("--plot-axis"), width: 1, dash: [3, 4] });
+  right.text(SIGMA, 96, "ε = σ", { anchor: "tl", dx: 4, cls: "chip" });
+  right.line(curve, { color: css("--c-ls"), width: 2.2 });
+  const pct = 100 * model.sv.length / N;
+  right.line([[sE.get(), 0], [sE.get(), pct]], { color: css("--c-model"), width: 1.2 });
+  right.marker(sE.get(), pct, { fill: css("--c-model"), stroke: css("--plot-bg"), strokeWidth: 2, size: 6 });
+  right.text(sE.get(), pct, pct.toFixed(0) + "%", { anchor: "bl", dx: 8, dy: 6, cls: "chip" });
+  right.end();
+  let s = 0; const M = 200;
+  for (let i = 0; i <= M; i++) { const x = 5 * i / M; s += (model.predict([x]) - Math.sin(x)) ** 2; }
+  st.set("nsv", model.sv.length + " / " + N);
+  st.set("rmse", Math.sqrt(s / (M + 1)).toFixed(3));
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+right.canvas.addEventListener("pointerdown", (ev) => { const p = right.eventPos(ev); if (p.inside) { sE.set(Math.max(0, Math.min(0.6, p.x))); refit(); } });
+left.onResize = draw; right.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

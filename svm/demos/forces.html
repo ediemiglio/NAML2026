@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>From the Primal to the Dual: the Idea</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: From the Primal to the Dual: the Idea (Lagrange multipliers as forces on the ε-tube). Each arrow starts on the curve f and points towards the data point; its length is proportional to the net multiplier αᵢ − αᵢ*. Points strictly inside the tube exert no force. Points outside pull with the maximum force C, however far they are. Hover a point to read its multipliers; drag it to change them.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>From the Primal to the Dual: the Idea</h1>
+      <p class="sub">Lagrange multipliers as forces on the ε-tube</p>
+    </div>
+    <span class="slideref">Slide 19</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div id="plot" class="plot"></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Each arrow starts on the curve f and points towards the data point; its length is proportional to the net multiplier αᵢ − αᵢ*. Points strictly inside the tube exert no force. Points outside pull with the maximum force C, however far they are. Hover a point to read its multipliers; drag it to change them.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="outliers.html">← Example 1: Robustness to Outliers</a> <a href="../index.html">All SVM figures</a> <a href="weights.html">Which Points Matter? →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Regression · slide 19</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 19 — From the primal to the dual: Lagrange multipliers as forces
+let seed = 4, data = SVM.sinData(30, 0.12, true, seed);
+
+const plot = new Plot2D($("plot"), { xlim: [0, 5], ylim: [-1.8, 1.6], xlabel: "x", ylabel: "y", aspect: 0.56 });
+UI.legend($("legend"), [
+  { shape: "line", color: "--c-model", label: "f" },
+  { shape: "band", color: "--c-tube", label: "ε-tube" },
+  { shape: "arrow", color: "--c-slack", label: "pull of point i on the tube, length ∝ |αᵢ − αᵢ*|" },
+  { shape: "circle", color: "--c-model", label: "support vector" },
+  { shape: "hollow", color: "--c-pos", label: "no force (αᵢ = αᵢ* = 0)" },
+]);
+
+const C = $("controls");
+const g1 = UI.group(C, "Parameters (RBF kernel)");
+const sEps = UI.slider(g1, { id: "eps", label: "ε", min: 0, max: 0.8, step: 0.005, value: 0.15, fmt: (v) => v.toFixed(3), onInput: () => refit() });
+const sC = UI.slider(g1, { id: "C", label: "C (maximum force)", min: 0.05, max: 100, log: true, value: 5, onInput: () => refit() });
+const sG = UI.slider(g1, { id: "gamma", label: "γ", min: 0.05, max: 20, log: true, value: 0.5, onInput: () => refit() });
+const g2 = UI.group(C, "Forces at the optimum");
+const st = UI.stats(g2, [
+  { key: "zero", label: "No force (inside)" },
+  { key: "free", label: "0 < |αᵢ − αᵢ*| < C (border)" },
+  { key: "max", label: "|αᵢ − αᵢ*| = C (outside)" },
+  { key: "sum", label: "Σ (αᵢ − αᵢ*)" },
+]);
+UI.tip(g2, "The last line is the dual constraint Σ(αᵢ − αᵢ*) = 0: upward and downward pulls balance.");
+const g3 = UI.group(C, "Data");
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; data = SVM.sinData(30, 0.12, true, seed); refit(); } }]);
+UI.tip(g3, "Drag a point out of the tube and watch its arrow grow until it reaches the cap C.");
+
+let model, hover = -1;
+function fit() { model = SVM.fitSVR(data.X, data.y, { C: sC.get(), epsilon: sEps.get(), kernel: { type: "rbf", gamma: sG.get() } }); }
+function draw() {
+  const Cv = sC.get(), tol = 1e-6 * Math.max(1, Cv);
+  plot.begin();
+  Draw.svr(plot, model, data.X, data.y, sEps.get(), { points: false });
+  const Lmax = 0.55;   // arrow length (in y units) of a point pulling with force C
+  data.X.forEach((p, i) => {
+    const b = model.beta[i]; if (Math.abs(b) < tol) return;
+    const fx = model.f[i], L = Lmax * Math.abs(b) / Cv;
+    plot.arrow(p[0], fx, p[0], fx + Math.sign(b) * L, { color: css("--c-slack"), width: 2.2, head: 8 });
+  });
+  Draw.svrPoints(plot, model, data.X, data.y, hover);
+  if (hover >= 0) {
+    const i = hover, b = model.beta[i];
+    plot.text(data.X[i][0], data.y[i], `αᵢ = ${model.alpha[i].toFixed(3)}<br>αᵢ* = ${model.alphaStar[i].toFixed(3)}`, { anchor: "bl", dx: 10, dy: 8, cls: "chip" });
+  }
+  plot.end();
+  let z = 0, fr = 0, mx = 0, s = 0;
+  model.beta.forEach((b) => { s += b; const a = Math.abs(b); if (a < tol) z++; else if (a > Cv - tol) mx++; else fr++; });
+  st.set("zero", z); st.set("free", fr); st.set("max", mx); st.set("sum", Math.abs(s) < 1e-6 ? "0" : s.toExponential(1));
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+UI.dragPoints(plot, {
+  points: () => data.X.map((p, i) => [p[0], data.y[i]]),
+  onMove: (i, x, y) => { data.X[i] = [Math.min(4.98, Math.max(0.02, x))]; data.y[i] = Math.max(-1.75, Math.min(1.55, y)); hover = i; refit(); },
+});
+plot.canvas.addEventListener("pointermove", (ev) => {
+  const pos = plot.eventPos(ev); let best = -1, bd = 144;
+  data.X.forEach((p, i) => { const d = (plot.X(p[0]) - pos.px) ** 2 + (plot.Y(data.y[i]) - pos.py) ** 2; if (d < bd) { bd = d; best = i; } });
+  if (best !== hover) { hover = best; draw(); }
+});
+plot.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>

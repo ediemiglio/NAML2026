@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Which Points Matter?</title>
+<meta name="claude:search" content="Interactive figure from a lecture on support vector machines: Which Points Matter? (The optimality (KKT) conditions of SVR in one picture). Right panel: every point sits on the dashed curve C × (slope of the ε-insensitive loss). Inside the tube the weight is 0; outside it is ±C; only points exactly on the border can take intermediate values. The flat zone of the loss is what makes the solution sparse.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<link rel="stylesheet" href="../common/style.css">
+</head>
+<body>
+<header class="frametitle">
+  <div class="wrap">
+    <a class="back" href="../index.html">← SVM figures</a>
+    <div class="titles">
+      <h1>Which Points Matter?</h1>
+      <p class="sub">The optimality (KKT) conditions of SVR in one picture</p>
+    </div>
+    <span class="slideref">Slide 21</span>
+  </div>
+</header>
+<main class="wrap demo">
+  <section class="stage" aria-label="Interactive figure">
+<div class="plots-2"><div><p class="panel-title">Fit and ε-tube</p><div id="plotA" class="plot"></div></div><div><p class="panel-title">Weight of each point</p><div id="plotB" class="plot"></div></div></div>
+<div id="legend" class="legend"></div>
+<p class="caption">Right panel: every point sits on the dashed curve C × (slope of the ε-insensitive loss). Inside the tube the weight is 0; outside it is ±C; only points exactly on the border can take intermediate values. The flat zone of the loss is what makes the solution sparse.</p>
+
+  </section>
+  <aside class="controls" id="controls" aria-label="Controls"></aside>
+</main>
+<nav class="wrap pager" aria-label="Other demos"><a href="forces.html">← From the Primal to the Dual: the Idea</a> <a href="../index.html">All SVM figures</a> <a href="example2.html">Example 2: A Non-Linear Fit →</a></nav>
+<footer class="footer"><div class="a">Support Vector Machines</div><div class="b">Support Vector Regression · slide 21</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../common/svm.js"></script>
+<script src="../common/plot.js"></script>
+<script src="../common/ui.js"></script>
+<script src="../common/draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const css = Theme.css;
+// Slide 21 — Which points matter? Weight of each point vs. its residual
+let seed = 4, data = SVM.sinData(30, 0.12, true, seed);
+
+const left = new Plot2D($("plotA"), { xlim: [0, 5], ylim: [-1.8, 1.6], xlabel: "x", ylabel: "y", aspect: 0.75 });
+const right = new Plot2D($("plotB"), { xlim: [-0.9, 0.9], ylim: [-1, 1], xlabel: "residual yᵢ − f(xᵢ)", ylabel: "weight αᵢ − αᵢ*", aspect: 0.9, pad: { l: 56, r: 14, t: 14, b: 42 } });
+UI.legend($("legend"), [
+  { shape: "hollow", color: "--c-pos", label: "inside the tube: weight 0" },
+  { shape: "diamond", color: "--c-free", label: "on the border: 0 < |weight| < C" },
+  { shape: "circle", color: "--c-model", label: "outside: weight ±C" },
+  { shape: "line", color: "--plot-axis", label: "C × slope of the ε-insensitive loss", dash: true },
+]);
+
+const Cn = $("controls");
+const g1 = UI.group(Cn, "Parameters (RBF kernel)");
+const sEps = UI.slider(g1, { id: "eps", label: "ε", min: 0.01, max: 0.6, step: 0.005, value: 0.15, fmt: (v) => v.toFixed(3), onInput: () => refit() });
+const sC = UI.slider(g1, { id: "C", label: "C", min: 0.05, max: 100, log: true, value: 5, onInput: () => refit() });
+const sG = UI.slider(g1, { id: "gamma", label: "γ", min: 0.05, max: 20, log: true, value: 0.5, onInput: () => refit() });
+const g2 = UI.group(Cn, "Point under the cursor");
+const st = UI.stats(g2, [
+  { key: "i", label: "Point" },
+  { key: "r", label: "Residual yᵢ − f(xᵢ)" },
+  { key: "w", label: "Weight αᵢ − αᵢ*" },
+  { key: "role", label: "Role" },
+]);
+const g3 = UI.group(Cn, "Data");
+UI.buttons(g3, [{ label: "New sample", onClick: () => { seed++; data = SVM.sinData(30, 0.12, true, seed); refit(); } }]);
+UI.tip(g3, "Hover a point in either panel to find it in the other. Drag points in the left panel.");
+
+let model, hover = -1;
+function cat(i) {
+  const a = Math.abs(model.beta[i]), Cv = sC.get(), tol = 1e-6 * Math.max(1, Cv);
+  return a < tol ? 0 : (a > Cv - tol ? 2 : 1);
+}
+function mark(plot, x, y, c) {
+  if (c === 0) plot.marker(x, y, { fill: null, stroke: css("--c-pos"), strokeWidth: 1.5, size: 4.4 });
+  else if (c === 1) plot.marker(x, y, { shape: "diamond", fill: css("--c-free"), stroke: css("--c-ink"), strokeWidth: 0.8, size: 4.6 });
+  else plot.marker(x, y, { fill: css("--c-model"), stroke: css("--plot-bg"), strokeWidth: 1.2, size: 4.6 });
+}
+function fit() { model = SVM.fitSVR(data.X, data.y, { C: sC.get(), epsilon: sEps.get(), kernel: { type: "rbf", gamma: sG.get() } }); }
+function draw() {
+  const eps = sEps.get(), Cv = sC.get();
+  // left: fit
+  left.begin();
+  Draw.svr(left, model, data.X, data.y, eps, { points: false });
+  data.X.forEach((p, i) => mark(left, p[0], data.y[i], cat(i)));
+  if (hover >= 0) left.marker(data.X[hover][0], data.y[hover], { fill: null, stroke: css("--focus"), strokeWidth: 2.2, size: 9 });
+  left.end();
+  // right: weight vs residual
+  const res = data.y.map((v, i) => v - model.f[i]);
+  const rmax = Math.max(eps * 1.6, ...res.map(Math.abs)) * 1.12;
+  right.setLimits([-rmax, rmax], [-1.25 * Cv, 1.25 * Cv]);
+  right.o.yticks = [{ v: -Cv, label: "−C" }, { v: 0, label: "0" }, { v: Cv, label: "C" }];
+  right.o.xticks = [{ v: -eps, label: "−ε" }, { v: 0, label: "0" }, { v: eps, label: "ε" }];
+  right.begin();
+  right.rectFill(-eps, -1.25 * Cv, eps, 1.25 * Cv, css("--c-tube"), 0.7);
+  right.line([[-rmax, -Cv], [-eps, -Cv], [-eps, 0], [eps, 0], [eps, Cv], [rmax, Cv]], { color: css("--plot-axis"), width: 1.4, dash: [5, 4] });
+  res.forEach((r, i) => mark(right, r, model.beta[i], cat(i)));
+  if (hover >= 0) right.marker(res[hover], model.beta[hover], { fill: null, stroke: css("--focus"), strokeWidth: 2.2, size: 9 });
+  right.end();
+  if (hover >= 0) {
+    const c = cat(hover);
+    st.set("i", "#" + (hover + 1));
+    st.set("r", res[hover].toFixed(3));
+    st.set("w", model.beta[hover].toFixed(3));
+    st.set("role", ["inside: not a SV", "on the border: free SV", "outside: bounded SV"][c]);
+  } else ["i", "r", "w", "role"].forEach((k) => st.set(k, "–"));
+}
+const refit = UI.frameThrottle(() => { fit(); draw(); });
+UI.dragPoints(left, {
+  points: () => data.X.map((p, i) => [p[0], data.y[i]]),
+  onMove: (i, x, y) => { data.X[i] = [Math.min(4.98, Math.max(0.02, x))]; data.y[i] = Math.max(-1.75, Math.min(1.55, y)); hover = i; refit(); },
+});
+function nearest(plot, ev, pts) {
+  const pos = plot.eventPos(ev); let best = -1, bd = 144;
+  pts.forEach(([x, y], i) => { const d = (plot.X(x) - pos.px) ** 2 + (plot.Y(y) - pos.py) ** 2; if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+left.canvas.addEventListener("pointermove", (ev) => { const h = nearest(left, ev, data.X.map((p, i) => [p[0], data.y[i]])); if (h !== hover) { hover = h; draw(); } });
+right.canvas.addEventListener("pointermove", (ev) => { const h = nearest(right, ev, data.y.map((v, i) => [v - model.f[i], model.beta[i]])); if (h !== hover) { hover = h; draw(); } });
+left.onResize = draw; right.onResize = draw; Theme.onChange(draw);
+fit(); draw();
+
+</script>
+</body>
+</html>
