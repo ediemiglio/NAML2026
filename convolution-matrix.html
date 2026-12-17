@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convolution as a Matrix</title>
+<meta name="claude:search" content="Interactive lecture companion on convolution, Toeplitz and circulant matrices, the discrete Fourier transform and convolutional neural networks. Readers slide a kernel along a signal and watch the matching Toeplitz or circulant matrix row light up, see circulant eigenvalues sample a frequency response, filter an image with an editable 3x3 kernel, size a convolutional layer, and draw a digit to watch a small grayscale CNN compute feature maps and max-pooling. Styled like a blue Beamer lecture.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Fira+Mono&display=swap">
+<style>
+/* VOICE: a lecturer's companion, precise and calm, like the course's Beamer slides.
+   IDEA: a Beamer frame that you can touch: blue frame titles, rounded blocks, live matrices.
+   PICTURE: the Toeplitz/circulant matrix itself, cells coloured by kernel entry, row lit as the kernel slides.
+   COLOUR and TYPE: Beamer structure blue #3333b2 with its darker shades, alert red, example green; Fira Sans.
+   LAYOUT: full-width blue title bars per section, demo canvas first, controls beside it, notes after. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#12122a);--ink:light-dark(#1b1b2e,#e8e8f4);--mut:light-dark(#5a5a75,#a9a9c6);--blue:#3333b2;--b2:#262686;--b3:#191959;--blk:light-dark(#e9e9f3,#1f1f45);--line:light-dark(#d3d3e6,#34346a);--red:#c8102e;--grn:#2e7d32;--k0:#e0464e;--k1:#3d5afe;--k2:#2e9e48;--card:light-dark(#ffffff,#181838)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Fira Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:300px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-family:"Fira Mono",monospace}html{scroll-padding-top:60px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+:root{--bg:#f4f5fa;--ink:#1b1c2e;--mut:#5b5e78;--blue:#3333b2;--blk:#e7e7f8;--line:#dadced;--card:#ffffff;--red:#c23b3b;--grn:#11847a;--surf:#ffffff;--acc:#3333b2}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#11121c;--ink:#e7e8f3;--mut:#9a9cb8;--blue:#3333b2;--blk:#25264a;--line:#2e3046;--card:#1a1b29;--red:#ff7b72;--grn:#3cc9b6;--surf:#1a1b29;--acc:#8f8fff}}
+:root[data-theme="dark"]{--bg:#11121c;--ink:#e7e8f3;--mut:#9a9cb8;--blue:#3333b2;--blk:#25264a;--line:#2e3046;--card:#1a1b29;--red:#ff7b72;--grn:#3cc9b6;--surf:#1a1b29;--acc:#8f8fff}
+
+html body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+html body svg text{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+html body code,html body .val{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+html body header{background:transparent;color:var(--ink)}
+html body header.band{padding-bottom:14px}
+html body header .wrap{display:block}
+html body header h1{font-family:"IBM Plex Serif",Georgia,serif;font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px}
+html body header p{opacity:1;color:var(--mut);font-size:16px}
+html body nav{background:var(--bg);background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+html body nav .scroll{gap:8px;padding-block:10px}
+html body nav a{color:var(--ink);opacity:1;border:1px solid var(--line);background:var(--surf);border-radius:999px;padding:5px 11px;font-size:13.5px}
+html body nav a:hover,html body nav a:focus-visible{background:var(--surf);color:var(--acc);border-color:var(--acc);outline:none}
+html body .ft{background:transparent;color:var(--ink);font-family:"IBM Plex Serif",Georgia,serif;font-weight:600;font-size:clamp(22px,2.6vw,28px);padding:34px max(5vw,16px) 0}
+html body .ft+.band{padding-top:14px}
+html body .blk>h3{font-weight:500}
+:root[data-theme=dark] .stat b{color:#8f8fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .stat b{color:#8f8fff}}
+html body footer{background:transparent;color:var(--mut);border-top:1px solid var(--line)}
+html body footer a{color:var(--acc)}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+header h1{font-weight:400;font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0;text-wrap:balance}
+header p{margin:6px 0 0;opacity:.85;font-size:17px}
+nav{background:var(--b3);position:sticky;top:0;z-index:5}
+nav .scroll{display:flex;gap:2px;max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
+nav a{flex:none;color:#fff;text-decoration:none;padding:12px 14px;font-size:15px;opacity:.8}
+nav a:hover,nav a:focus-visible{opacity:1;background:var(--b2)}
+.ft{background:var(--blue);color:#fff;font-size:clamp(22px,2.6vw,28px);font-weight:400;margin:0;padding:10px max(5vw,16px)}
+.ft span{display:block;max-width:1240px;margin:0 auto}
+.lede{max-width:72ch;margin:0 0 18px}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.blk{background:var(--blk);border-radius:8px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,40,.18);margin:0 0 16px}
+.blk>h3{margin:0;background:var(--blue);color:#fff;font-weight:400;font-size:17px;padding:6px 12px}
+.blk.alert>h3{background:var(--red)}.blk.ex>h3{background:var(--grn)}
+.blk>div{padding:10px 12px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:8px 0}
+.ctl label{font-size:15px;color:var(--mut)}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button,select{min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--card);padding:6px 12px;cursor:pointer}
+button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8f8fff;outline-offset:2px}
+input[type=number]{width:5.2em;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:4px 8px;text-align:right}
+input[type=range]{width:min(260px,100%);accent-color:var(--blue);min-height:32px}
+.val{font-family:"Fira Mono",monospace;font-size:15px;white-space:nowrap}
+.stat{display:flex;flex-wrap:wrap;gap:10px 26px;margin:6px 0}
+.stat b{display:block;font-size:clamp(20px,2.6vw,26px);font-weight:500;color:var(--blue);white-space:nowrap}
+:root[data-theme=dark] .stat b{color:#a7a7ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .stat b{color:#a7a7ff}}
+.stat span{font-size:14px;color:var(--mut)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mut)}
+.leg i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+svg text{font-family:"Fira Sans",sans-serif}
+</style>
+<header class="band"><div class="wrap">
+  <a class="hub-back" href="index.html">← All demos</a>
+  <div><h1>Convolution as a matrix</h1>
+  <p>Numerical Analysis for Machine Learning · interactive companion to the lecture on convolution and CNNs</p></div>
+</div></header>
+<nav><div class="scroll">
+  <a href="#toeplitz">1 · Toeplitz</a><a href="#circulant">2 · Circulant &amp; DFT</a><a href="#filters">3 · Image filters</a><a href="#layer">4 · Conv layer</a><a href="#cnn">5 · Grayscale CNN</a>
+</div></nav>
+
+<style>
+#mat{min-height:330px}#sig{min-height:330px}
+.kin{display:flex;gap:6px;align-items:center}
+.kin span{width:10px;height:28px;border-radius:3px;display:inline-block}
+</style>
+<h2 class="ft" id="toeplitz"><span>1 · Sliding a kernel = multiplying by a Toeplitz matrix</span></h2>
+<section class="band"><div class="wrap">
+  <p class="lede">Each output is one row of the matrix applied to the whole input. Pick a row (click the matrix or press play) and watch the same three weights slide along the signal. The colours match the kernel entries <span id="kc"></span>. Convention as in CNNs: cross-correlation, <span class="m">y_i=\sum_k w_k\,x_{i+k-1}</span>.</p>
+  <div class="grid">
+    <div>
+      <div class="fig" id="mat"><svg></svg></div>
+    </div>
+    <div>
+      <div class="fig" id="sig"><svg></svg></div>
+    </div>
+  </div>
+  <div class="ctl">
+    <label for="kpre">Kernel</label>
+    <select id="kpre">
+      <option value="0.3333,0.3333,0.3333">moving average ⅓(1,1,1)</option>
+      <option value="0.25,0.5,0.25">binomial ¼(1,2,1)</option>
+      <option value="-0.5,0,0.5" selected>central difference ½(−1,0,1)</option>
+      <option value="1,-2,1">second difference (1,−2,1)</option>
+      <option value="0,1,0">identity</option>
+      <option value="0,0,1">shift</option>
+    </select>
+    <span class="kin"><span style="background:var(--k0)"></span><input type="number" id="w0" step="0.1" aria-label="w0"><span style="background:var(--k1)"></span><input type="number" id="w1" step="0.1" aria-label="w1"><span style="background:var(--k2)"></span><input type="number" id="w2" step="0.1" aria-label="w2"></span>
+  </div>
+  <div class="ctl">
+    <label>Boundary</label>
+    <button data-mode="full">full</button><button data-mode="same" class="on">same (zero padding)</button><button data-mode="valid">valid</button><button data-mode="circ">circular</button>
+    <label for="xpre">Signal</label>
+    <select id="xpre"><option value="step">step</option><option value="spike">spike</option><option value="ramp">ramp</option><option value="wave" selected>wave</option><option value="rand">random</option></select>
+    <button id="play">▶ Play</button><button id="shift">Shift x →</button>
+  </div>
+  <div class="grid">
+    <div class="blk"><h3>What to notice</h3><div id="note1"></div></div>
+    <div class="blk ex"><h3>Matrix structure</h3><div id="struct1"></div></div>
+  </div>
+</div></section>
+
+<h2 class="ft" id="circulant"><span>2 · Circulant matrices are diagonalised by the DFT</span></h2>
+<section class="band"><div class="wrap">
+  <p class="lede">Make the matrix periodic and it becomes circulant, <span class="m">C=F^{-1}\operatorname{diag}(\hat c)\,F</span>. Its eigenvalues are the frequency response <span class="m">H(\theta)=\sum_k w_k e^{-\mathrm{i}k\theta}</span> sampled at <span class="m">\theta_m=2\pi m/n</span>. The kernel is the one chosen in section 1.</p>
+  <div class="grid">
+    <div><div class="fig" id="freq"><svg></svg></div>
+      <div class="leg"><span><i style="background:var(--blue)"></i>|H(θ)|, continuous</span><span><i style="background:var(--red)"></i>eigenvalues |ĉₘ| of C (n samples)</span></div></div>
+    <div><div class="fig" id="heat" style="min-height:260px"><svg></svg></div>
+      <div class="leg"><span>left: |C| · right: |F C F⁻¹| (only the diagonal survives)</span></div></div>
+  </div>
+  <div class="ctl"><label for="nn">n</label><input type="range" id="nn" min="4" max="32" value="12"><span class="val" id="nnv"></span></div>
+  <div class="stat" id="stat2"></div>
+</div></section>
+
+<style>
+.imgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.imgs{grid-template-columns:minmax(0,1fr)}}
+.imgs figure{margin:0}.imgs canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:6px;background:#000;display:block}
+.imgs figcaption{font-size:14px;color:var(--mut);margin-top:4px}
+.kgrid{display:grid;grid-template-columns:repeat(3,5.2em);gap:6px}
+</style>
+<h2 class="ft" id="filters"><span>3 · Matrices as filters: 2D kernels on an image</span></h2>
+<section class="band"><div class="wrap">
+  <p class="lede">A 3×3 kernel acting on an image is a block-Toeplitz matrix with Toeplitz blocks; with periodic boundaries it becomes BCCB and is diagonalised by the 2D DFT. Edit the kernel and see the output and its frequency response <span class="m">|H(\theta_1,\theta_2)|</span>. The singular values tell you whether the kernel is separable (<span class="m">W=uv^\top</span>, rank 1).</p>
+  <div class="imgs">
+    <figure><canvas id="cin" width="160" height="160"></canvas><figcaption>input (synthetic test image, or your own)</figcaption></figure>
+    <figure><canvas id="cout" width="160" height="160"></canvas><figcaption id="outcap">output</figcaption></figure>
+    <figure><canvas id="cspec" width="64" height="64"></canvas><figcaption>|H(θ₁,θ₂)|, frequency (0,0) at the centre</figcaption></figure>
+  </div>
+  <div class="grid" style="margin-top:14px">
+    <div>
+      <div class="ctl"><label for="ipre">Preset</label><select id="ipre"></select>
+        <label for="bnd">Boundary</label><select id="bnd"><option value="zero">zero (Toeplitz)</option><option value="per">periodic (circulant)</option><option value="ref" selected>reflective</option></select></div>
+      <div class="ctl"><div class="kgrid" id="kg"></div>
+        <div><label><input type="checkbox" id="absn"> show |output|, rescaled</label><br>
+        <label for="upl" style="display:inline-block;margin-top:8px">Your image:</label> <input type="file" id="upl" accept="image/*"></div></div>
+    </div>
+    <div class="blk"><h3>Kernel analysis</h3><div id="kinfo"></div></div>
+  </div>
+</div></section>
+
+<style>#lmat{min-height:260px}</style>
+<h2 class="ft" id="layer"><span>4 · A convolutional layer: padding, stride, dilation, channels</span></h2>
+<section class="band"><div class="wrap">
+  <p class="lede">Output size per direction: <span class="m">M^{[1]}=1+\left\lfloor\frac{M^{[0]}+2p-d(K-1)-1}{s}\right\rfloor</span>, with <span class="m">p</span> zeros added on each side (the slides use the total padding, <span class="m">2p</span>). The picture is the 1D matrix of one channel for the same settings, with up to 20 inputs.</p>
+  <div class="grid">
+    <div>
+      <div class="ctl"><label for="lM">input M</label><input type="number" id="lM" value="224" min="1">
+        <label for="lK">kernel K</label><input type="number" id="lK" value="3" min="1">
+        <label for="lp">padding p</label><input type="number" id="lp" value="1" min="0"></div>
+      <div class="ctl"><label for="ls">stride s</label><input type="number" id="ls" value="1" min="1">
+        <label for="ld">dilation d</label><input type="number" id="ld" value="1" min="1"></div>
+      <div class="ctl"><label for="lci">channels in</label><input type="number" id="lci" value="3" min="1">
+        <label for="lco">channels out</label><input type="number" id="lco" value="64" min="1"></div>
+      <div class="stat" id="stat5"></div>
+    </div>
+    <div><div class="fig" id="lmat"><svg></svg></div><div class="leg" id="lleg"></div></div>
+  </div>
+  <div class="blk alert"><h3>Weight sharing and locality</h3><div id="note5"></div></div>
+</div></section>
+
+<style>
+.cnn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:22px;align-items:start}
+@media(max-width:760px){.cnn{grid-template-columns:minmax(0,1fr)}}
+#dig{width:100%;max-width:320px;aspect-ratio:1;image-rendering:pixelated;border-radius:6px;background:#000;touch-action:none;cursor:crosshair;display:block}
+.maps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.maps canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:4px;background:#000;display:block}
+.maps figure{margin:0}.maps figcaption{font-size:13px;color:var(--mut);margin-top:3px}
+.rowlab{font-size:14px;color:var(--mut);margin:12px 0 6px}
+table.t{border-collapse:collapse;width:100%;font-size:15px}table.t th,table.t td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.t th:first-child,table.t td:first-child{text-align:left;white-space:normal}table.t tr:last-child td{font-weight:600}
+</style>
+<h2 class="ft" id="cnn"><span>5 · A CNN for a grayscale image</span></h2>
+<section class="band"><div class="wrap">
+  <p class="lede">A grayscale image has one channel: a single matrix <span class="m">X\in[0,1]^{28\times28}</span>. Draw a digit (or use the sample). The first layer applies 3×3 kernels with padding 1, then ReLU, <span class="m">A_k=\max(0,\,W_k\star X)</span>; max-pooling 2×2 halves the size. Here the four kernels are fixed (Sobel x, Sobel y, Laplacian, average); a trained network learns its own.</p>
+  <div class="cnn">
+    <div>
+      <canvas id="dig" width="28" height="28" aria-label="Drawing area, 28 by 28 pixels"></canvas>
+      <div class="ctl"><button id="dsample">Sample “7”</button><button id="dclear">Clear</button></div>
+      <p class="rowlab" style="margin-top:0">Draw with the mouse or a finger. Input 1 × 28 × 28.</p>
+    </div>
+    <div>
+      <div class="rowlab">conv 3×3 + ReLU → 4 feature maps, 28 × 28 (each rescaled to its own maximum)</div>
+      <div class="maps" id="fmaps"></div>
+      <div class="rowlab">max-pool 2×2 → 14 × 14</div>
+      <div class="maps" id="pmaps"></div>
+    </div>
+  </div>
+  <div class="grid" style="margin-top:20px">
+    <div>
+      <div class="ctl"><label for="tM">image M</label><input type="number" id="tM" value="28" min="4" step="4">
+        <label for="tF1">kernels layer 1</label><input type="number" id="tF1" value="8" min="1"></div>
+      <div class="ctl"><label for="tF2">kernels layer 2</label><input type="number" id="tF2" value="16" min="1">
+        <label for="tC">classes</label><input type="number" id="tC" value="10" min="1"></div>
+      <div class="blk"><h3>The same network as in the slides</h3><div id="tnote"></div></div>
+    </div>
+    <div class="scroll"><table class="t" id="ttab"></table></div>
+  </div>
+</div></section>
+
+<style>footer{background:var(--b3);color:#dcdcf5;font-size:14px}footer a{color:#fff}</style>
+<footer class="band"><div class="wrap">Companion to the lecture on convolution and CNNs, Numerical Analysis for Machine Learning. The test image, the digit and the signals are synthetic.</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
+const KC=['--k0','--k1','--k2'];
+const fmt=(v,d=2)=>{if(!isFinite(v))return '∞';const a=Math.abs(v);if(a!==0&&(a<1e-3||a>=1e5)){const [m,e]=v.toExponential(1).split('e');return m+'·10<sup>'+(+e)+'</sup>'}return (+v.toFixed(d)).toString()};
+const tex=(s,el)=>{try{katex.render(s,el,{throwOnError:false})}catch(e){el.textContent=s}};
+function renderMath(root){(root||document).querySelectorAll('.m').forEach(e=>{if(!e.dataset.done){tex(e.textContent,e);e.dataset.done=1}})}
+const fig=(id,draw)=>{const box=$(id),s=box.querySelector('svg');const f=()=>draw(s,box.clientWidth,box.clientHeight);new ResizeObserver(f).observe(box);return f};
+
+/* ---------------- section 1 ---------------- */
+const N1=12;
+const st={w:[-0.5,0,0.5],mode:'same',x:[],row:4,sig:'wave'};
+function makeSig(t){const x=[];for(let i=0;i<N1;i++){let v;
+  if(t==='step')v=i<6?0:1;else if(t==='spike')v=i===5?1:0;else if(t==='ramp')v=i/(N1-1);
+  else if(t==='wave')v=Math.sin(2*Math.PI*i/N1)+0.4*Math.sin(6*Math.PI*i/N1);else v=Math.round((Math.random()*2-1)*10)/10;x.push(v)}return x}
+st.x=makeSig('wave');
+function rows(){ // list of rows: each row = list of [col, kernelIndex]
+  const R=[],m=st.mode;
+  if(m==='valid'){for(let i=0;i<N1-2;i++)R.push([[i,0],[i+1,1],[i+2,2]]);}
+  else if(m==='full'){for(let i=0;i<N1+2;i++){const r=[];for(let k=0;k<3;k++){const j=i+k-2;if(j>=0&&j<N1)r.push([j,k])}R.push(r)}}
+  else for(let i=0;i<N1;i++){const r=[];for(let k=0;k<3;k++){let j=i+k-1;if(m==='circ')j=(j+N1)%N1;if(j>=0&&j<N1)r.push([j,k])}R.push(r)}
+  return R}
+function out(){return rows().map(r=>r.reduce((a,[j,k])=>a+st.w[k]*st.x[j],0))}
+const drawMat=fig('#mat',(s,W,H)=>{
+  const R=rows(),nr=R.length,cell=Math.min((W-30)/N1,(H-40)/nr),ox=(W-cell*N1)/2,oy=Math.max(26,(H-cell*nr)/2);
+  let g='';
+  for(let i=0;i<nr;i++){const sel=i===st.row;
+    g+=`<rect data-r="${i}" x="${ox}" y="${oy+i*cell}" width="${cell*N1}" height="${cell}" fill="${sel?'rgba(51,51,178,.14)':'transparent'}" style="cursor:pointer"/>`;
+    for(let c=0;c<N1;c++)g+=`<rect data-r="${i}" x="${ox+c*cell+.5}" y="${oy+i*cell+.5}" width="${cell-1}" height="${cell-1}" fill="none" stroke="${css('--line')}" style="cursor:pointer"/>`;
+    for(const[j,k]of R[i]){g+=`<rect data-r="${i}" x="${ox+j*cell+1.5}" y="${oy+i*cell+1.5}" width="${cell-3}" height="${cell-3}" rx="3" fill="${css(KC[k])}" opacity="${sel?1:.55}" style="cursor:pointer"/>`;
+      if(cell>24)g+=`<text x="${ox+j*cell+cell/2}" y="${oy+i*cell+cell/2+4}" text-anchor="middle" font-size="${Math.min(12,cell/3)}" fill="#fff" pointer-events="none">${fmt(st.w[k])}</text>`}}
+  g+=`<rect x="${ox}" y="${oy}" width="${cell*N1}" height="${cell*nr}" fill="none" stroke="${css('--ink')}" stroke-width="1.5"/>`;
+  g+=`<text x="${ox}" y="${oy-8}" font-size="13" fill="${css('--mut')}">${nr} × ${N1} matrix · row ${st.row+1} selected</text>`;
+  s.innerHTML=g;
+  s.querySelectorAll('[data-r]').forEach(e=>e.onclick=()=>{st.row=+e.dataset.r;upd1()})});
+const drawSig=fig('#sig',(s,W,H)=>{
+  const y=out(),R=rows(),r=R[st.row]||[];
+  const pad=30,h=(H-3*pad)/2,bw=(W-2*pad)/(N1+2);
+  const all=[...st.x,...y].map(Math.abs);const M=Math.max(1,...all);
+  const bar=(vals,top,col,label,map)=>{let g=`<text x="${pad}" y="${top-8}" font-size="13" fill="${css('--mut')}">${label}</text>`;
+    const mid=top+h/2;g+=`<line x1="${pad}" x2="${W-pad}" y1="${mid}" y2="${mid}" stroke="${css('--line')}"/>`;
+    vals.forEach((v,i)=>{const c=map(i);const x=pad+c*bw,hh=v/M*h/2;
+      const hl=label.startsWith('input')?r.find(([j])=>j===i):(i===st.row);
+      const fill=label.startsWith('input')?(hl?css(KC[hl[1]]):col):(hl?css('--red'):col);
+      g+=`<rect x="${x+bw*.15}" y="${hh>0?mid-hh:mid}" width="${bw*.7}" height="${Math.max(1,Math.abs(hh))}" rx="2" fill="${fill}"/>`});return g};
+  const offs={full:0,same:1,circ:1,valid:2}[st.mode];
+  let g=bar(st.x,pad,css('--line'),'input x (bars in the kernel window are coloured)',i=>i+1);
+  g+=bar(y,2*pad+h,'#9a9ad6','output y = T x (selected entry in red)',i=>i+offs);
+  s.innerHTML=g});
+function upd1(){
+  const nr=rows().length;if(st.row>=nr)st.row=nr-1;
+  ['w0','w1','w2'].forEach((id,k)=>{const e=$('#'+id);if(document.activeElement!==e)e.value=+st.w[k].toFixed(4)});
+  $$('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===st.mode));
+  drawMat();drawSig();drawFreq();drawHeat();stats2();
+  const r=rows()[st.row]||[];
+  $('#note1').innerHTML=`Row ${st.row+1} computes <b>y<sub>${st.row+1}</sub> = ${r.map(([j,k])=>`${fmt(st.w[k])}·x<sub>${j+1}</sub>`).join(' + ')||'0'} = ${fmt(out()[st.row])}</b>. Every row holds the same weights, shifted one column: weight sharing. Each row touches only 3 inputs: locality. Press <i>Shift x →</i>: in circular mode the output shifts by one as well (<i>CP = PC</i>); with the other modes only the boundary entries break this rule.`;
+  const S={full:`<b>Full</b>: ${N1+2}×${N1} banded Toeplitz, every overlap is computed (as in polynomial multiplication), the output is longer (M+K−1).`,valid:`<b>Valid</b>: rectangular ${N1-2}×${N1} Toeplitz matrix, no boundary effects, the output is shorter (M−K+1).`,
+           same:`<b>Same, zero padding</b>: square banded Toeplitz. The first and last rows have lost one entry: the padded zeros.`,
+           circ:`<b>Circular</b>: the lost entries wrap around to the opposite corners. The matrix is circulant, and it commutes with the cyclic shift.`};
+  $('#struct1').innerHTML=S[st.mode]+` Storage: 3 numbers instead of ${rows().length*N1}.`;
+  $('#kc').innerHTML=st.w.map((v,k)=>`<b style="color:${css(KC[k])}">w<sub>${k}</sub>=${fmt(v)}</b>`).join(', ');
+}
+$('#shift').onclick=()=>{st.x=[st.x[N1-1],...st.x.slice(0,N1-1)];upd1()};
+$('#kpre').onchange=e=>{st.w=e.target.value.split(',').map(Number);upd1()};
+['w0','w1','w2'].forEach((id,k)=>$('#'+id).oninput=e=>{const v=parseFloat(e.target.value);if(isFinite(v)){st.w[k]=v;upd1()}});
+$$('[data-mode]').forEach(b=>b.onclick=()=>{st.mode=b.dataset.mode;upd1()});
+$('#xpre').onchange=e=>{st.x=makeSig(e.target.value);upd1()};
+let timer=null;
+$('#play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('#play').textContent='▶ Play';return}
+  $('#play').textContent='❚❚ Pause';timer=setInterval(()=>{st.row=(st.row+1)%rows().length;upd1()},700)};
+
+/* ---------------- section 2 ---------------- */
+// circulant first column for the correlation convention: c_1=w0, c_0=w1, c_{n-1}=w2
+const Hm=(th)=>{const re=st.w[1]+st.w[0]*Math.cos(th)+st.w[2]*Math.cos(th),im=-st.w[0]*Math.sin(th)+st.w[2]*Math.sin(th);return Math.hypot(re,im)};
+const nn=()=>+$('#nn').value;
+const drawFreq=fig('#freq',(s,W,H)=>{
+  const n=nn(),p={l:44,r:14,t:14,b:34};let M=0;for(let i=0;i<=200;i++)M=Math.max(M,Hm(2*Math.PI*i/200));M=Math.max(M,1e-9)*1.1;
+  const X=t=>p.l+t/(2*Math.PI)*(W-p.l-p.r),Y=v=>H-p.b-v/M*(H-p.t-p.b);
+  let g='',d='';
+  for(let i=0;i<=300;i++){const t=2*Math.PI*i/300;d+=(i?'L':'M')+X(t).toFixed(1)+','+Y(Hm(t)).toFixed(1)}
+  g+=`<line x1="${p.l}" x2="${W-p.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="${css('--line')}"/>`;
+  [0,0.5,1,1.5,2].forEach(f=>{g+=`<text x="${X(f*Math.PI)}" y="${H-p.b+18}" font-size="12" text-anchor="middle" fill="${css('--mut')}">${f===0?'0':f===1?'π':f===2?'2π':f+'π'}</text>`});
+  [0,M/2.2,M/1.1].forEach(v=>{g+=`<text x="${p.l-6}" y="${Y(v)+4}" font-size="12" text-anchor="end" fill="${css('--mut')}">${fmt(v,2)}</text>`});
+  g+=`<text x="${W-p.r}" y="${H-4}" font-size="12" text-anchor="end" fill="${css('--mut')}">θ</text>`;
+  g+=`<path d="${d}" fill="none" stroke="${css('--blue')}" stroke-width="2.2"/>`;
+  for(let m=0;m<n;m++){const t=2*Math.PI*m/n;g+=`<line x1="${X(t)}" x2="${X(t)}" y1="${Y(0)}" y2="${Y(Hm(t))}" stroke="${css('--red')}" opacity=".35"/><circle cx="${X(t)}" cy="${Y(Hm(t))}" r="4" fill="${css('--red')}"/>`}
+  s.innerHTML=g});
+function circ(n){const c=new Array(n).fill(0);c[1%n]+=st.w[0];c[0]+=st.w[1];c[(n-1)%n]+=st.w[2];return c}
+const drawHeat=fig('#heat',(s,W,H)=>{
+  const n=Math.min(nn(),16),c=circ(n);
+  const C=[...Array(n)].map((_,j)=>[...Array(n)].map((_,k)=>c[((j-k)%n+n)%n]));
+  // D = F C F^{-1}: F_{mk}=e^{-2pi i mk/n}; F^{-1}=conj(F)/n
+  const D=[...Array(n)].map(()=>new Array(n).fill(0));
+  for(let a=0;a<n;a++)for(let b=0;b<n;b++){let re=0,im=0;
+    for(let j=0;j<n;j++)for(let k=0;k<n;k++){if(!C[j][k])continue;const ang=-2*Math.PI*(a*j-b*k)/n;re+=Math.cos(ang)*C[j][k];im+=Math.sin(ang)*C[j][k]}
+    D[a][b]=Math.hypot(re,im)/n}
+  const gap=16,size=Math.min((W-gap)/2,H-22),cs=size/n;
+  const mC=Math.max(...C.flat().map(Math.abs),1e-9),mD=Math.max(...D.flat(),1e-9);
+  const pane=(A,ox,mx,lab)=>{let g=`<text x="${ox}" y="14" font-size="13" fill="${css('--mut')}">${lab}</text>`;
+    A.forEach((r,i)=>r.forEach((v,k)=>{const a=Math.abs(v)/mx;g+=`<rect x="${ox+k*cs}" y="${20+i*cs}" width="${cs+.3}" height="${cs+.3}" fill="${css('--blue')}" opacity="${a<1e-9?0.04:0.12+0.88*a}"/>`}));
+    return g+`<rect x="${ox}" y="20" width="${size}" height="${size}" fill="none" stroke="${css('--ink')}"/>`};
+  s.innerHTML=pane(C,0,mC,`|C|, n=${n}`)+pane(D,size+gap,mD,'|F C F⁻¹|')});
+function stats2(){const n=nn();let mx=0,mn=Infinity;for(let m=0;m<n;m++){const v=Hm(2*Math.PI*m/n);mx=Math.max(mx,v);mn=Math.min(mn,v)}
+  $('#nnv').textContent=n+(n>16?' (heat map shows n ≤ 16)':'');
+  $('#stat2').innerHTML=`<div><b>${fmt(mx,3)}</b><span>‖C‖₂ = max |ĉₘ|</span></div><div><b>${fmt(mn,3)}</b><span>min |ĉₘ|</span></div><div><b>${mn<1e-12?'singular':fmt(mx/mn,2)}</b><span>cond₂(C)</span></div><div><b>${Hm(0)<1e-12?'removes constants':Math.abs(Hm(0)-1)<1e-9?'keeps the mean':'scales the mean ×'+fmt(Hm(0))}</b><span>H(0) = Σ wₖ</span></div>`}
+$('#nn').oninput=()=>{drawFreq();drawHeat();stats2()};
+
+/* ---------------- section 4 ---------------- */
+const NI=160;let img=new Float32Array(NI*NI);
+function testImage(){for(let i=0;i<NI;i++)for(let j=0;j<NI;j++){const x=j/NI,y=i/NI;let v=.25+.25*x;
+  if((x-.3)**2+(y-.3)**2<.17**2)v=.95;
+  const u=(x-.72)*Math.cos(.5)+(y-.3)*Math.sin(.5),w=-(x-.72)*Math.sin(.5)+(y-.3)*Math.cos(.5);if(Math.abs(u)<.13&&Math.abs(w)<.13)v=.05;
+  if(y>.62&&y<.92&&x>.06&&x<.94)v=.5+.45*Math.sin(2*Math.PI*(4*x+22*x*x));
+  img[i*NI+j]=v}}
+testImage();
+const P4={identity:[0,0,0,0,1,0,0,0,0],'box blur':[1,1,1,1,1,1,1,1,1].map(v=>v/9),gaussian:[1,2,1,2,4,2,1,2,1].map(v=>v/16),sharpen:[0,-1,0,-1,5,-1,0,-1,0],
+  'Sobel x':[-1,0,1,-2,0,2,-1,0,1],'Sobel y':[-1,-2,-1,0,0,0,1,2,1],Laplacian:[0,1,0,1,-4,1,0,1,0],emboss:[-2,-1,0,-1,1,1,0,1,2],'shift right':[0,0,0,1,0,0,0,0,0]};
+let K4=[...P4['Sobel x']];
+$('#ipre').innerHTML=Object.keys(P4).map(k=>`<option ${k==='Sobel x'?'selected':''}>${k}</option>`).join('');
+$('#kg').innerHTML=K4.map((_,i)=>`<input type="number" step="0.1" id="k${i}" aria-label="kernel entry ${Math.floor(i/3)+1},${i%3+1}">`).join('');
+function show(cv,a,n){const c=cv.getContext('2d'),d=c.createImageData(n,n);for(let i=0;i<n*n;i++){const v=Math.max(0,Math.min(255,a[i]*255));d.data[4*i]=d.data[4*i+1]=d.data[4*i+2]=v;d.data[4*i+3]=255}c.putImageData(d,0,0)}
+function filt(){const b=$('#bnd').value,o=new Float32Array(NI*NI);
+  const at=(i,j)=>{if(i<0||i>=NI||j<0||j>=NI){if(b==='zero')return 0;if(b==='per'){i=(i+NI)%NI;j=(j+NI)%NI}else{i=i<0?-i-1:i>=NI?2*NI-i-1:i;j=j<0?-j-1:j>=NI?2*NI-j-1:j}}return img[i*NI+j]};
+  for(let i=0;i<NI;i++)for(let j=0;j<NI;j++){let s=0;for(let p=0;p<3;p++)for(let q=0;q<3;q++)s+=K4[p*3+q]*at(i+p-1,j+q-1);o[i*NI+j]=s}return o}
+function svd3(W){ // singular values via Jacobi on W^T W
+  const A=[0,1,2].map(i=>[0,1,2].map(j=>W[i]*W[j]+W[3+i]*W[3+j]+W[6+i]*W[6+j]));
+  for(let sw=0;sw<30;sw++)for(let p=0;p<2;p++)for(let q=p+1;q<3;q++){if(Math.abs(A[p][q])<1e-14)continue;
+    const th=(A[q][q]-A[p][p])/(2*A[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+    for(let k=0;k<3;k++){const a=A[k][p],b=A[k][q];A[k][p]=c*a-s*b;A[k][q]=s*a+c*b}
+    for(let k=0;k<3;k++){const a=A[p][k],b=A[q][k];A[p][k]=c*a-s*b;A[q][k]=s*a+c*b}}
+  return [0,1,2].map(i=>Math.sqrt(Math.max(0,A[i][i]))).sort((a,b)=>b-a)}
+function upd4(){
+  K4.forEach((v,i)=>{const e=$('#k'+i);if(document.activeElement!==e)e.value=+v.toFixed(4)});
+  show($('#cin'),img,NI);
+  let o=filt();const sum=K4.reduce((a,b)=>a+b,0);
+  if(Math.abs(sum)<1e-9&&!$('#absn').dataset.touched)$('#absn').checked=true;else if(!$('#absn').dataset.touched)$('#absn').checked=false;
+  if($('#absn').checked){let m=1e-12;o=o.map(Math.abs);o.forEach(v=>m=Math.max(m,v));o=o.map(v=>1-v/m);$('#outcap').textContent='output: |W ⋆ X| rescaled (dark = strong response)'}
+  else $('#outcap').textContent='output W ⋆ X';
+  show($('#cout'),o,NI);
+  const n=64,sp=new Float32Array(n*n);let mx=1e-12;
+  for(let a=0;a<n;a++)for(let b=0;b<n;b++){const t1=2*Math.PI*(a-n/2)/n,t2=2*Math.PI*(b-n/2)/n;let re=0,im=0;
+    for(let p=0;p<3;p++)for(let q=0;q<3;q++){const ang=-(t1*(p-1)+t2*(q-1));re+=K4[p*3+q]*Math.cos(ang);im+=K4[p*3+q]*Math.sin(ang)}
+    sp[a*n+b]=Math.hypot(re,im);mx=Math.max(mx,sp[a*n+b])}
+  const c=$('#cspec').getContext('2d'),d=c.createImageData(n,n);
+  for(let i=0;i<n*n;i++){const v=sp[i]/mx;d.data[4*i]=Math.round(25+30*v+200*v*v);d.data[4*i+1]=Math.round(25+170*v);d.data[4*i+2]=Math.round(89+150*v-60*v*v);d.data[4*i+3]=255}c.putImageData(d,0,0);
+  const sv=svd3(K4),rk=sv.filter(v=>v>1e-9*Math.max(sv[0],1e-12)).length;
+  $('#kinfo').innerHTML=`<p style="margin:0 0 6px">Singular values: <span class="val">${sv.map(v=>fmt(v,3)).join(', ')}</span> → rank <b>${rk}</b>. ${rk===1?'Separable: the 2D filter is a column filter followed by a row filter (<i>W = u vᵀ</i>), 6 operations per pixel instead of 9.':rk===0?'The zero kernel.':`Not separable: a sum of ${rk} separable filters (SVD).`}</p>
+  <p style="margin:0 0 6px">Σ w = ${fmt(sum,3)}: ${Math.abs(sum)<1e-9?'H(0,0) = 0, so flat regions become 0 (high-pass, edge-like).':Math.abs(sum-1)<1e-9?'H(0,0) = 1, so the mean brightness is kept.':'the mean brightness is scaled.'}</p>
+  <p style="margin:0">max |H| = ${fmt(mx,3)} = ‖𝒞‖₂ for periodic boundaries (the Lipschitz constant of the filter).</p>`}
+$('#ipre').onchange=e=>{K4=[...P4[e.target.value]];delete $('#absn').dataset.touched;upd4()};
+K4.forEach((_,i)=>$('#k'+i).oninput=e=>{const v=parseFloat(e.target.value);if(isFinite(v)){K4[i]=v;upd4()}});
+$('#bnd').onchange=upd4;$('#absn').onchange=e=>{e.target.dataset.touched=1;upd4()};
+$('#upl').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{const cv=document.createElement('canvas');cv.width=cv.height=NI;const c=cv.getContext('2d');
+  const s=Math.min(im.width,im.height);c.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,NI,NI);const d=c.getImageData(0,0,NI,NI).data;
+  for(let i=0;i<NI*NI;i++)img[i]=(0.299*d[4*i]+0.587*d[4*i+1]+0.114*d[4*i+2])/255;URL.revokeObjectURL(im.src);upd4()};im.src=URL.createObjectURL(f)};
+
+/* ---------------- section 5 ---------------- */
+const gi=id=>Math.max(+$(id).min||0,Math.floor(+$(id).value||0));
+const big=v=>v>=1e9?(v/1e9).toFixed(2)+' B':v>=1e6?(v/1e6).toFixed(2)+' M':v.toLocaleString('en');
+const drawL=fig('#lmat',(s,W,H)=>{
+  const M=Math.min(gi('#lM'),20),K=gi('#lK'),p=gi('#lp'),st_=Math.max(1,gi('#ls')),d=Math.max(1,gi('#ld'));
+  const Mo=Math.floor((M+2*p-d*(K-1)-1)/st_)+1;
+  if(Mo<1||K<1){s.innerHTML=`<text x="10" y="30" fill="${css('--red')}">Kernel larger than the padded input: no output.</text>`;return}
+  const cell=Math.min((W-20)/M,(H-30)/Mo,26),ox=(W-cell*M)/2,oy=24;let g='';
+  const cols=[css('--k0'),css('--k1'),css('--k2'),'#f39c12','#8e44ad','#16a085','#795548'];
+  for(let r=0;r<Mo;r++)for(let c=0;c<M;c++)g+=`<rect x="${ox+c*cell+.5}" y="${oy+r*cell+.5}" width="${cell-1}" height="${cell-1}" fill="none" stroke="${css('--line')}"/>`;
+  for(let r=0;r<Mo;r++)for(let k=0;k<K;k++){const c=r*st_+k*d-p;if(c>=0&&c<M)g+=`<rect x="${ox+c*cell+1.5}" y="${oy+r*cell+1.5}" width="${cell-3}" height="${cell-3}" rx="2" fill="${cols[k%cols.length]}"/>`}
+  g+=`<rect x="${ox}" y="${oy}" width="${cell*M}" height="${cell*Mo}" fill="none" stroke="${css('--ink')}" stroke-width="1.5"/>`;
+  g+=`<text x="${ox}" y="16" font-size="13" fill="${css('--mut')}">${Mo} × ${M} matrix (1D, one channel${gi('#lM')>20?', input shortened to 20':''})</text>`;
+  s.innerHTML=g});
+function upd5(){
+  const M=gi('#lM'),K=gi('#lK'),p=gi('#lp'),s=Math.max(1,gi('#ls')),d=Math.max(1,gi('#ld')),ci=Math.max(1,gi('#lci')),co=Math.max(1,gi('#lco'));
+  const Mo=Math.floor((M+2*p-d*(K-1)-1)/s)+1,ok=Mo>=1;
+  const conv=(ci*K*K+1)*co,dense=ok?(ci*M*M)*(co*Mo*Mo)+co*Mo*Mo:0;
+  $('#stat5').innerHTML=ok?`<div><b>${co} × ${Mo} × ${Mo}</b><span>output tensor</span></div><div><b>${big(conv)}</b><span>conv parameters (C_in·K²+1)·C_out</span></div><div><b>${big(dense)}</b><span>dense layer, same input/output shape</span></div><div><b>${d*(K-1)+1} × ${d*(K-1)+1}</b><span>receptive field of one output</span></div>`:`<div><b style="color:var(--red)">no output</b><span>the dilated kernel is larger than the padded input</span></div>`;
+  $('#lleg').textContent=`stride ${s}: keep every ${s===1?'row':s+'th row'} · dilation ${d}: ${d>1?(d-1)+' zero column(s) between kernel entries':'contiguous kernel'} · padding ${p}: ${p?'the first and last rows lose entries that would hit padded zeros':'no padding'}`;
+  $('#note5').innerHTML=ok?`The dense layer would need <b>${dense&&conv?big(Math.round(dense/conv)):'–'} times</b> more parameters. The convolutional layer is that dense matrix forced to be block Toeplitz (weight sharing) and banded (locality): a ${K*K}-dimensional subspace per channel pair.`:'Increase the padding or decrease the kernel size or dilation.';
+  drawL()}
+['#lM','#lK','#lp','#ls','#ld','#lci','#lco'].forEach(id=>$(id).oninput=upd5);
+
+/* ---------------- section 5: grayscale CNN ---------------- */
+const NC=28;let dig=new Float32Array(NC*NC);
+const CK=[['Sobel x',P4['Sobel x']],['Sobel y',P4['Sobel y']],['Laplacian',P4.Laplacian],['average',P4['box blur']]];
+$('#fmaps').innerHTML=CK.map(([n],k)=>`<figure><canvas id="fm${k}" width="28" height="28"></canvas><figcaption>${n}</figcaption></figure>`).join('');
+$('#pmaps').innerHTML=CK.map(([n],k)=>`<figure><canvas id="pm${k}" width="14" height="14"></canvas><figcaption>pooled ${n}</figcaption></figure>`).join('');
+function sampleDigit(){const c=document.createElement('canvas');c.width=c.height=112;const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,112,112);x.fillStyle='#fff';x.font='bold 96px "Fira Sans",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('7',56,60);
+  const d=document.createElement('canvas');d.width=d.height=NC;const y=d.getContext('2d');y.drawImage(c,0,0,NC,NC);
+  const p=y.getImageData(0,0,NC,NC).data;for(let i=0;i<NC*NC;i++)dig[i]=p[4*i]/255}
+function updCNN(){show($('#dig'),dig,NC);
+  CK.forEach(([,w],k)=>{const f=new Float32Array(NC*NC);let m=1e-9;
+    for(let i=0;i<NC;i++)for(let j=0;j<NC;j++){let s=0;for(let p=0;p<3;p++)for(let q=0;q<3;q++){const a=i+p-1,b=j+q-1;if(a>=0&&a<NC&&b>=0&&b<NC)s+=w[p*3+q]*dig[a*NC+b]}
+      f[i*NC+j]=Math.max(0,s);m=Math.max(m,f[i*NC+j])}
+    const h=NC/2,pl=new Float32Array(h*h);
+    for(let i=0;i<h;i++)for(let j=0;j<h;j++)pl[i*h+j]=Math.max(f[2*i*NC+2*j],f[2*i*NC+2*j+1],f[(2*i+1)*NC+2*j],f[(2*i+1)*NC+2*j+1]);
+    show($('#fm'+k),f.map(v=>v/m),NC);show($('#pm'+k),pl.map(v=>v/m),h)})}
+let drawing=false;
+const paint=e=>{const r=$('#dig').getBoundingClientRect(),x=(e.clientX-r.left)/r.width*NC,y=(e.clientY-r.top)/r.height*NC;
+  for(let i=Math.floor(y)-2;i<=Math.floor(y)+2;i++)for(let j=Math.floor(x)-2;j<=Math.floor(x)+2;j++){if(i<0||j<0||i>=NC||j>=NC)continue;
+    const d2=(i+.5-y)**2+(j+.5-x)**2;dig[i*NC+j]=Math.min(1,dig[i*NC+j]+0.6*Math.exp(-d2/1.2))}
+  updCNN()};
+$('#dig').addEventListener('pointerdown',e=>{drawing=true;$('#dig').setPointerCapture(e.pointerId);paint(e)});
+$('#dig').addEventListener('pointermove',e=>{if(drawing)paint(e)});
+['pointerup','pointercancel'].forEach(t=>$('#dig').addEventListener(t,()=>{drawing=false}));
+$('#dclear').onclick=()=>{dig.fill(0);updCNN()};
+$('#dsample').onclick=()=>{sampleDigit();updCNN()};
+function updT(){const M=Math.max(4,gi('#tM')),F1=Math.max(1,gi('#tF1')),F2=Math.max(1,gi('#tF2')),C=Math.max(1,gi('#tC'));
+  const m2=Math.floor(M/2),m4=Math.floor(m2/2),flat=F2*m4*m4;
+  const rowsT=[['input (grayscale)',`1 × ${M} × ${M}`,'–'],
+    [`conv 3×3, ${F1} kernels, pad 1, ReLU`,`${F1} × ${M} × ${M}`,(1*9+1)*F1],
+    ['max-pool 2×2',`${F1} × ${m2} × ${m2}`,0],
+    [`conv 3×3, ${F2} kernels, pad 1, ReLU`,`${F2} × ${m2} × ${m2}`,(F1*9+1)*F2],
+    ['max-pool 2×2',`${F2} × ${m4} × ${m4}`,0],
+    ['flatten',`${flat}`,0],
+    [`dense ${flat} → ${C}, softmax`,`${C}`,flat*C+C]];
+  const tot=rowsT.reduce((a,r)=>a+(typeof r[2]==='number'?r[2]:0),0);
+  $('#ttab').innerHTML='<tr><th>layer</th><th>output</th><th>parameters</th></tr>'+rowsT.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${typeof r[2]==='number'?r[2].toLocaleString('en'):r[2]}</td></tr>`).join('')+`<tr><td>total</td><td></td><td>${tot.toLocaleString('en')}</td></tr>`;
+  const dense1=M*M*F1*M*M+F1*M*M;
+  $('#tnote').innerHTML=`A dense layer from the image to the first ${F1} × ${M} × ${M} maps would need <b>${big(dense1)}</b> parameters instead of <b>${(10*F1).toLocaleString('en')}</b>. Layer 2: each of the ${F2} maps sums ${F1} filtered maps, a ${F2} × ${F1} block matrix of BTTB blocks.`}
+['#tM','#tF1','#tF2','#tC'].forEach(id=>$(id).oninput=updT);
+
+/* ---------------- init ---------------- */
+const boot=()=>{renderMath();upd1();upd4();upd5();sampleDigit();updCNN();updT()};
+if(window.katex)boot();else window.addEventListener('load',boot);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{upd1();upd5()});
+new MutationObserver(()=>{upd1();upd5()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+</body>
+</html>

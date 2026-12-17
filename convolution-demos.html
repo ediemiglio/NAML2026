@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convolution: Interactive Demos</title>
+<meta name="claude:search" content="Interactive demos for a lecture on convolution: flip and slide a kernel along a signal, check that the DFT diagonalises circulant matrices, compare the cost of direct and FFT convolution, filter images with editable 3x3 kernels, and undo a blur with Tikhonov regularisation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Fira+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the Beamer "Madrid" look of the lecture carried to the web.
+   Navy title bar, one tab per demo, controls in titled blocks, large figures. */
+:root{
+  --structure:#3333b2;
+  --block-bg:#e9e9f3;
+  --page:#f7f7fb;
+  --ink:#1b1b2e;
+  --muted:#5b5b78;
+  --line:#c9c9de;
+  --panel:#ffffff;
+  --alert:#b3261e;
+  --ok:#1f7a3a;
+  --font-display:"Fira Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-body:"Fira Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"Fira Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --structure:#7d7dff;--block-bg:#1d1d33;--page:#111120;--ink:#e6e6f4;--muted:#a3a3c4;--line:#34345a;--panel:#17172a;--alert:#ff8a80;--ok:#7bd88f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --structure:#7d7dff;--block-bg:#1d1d33;--page:#111120;--ink:#e6e6f4;--muted:#a3a3c4;--line:#34345a;--panel:#17172a;--alert:#ff8a80;--ok:#7bd88f;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5}
+header{background:#3333b2;color:#fff;padding:18px clamp(16px,4vw,40px) 0}
+header h1{font-family:var(--font-display);font-weight:500;font-size:1.55rem;margin:0;text-wrap:balance}
+header p{margin:4px 0 14px;opacity:.85;font-size:.92rem}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px 8px 0 0;font-size:.92rem;background:rgba(255,255,255,.08)}
+nav a[aria-current="page"]{background:var(--page);color:var(--ink);font-weight:500}
+nav a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+main{padding:20px clamp(16px,3vw,36px) 40px;max-width:1400px;margin:0 auto}
+section.demo{display:none}
+section.demo.active{display:block}
+h2{font-family:var(--font-display);font-weight:500;font-size:1.3rem;margin:0 0 6px;text-wrap:balance}
+h3.sub{font-family:var(--font-display);font-weight:500;font-size:1.1rem;margin:18px 0 6px}
+.lead{max-width:92ch;color:var(--muted);margin:0 0 14px}
+.grid{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:18px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.block{background:var(--block-bg);border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.block>h3{margin:0;background:var(--structure);color:#fff;font-weight:400;font-size:.95rem;padding:5px 12px}
+.block.example>h3{background:var(--ok)}
+.block.alert>h3{background:var(--alert)}
+.block>.body{padding:10px 12px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.toolbar .body{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 18px;align-items:end}
+.ctrl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin-bottom:6px;font-size:.88rem}
+.ctrl output{font-family:var(--font-mono);font-size:.82rem;color:var(--structure);font-variant-numeric:tabular-nums}
+.ctrl input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--structure)}
+.ctrl input[type=text],.ctrl select,.ctrl input[type=file]{grid-column:1/-1;width:100%}
+select,input[type=number],input[type=text]{font:inherit;font-size:.86rem;padding:3px 6px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--ink)}
+input[type=text]{font-family:var(--font-mono);width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-size:.88rem;border:1px solid var(--structure);background:var(--structure);color:#fff;padding:6px 14px;border-radius:6px;cursor:pointer}
+button.secondary{background:transparent;color:var(--structure)}
+button[aria-pressed="false"]{background:transparent;color:var(--structure)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--structure);outline-offset:2px}
+.seg{display:inline-flex;margin:0}
+.seg button{border-radius:0}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0}
+.canvas-wrap{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
+canvas{display:block;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:1000px){.two{grid-template-columns:1fr}}
+.cap{font-size:.82rem;color:var(--muted);margin:6px 4px 0}
+.panel-title{font-size:.9rem;font-weight:500;margin:0 0 4px 4px}
+ul.try{margin:0;padding-left:18px;font-size:.88rem}
+ul.try li{margin:3px 0}
+.stats{font-family:var(--font-mono);font-size:.82rem;font-variant-numeric:tabular-nums}
+.mat{border-collapse:collapse;font-family:var(--font-mono);font-size:.8rem;font-variant-numeric:tabular-nums;margin:4px 0}
+.mat td{border:1px solid var(--line);padding:3px 6px;text-align:right;min-width:2.6em}
+.mat td.hl{background:rgba(217,48,37,.22)}
+.mat td.diag{background:rgba(51,51,178,.10)}
+.vec{display:flex;flex-wrap:wrap;gap:4px;font-family:var(--font-mono);font-size:.82rem}
+.vec span{border:1px solid var(--line);border-radius:4px;padding:2px 6px;background:var(--panel)}
+.vec span.wrap{background:rgba(217,48,37,.22)}
+.kgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:220px}
+.kgrid input{width:100%;text-align:center;font-family:var(--font-mono)}
+.calc{font-family:var(--font-mono);font-size:.82rem;line-height:1.7}
+.calc table{border-collapse:collapse;margin:4px 0}
+.calc td{border:1px solid var(--line);padding:2px 6px;text-align:right}
+.scroll{overflow-x:auto}
+.ok{color:var(--ok);font-weight:600}
+.bad{color:var(--alert);font-weight:600}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style id="hub-style">
+.hub-back{display:inline-flex;align-items:center;gap:6px;width:max-content;font:500 13px/1 "IBM Plex Sans",system-ui,sans-serif;color:#3333b2;text-decoration:none;padding:6px 11px;border:1px solid #c9c9ea;border-radius:999px;background:transparent;margin:0 0 12px;letter-spacing:0;text-transform:none;justify-self:start;align-self:center}
+.hub-back:hover,.hub-back:focus-visible{border-color:currentColor;outline:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hub-back{color:#8f8fff;border-color:#3a3c66}}
+:root[data-theme="dark"] .hub-back{color:#8f8fff;border-color:#3a3c66}
+nav.chips{-webkit-backdrop-filter:blur(6px)}
+@supports not (background: color-mix(in srgb, red 50%, blue)){nav.chips{background:var(--bg)}}
+:root{--structure:#3333b2;--block-bg:#e7e7f8;--page:#f4f5fa;--ink:#1b1c2e;--muted:#5b5e78;--line:#dadced;--panel:#ffffff;--alert:#c23b3b;--ok:#11847a;--font-display:"IBM Plex Serif",Georgia,serif;--font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--structure:#8f8fff;--block-bg:#25264a;--page:#11121c;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--panel:#1a1b29;--alert:#ff7b72;--ok:#3cc9b6}}
+:root[data-theme="dark"]{--structure:#8f8fff;--block-bg:#25264a;--page:#11121c;--ink:#e7e8f3;--muted:#9a9cb8;--line:#2e3046;--panel:#1a1b29;--alert:#ff7b72;--ok:#3cc9b6}
+
+body{font-size:16px}
+header{background:transparent;color:var(--ink);max-width:1400px;margin:0 auto;padding:40px clamp(16px,3vw,36px) 10px}
+header h1{font-weight:600;font-size:clamp(30px,4.2vw,44px);line-height:1.12;margin:8px 0 10px}
+header p{opacity:1;color:var(--muted);font-size:1rem;margin:0 0 16px}
+h2{font-weight:600;font-size:23px}
+nav{gap:8px}
+nav a{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13.5px}
+nav a:hover{border-color:var(--structure);color:var(--structure)}
+nav a[aria-current="page"]{background:var(--structure);border-color:var(--structure);color:#fff;font-weight:500}
+nav a:focus-visible{outline:2px solid var(--structure);outline-offset:2px}
+.block>h3{font-weight:500}
+</style>
+</head>
+<body>
+<header>
+  <a class="hub-back" href="index.html">← All demos</a>
+  <h1>An Introduction to Convolution</h1>
+  <p>Interactive demos for <em>Numerical Analysis for Machine Learning</em></p>
+  <nav id="tabs">
+    <a href="#slide" data-tab="slide">1 · Flip and slide</a>
+    <a href="#circulant" data-tab="circulant">2 · Circulant matrices and the DFT</a>
+    <a href="#cost" data-tab="cost">3 · Cost: direct vs FFT</a>
+    <a href="#image" data-tab="image">4 · Image filters</a>
+    <a href="#freq" data-tab="freq">5 · Frequency response and deconvolution</a>
+  </nav>
+</header>
+<main>
+
+<!-- ===================================================== 1 -->
+<section class="demo" id="sec-slide">
+  <h2>Convolution as flip, shift, multiply, integrate</h2>
+  <p class="lead">(f ∗ g)(t) = ∫ f(τ) g(t − τ) dτ. The top plot shows f(τ) and the flipped kernel g(t − τ) placed at the current t; the shaded area is their product. Its integral is the value of the output at t, drawn as a dot in the lower plot.</p>
+  <div class="stack">
+    <div class="block toolbar"><h3>Parameters</h3><div class="body">
+      <div class="ctrl"><label for="s-sig">Signal f</label>
+        <select id="s-sig"><option value="box">Box</option><option value="step">Step</option><option value="spikes">Two spikes</option><option value="noisy">Noisy sine</option><option value="tri">Ramp up, drop</option></select></div>
+      <div class="ctrl"><label for="s-ker">Kernel g</label>
+        <select id="s-ker"><option value="box">Box (moving average)</option><option value="gauss">Gaussian</option><option value="tri">Triangle</option><option value="exp">One-sided exponential (asymmetric)</option><option value="deriv">Derivative (−1 left, +1 right)</option></select></div>
+      <div class="ctrl"><label for="s-w">Kernel width</label><output id="s-w-o"></output><input type="range" id="s-w" min="0.2" max="3" step="0.05" value="1"></div>
+      <div class="ctrl"><label for="s-t">Shift t</label><output id="s-t-o"></output><input type="range" id="s-t" min="-4" max="6" step="0.01" value="1"></div>
+      <div class="ctrl"><label for="s-mode">Operation</label>
+        <select id="s-mode"><option value="conv">Convolution: g(t − τ), kernel flipped</option><option value="corr">Correlation: g(τ − t), no flip</option></select></div>
+      <div class="row"><button id="s-play">Play</button></div>
+    </div></div>
+    <div class="canvas-wrap"><canvas id="s-top" height="260"></canvas></div>
+    <div class="canvas-wrap"><canvas id="s-bot" height="240"></canvas></div>
+    <div class="block example"><h3>Things to try</h3><div class="body"><ul class="try">
+      <li>Box ∗ box: the output is a trapezoid; with kernel width 2 (same width as f) it becomes a triangle. A box kernel is the simplest moving average.</li>
+      <li>Two spikes: each spike is replaced by a copy of the kernel, because f ∗ δ = f.</li>
+      <li>One-sided exponential: compare convolution and correlation. With an asymmetric kernel the flip matters, and the outputs are mirror images of each other in time.</li>
+      <li>Derivative kernel on the step: convolution and correlation give opposite signs.</li>
+    </ul></div></div>
+  </div>
+</section>
+
+<!-- ===================================================== 2 -->
+<section class="demo" id="sec-circulant">
+  <h2>Circulant matrices, eigenvalues and the convolution rule</h2>
+  <p class="lead">C is the circulant matrix with first column c, so C d = c ⊛ d (cyclic convolution). The page checks the two facts of the lecture numerically: every Fourier mode v_k is an eigenvector of C with eigenvalue ĉ_k = (F c)_k, and C d = F⁻¹(ĉ ⊙ d̂).</p>
+  <div class="grid">
+    <div class="stack">
+      <div class="block"><h3>Vectors</h3><div class="body">
+        <div class="ctrl"><label for="c-c">c (first column of C)</label><input type="text" id="c-c" value="1, 2, 3, 4"></div>
+        <div class="ctrl"><label for="c-d">d</label><input type="text" id="c-d" value="5, -1, 2, 0.5"></div>
+        <div class="row">
+          <button class="secondary" id="c-ex1">Example of the slides</button>
+          <button class="secondary" id="c-ex2">Moving average n = 8</button>
+          <button class="secondary" id="c-ex3">Random n = 12</button>
+        </div>
+        <p class="cap">Enter numbers separated by commas. c and d are padded with zeros to the same length n.</p>
+      </div></div>
+      <div class="block example"><h3>What to look at</h3><div class="body"><ul class="try">
+        <li>Every column of C is the previous one shifted down by one, cyclically.</li>
+        <li>The residuals ‖C v_k − ĉ_k v_k‖ are at rounding level: the DFT gives all eigenvalues at once.</li>
+        <li>A symmetric c (c_j = c_{n−j}) gives real eigenvalues; the moving average has eigenvalues on a curve through 1.</li>
+      </ul></div></div>
+    </div>
+    <div class="stack">
+      <div class="two">
+        <div class="canvas-wrap"><p class="panel-title">The matrix C</p><div id="c-mat" class="scroll"></div></div>
+        <div class="canvas-wrap"><p class="panel-title">Eigenvalues ĉ_k = DFT(c) in the complex plane</p><canvas id="c-eig" height="300"></canvas></div>
+      </div>
+      <div class="canvas-wrap"><p class="panel-title">Check of the eigenvalue theorem and of the convolution rule</p><div id="c-check" class="scroll"></div></div>
+    </div>
+  </div>
+
+  <h3 class="sub">Linear vs cyclic convolution and zero padding</h3>
+  <div class="grid">
+    <div class="block"><h3>Polynomials</h3><div class="body">
+      <div class="ctrl"><label for="l-p">p (coefficients)</label><input type="text" id="l-p" value="1, 2, 3"></div>
+      <div class="ctrl"><label for="l-q">q (coefficients)</label><input type="text" id="l-q" value="4, 5"></div>
+      <div class="ctrl"><label for="l-N">Cyclic length N</label><output id="l-N-o"></output><input type="range" id="l-N" min="3" max="8" value="3"></div>
+      <p class="cap">N = 3 reproduces the example of the slides. Increase N to n + m − 1 = 4: the wrap-around disappears.</p>
+    </div></div>
+    <div class="canvas-wrap"><div id="l-out" class="calc"></div></div>
+  </div>
+</section>
+
+<!-- ===================================================== 3 -->
+<section class="demo" id="sec-cost">
+  <h2>Cost: direct sum vs FFT</h2>
+  <p class="lead">Cyclic convolution of two vectors of length n. Direct sum: n² multiplications. Convolution rule: 3 FFTs of cost about (n/2)·log₂ n complex multiplications each, plus n products. A short kernel of length m costs only n·m directly. The upper plot counts operations; the lower one measures the time in your browser.</p>
+  <div class="stack">
+    <div class="block toolbar"><h3>Parameters</h3><div class="body">
+      <div class="ctrl"><label for="k-m">Kernel length m for the short-kernel curve</label><output id="k-m-o"></output><input type="range" id="k-m" min="3" max="129" step="2" value="9"></div>
+      <div class="ctrl"><label for="k-max">Largest n measured (2^k)</label><output id="k-max-o"></output><input type="range" id="k-max" min="10" max="16" value="14"></div>
+      <div class="row"><button id="k-run">Measure again</button><span class="stats" id="k-status"></span></div>
+    </div></div>
+    <div class="two">
+      <div class="canvas-wrap"><p class="panel-title">Operation counts (multiplications)</p><canvas id="k-ops" height="320"></canvas></div>
+      <div class="canvas-wrap"><p class="panel-title">Measured time in this browser</p><canvas id="k-time" height="320"></canvas></div>
+    </div>
+    <div class="block example"><h3>Reading the plots</h3><div class="body"><ul class="try">
+      <li>On log–log axes n² is a line of slope 2, n log n is a line of slope about 1: the gap grows without bound.</li>
+      <li>The direct sum with a short kernel (slope 1) stays below the FFT until m is a few tens. This is why CNNs, with 3×3 kernels, do not use the FFT.</li>
+      <li>The FFT result agrees with the direct sum to about 10⁻¹² (shown under the plot).</li>
+    </ul></div></div>
+  </div>
+</section>
+
+<!-- ===================================================== 4 -->
+<section class="demo" id="sec-image">
+  <h2>Image filtering with 3×3 kernels</h2>
+  <p class="lead">Each output pixel is the sum of the element-wise products between the kernel and the 3×3 patch around the pixel. Move the mouse over either image to see the computation for that pixel.</p>
+  <div class="grid">
+    <div class="stack">
+      <div class="block"><h3>Image</h3><div class="body">
+        <div class="ctrl"><label for="i-src">Source</label>
+          <select id="i-src"><option value="scene">Test scene</option><option value="checker">Checkerboard</option><option value="circle">Disc</option><option value="stripes">Stripes</option></select></div>
+        <div class="ctrl"><label for="i-noise">Add noise</label><output id="i-noise-o"></output><input type="range" id="i-noise" min="0" max="60" value="0"></div>
+        <div class="ctrl"><label for="i-file">Or use your own image</label><input type="file" id="i-file" accept="image/*"></div>
+      </div></div>
+      <div class="block"><h3>Kernel</h3><div class="body">
+        <div class="ctrl"><label for="i-ker">Preset</label>
+          <select id="i-ker">
+            <option value="id">Identity</option><option value="box" selected>Box blur (1/9)</option><option value="gauss">Gaussian (1/16)·[1 2 1]ᵀ[1 2 1]</option>
+            <option value="sharp">Sharpen</option><option value="sobx">Sobel Gx (vertical edges)</option><option value="soby">Sobel Gy (horizontal edges)</option>
+            <option value="sobmag">Sobel magnitude √(Gx²+Gy²)</option><option value="lap">Laplacian</option><option value="emb">Emboss (asymmetric)</option>
+          </select></div>
+        <div class="kgrid" id="i-kgrid"></div>
+        <div class="ctrl" style="margin-top:8px"><label for="i-rep">Apply the kernel</label><output id="i-rep-o"></output><input type="range" id="i-rep" min="1" max="10" value="1"></div>
+        <div class="ctrl"><label for="i-mode">Operation</label>
+          <select id="i-mode"><option value="corr">Correlation (as in CNNs)</option><option value="conv">Convolution (kernel rotated 180°)</option></select></div>
+        <div class="ctrl"><label for="i-bnd">Boundary</label>
+          <select id="i-bnd"><option value="zero">Zero padding</option><option value="rep">Replicate edge</option><option value="per">Periodic</option></select></div>
+        <p class="cap">Edit the 3×3 cells to make your own kernel. Signed outputs (edges) are shown in red/blue around grey zero.</p>
+      </div></div>
+    </div>
+    <div class="stack">
+      <div class="two">
+        <div class="canvas-wrap"><p class="panel-title">Input</p><canvas id="i-in" height="360"></canvas></div>
+        <div class="canvas-wrap"><p class="panel-title" id="i-out-title">Output</p><canvas id="i-out" height="360"></canvas></div>
+      </div>
+      <div class="block"><h3>Computation at the selected pixel</h3><div class="body"><div id="i-calc" class="calc">Move the mouse over an image.</div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== 5 -->
+<section class="demo" id="sec-freq">
+  <h2>Frequency response, conditioning and deconvolution</h2>
+  <p class="lead">Blur a 1D signal with a circulant matrix C (n = 256, periodic), add noise, then try to undo the blur. The eigenvalues of C are the DFT ĉ_k of the kernel; dividing by small |ĉ_k| amplifies the noise. Tikhonov regularisation replaces 1/ĉ_k by conj(ĉ_k)/(|ĉ_k|² + α).</p>
+  <div class="stack">
+    <div class="block toolbar"><h3>Parameters</h3><div class="body">
+      <div class="ctrl"><label for="f-ker">Blur kernel</label>
+        <select id="f-ker"><option value="gauss">Gaussian</option><option value="box">Box</option></select></div>
+      <div class="ctrl"><label for="f-w">Kernel width (samples)</label><output id="f-w-o"></output><input type="range" id="f-w" min="1" max="15" step="1" value="4"></div>
+      <div class="ctrl"><label for="f-noise">Noise level</label><output id="f-noise-o"></output><input type="range" id="f-noise" min="0" max="0.1" step="0.001" value="0.01"></div>
+      <div class="ctrl"><label for="f-alpha">Regularisation α (log₁₀)</label><output id="f-alpha-o"></output><input type="range" id="f-alpha" min="-8" max="0" step="0.1" value="-3"></div>
+      <div class="row"><button class="secondary" id="f-new">New noise</button></div>
+    </div></div>
+    <div class="two">
+      <div class="canvas-wrap"><p class="panel-title">Eigenvalues |ĉ_k| of C (log scale)</p><canvas id="f-eig" height="300"></canvas><p class="stats" id="f-kappa"></p></div>
+      <div class="canvas-wrap"><p class="panel-title">Signals</p><canvas id="f-sig" height="300"></canvas><p class="stats" id="f-err"></p></div>
+    </div>
+    <div class="block example"><h3>Things to try</h3><div class="body"><ul class="try">
+      <li>Box kernel: |ĉ_k| touches zero at some frequencies, so κ(C) is huge or infinite. The Gaussian decays smoothly but very fast.</li>
+      <li>Set α to its minimum: the naive inverse is dominated by amplified high-frequency noise.</li>
+      <li>Increase α: the noise disappears but the edges become smooth again. The best α balances the two errors.</li>
+      <li>Set the noise to 0: with α very small even the naive inverse works (up to rounding), as long as no ĉ_k is exactly zero.</li>
+    </ul></div></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+/* ---------------------------------------------------------------- utils */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function makeRng(seed){const u=mulberry32(seed);let spare=null;
+  return {u,normal(){if(spare!==null){const s=spare;spare=null;return s;}let a,b,r;do{a=2*u()-1;b=2*u()-1;r=a*a+b*b;}while(r>=1||r===0);const f=Math.sqrt(-2*Math.log(r)/r);spare=b*f;return a*f;}};}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id);
+const reduced=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+function bindRange(id,fmt,cb){const el=$(id),o=$(id+"-o");const upd=()=>{if(o)o.textContent=fmt?fmt(+el.value):el.value;};upd();el.addEventListener("input",()=>{upd();cb&&cb();});return el;}
+const fmt=v=>{if(!isFinite(v))return String(v);const a=Math.abs(v);if(a===0)return"0";if(a>=1e-3&&a<1e5)return(+v.toPrecision(4)).toString();return v.toExponential(2);};
+const fmtC=(re,im)=>{const r=Math.abs(re)<1e-12?0:re,i=Math.abs(im)<1e-12?0:im;if(i===0)return fmt(r);return `${fmt(r)} ${i<0?"−":"+"} ${fmt(Math.abs(i))}i`;};
+function parseVec(s){return s.split(/[,;\s]+/).filter(x=>x.length).map(Number).filter(v=>isFinite(v));}
+
+/* ---------------------------------------------------------------- plotting (same helper as the SGD page) */
+function setupCanvas(cv,hOverride){const dpr=window.devicePixelRatio||1;const w=cv.clientWidth||600;const h=hOverride||+cv.getAttribute("height");
+  cv.style.height=h+"px";cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);const ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);return {ctx,w,h,dpr};}
+function niceTicks(a,b,n){const span=b-a;if(!(span>0))return[a];const step0=span/n;const mag=Math.pow(10,Math.floor(Math.log10(step0)));
+  const st=[1,2,5,10].map(k=>k*mag).find(s=>s>=step0);const out=[];for(let v=Math.ceil(a/st)*st;v<=b+1e-12*span;v+=st)out.push(+v.toFixed(12));return out;}
+function linePlot(cv,series,o={}){
+  const {ctx,w,h}=setupCanvas(cv);const ink=css("--ink"),muted=css("--muted"),line=css("--line");
+  const m={l:58,r:o.legendRight?(o.legendWidth||160):14,t:12,b:o.xlabel?40:24};
+  const tf=v=>o.logy?Math.log10(Math.max(v,1e-300)):v;const txf=v=>o.logx?Math.log10(v):v;
+  let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;
+  for(const s of series)for(let i=0;i<s.x.length;i++){const X=txf(s.x[i]),Y=tf(s.y[i]);if(!isFinite(X)||!isFinite(Y))continue;a=Math.min(a,X);b=Math.max(b,X);c=Math.min(c,Y);d=Math.max(d,Y);}
+  let xmin=o.xmin!==undefined?txf(o.xmin):a,xmax=o.xmax!==undefined?txf(o.xmax):b,ymin=o.ymin!==undefined?tf(o.ymin):c,ymax=o.ymax!==undefined?tf(o.ymax):d;
+  if(!isFinite(ymin)||!isFinite(ymax)){ymin=0;ymax=1;}if(!isFinite(xmin)||!isFinite(xmax)){xmin=0;xmax=1;}
+  if(ymax-ymin<1e-12){ymax+=0.5;ymin-=0.5;}
+  if(!o.logy&&o.ymax===undefined){const pad=0.06*(ymax-ymin);ymax+=pad;if(o.ymin===undefined)ymin-=pad;}
+  if(o.logy){ymin=Math.floor(ymin);ymax=Math.ceil(ymax);if(o.maxDecades&&ymax-ymin>o.maxDecades)ymin=ymax-o.maxDecades;if(ymax===ymin)ymax+=1;}
+  if(o.equal){const pw=w-m.l-m.r,ph=h-m.t-m.b;const sc=Math.max((xmax-xmin)/pw,(ymax-ymin)/ph);const cx=(xmin+xmax)/2,cy=(ymin+ymax)/2;xmin=cx-sc*pw/2;xmax=cx+sc*pw/2;ymin=cy-sc*ph/2;ymax=cy+sc*ph/2;}
+  const X=v=>m.l+(txf(v)-xmin)/(xmax-xmin)*(w-m.l-m.r),Y=v=>h-m.b-(tf(v)-ymin)/(ymax-ymin)*(h-m.t-m.b);
+  ctx.clearRect(0,0,w,h);ctx.font="11px "+css("--font-body");
+  ctx.strokeStyle=line;ctx.fillStyle=muted;ctx.lineWidth=1;
+  let yt;if(o.logy){yt=[];const step=Math.max(1,Math.ceil((ymax-ymin)/8));for(let v=ymin;v<=ymax;v+=step)yt.push(v);}else yt=niceTicks(ymin,ymax,5);
+  ctx.textAlign="right";ctx.textBaseline="middle";
+  for(const v of yt){const yy=h-m.b-(v-ymin)/(ymax-ymin)*(h-m.t-m.b);ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(m.l,yy);ctx.lineTo(w-m.r,yy);ctx.stroke();ctx.globalAlpha=1;ctx.fillText(o.logy?("1e"+v):fmt(v),m.l-6,yy);}
+  const xt=o.logx?Array.from({length:Math.max(0,Math.floor(xmax)-Math.ceil(xmin)+1)},(_,k)=>Math.ceil(xmin)+k):niceTicks(xmin,xmax,6);
+  ctx.textAlign="center";ctx.textBaseline="top";
+  for(const v of xt){const xx=m.l+(v-xmin)/(xmax-xmin)*(w-m.l-m.r);ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(xx,m.t);ctx.lineTo(xx,h-m.b);ctx.stroke();ctx.globalAlpha=1;ctx.fillText(o.logx?fmt(Math.pow(10,v)):fmt(v),xx,h-m.b+5);}
+  ctx.strokeStyle=muted;ctx.strokeRect(m.l,m.t,w-m.l-m.r,h-m.t-m.b);
+  if(o.xlabel){ctx.fillStyle=ink;ctx.fillText(o.xlabel,(m.l+w-m.r)/2,h-16);}
+  if(o.ylabel){ctx.save();ctx.translate(13,(m.t+h-m.b)/2);ctx.rotate(-Math.PI/2);ctx.textAlign="center";ctx.fillStyle=ink;ctx.fillText(o.ylabel,0,0);ctx.restore();}
+  ctx.save();ctx.beginPath();ctx.rect(m.l,m.t,w-m.l-m.r,h-m.t-m.b);ctx.clip();
+  for(const f of (o.fills||[])){ctx.fillStyle=f.color;ctx.beginPath();ctx.moveTo(X(f.x[0]),Y(0));for(let i=0;i<f.x.length;i++)ctx.lineTo(X(f.x[i]),Y(f.y[i]));ctx.lineTo(X(f.x[f.x.length-1]),Y(0));ctx.closePath();ctx.fill();}
+  if(o.zero&&!o.logy){ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(m.l,Y(0));ctx.lineTo(w-m.r,Y(0));ctx.stroke();}
+  for(const s of series){ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=s.width||1.6;ctx.setLineDash(s.dash||[]);ctx.globalAlpha=s.alpha??1;
+    if(s.mark){for(let i=0;i<s.x.length;i++){const xx=X(s.x[i]),yy=Y(s.y[i]);if(!isFinite(yy)||!isFinite(xx))continue;ctx.beginPath();
+      if(s.mark==="x"){ctx.moveTo(xx-4,yy-4);ctx.lineTo(xx+4,yy+4);ctx.moveTo(xx+4,yy-4);ctx.lineTo(xx-4,yy+4);ctx.lineWidth=2;ctx.stroke();}else{ctx.arc(xx,yy,s.r||3,0,7);ctx.fill();}}}
+    else{ctx.beginPath();let pen=false;for(let i=0;i<s.x.length;i++){const xx=X(s.x[i]),yy=Y(s.y[i]);if(!isFinite(yy)||!isFinite(xx)){pen=false;continue;}const yc=Math.max(-1e4,Math.min(1e4,yy));if(!pen){ctx.moveTo(xx,yc);pen=true;}else ctx.lineTo(xx,yc);}ctx.stroke();}
+    ctx.globalAlpha=1;}
+  ctx.setLineDash([]);
+  for(const v of (o.vlines||[])){ctx.strokeStyle=v.color;ctx.setLineDash(v.dash||[4,3]);ctx.beginPath();ctx.moveTo(X(v.x),m.t);ctx.lineTo(X(v.x),h-m.b);ctx.stroke();}
+  ctx.setLineDash([]);ctx.restore();
+  const leg=series.filter(s=>s.label);
+  if(leg.length&&o.legendRight){ctx.textAlign="left";ctx.textBaseline="middle";
+    leg.forEach((s,k)=>{const yy=m.t+8+k*17;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=2;ctx.setLineDash(s.dash||[]);
+      if(s.mark){ctx.beginPath();ctx.arc(w-m.r+16,yy,3,0,7);ctx.fill();}else{ctx.beginPath();ctx.moveTo(w-m.r+8,yy);ctx.lineTo(w-m.r+26,yy);ctx.stroke();}
+      ctx.setLineDash([]);ctx.fillStyle=ink;ctx.fillText(s.label,w-m.r+32,yy);});}
+  return {X,Y,ctx,m,w,h};
+}
+
+/* ---------------------------------------------------------------- FFT (radix 2, in place) and DFT */
+function fft(re,im,inv){const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+  for(let len=2;len<=n;len<<=1){const ang=(inv?2:-2)*Math.PI/len;const wr=Math.cos(ang),wi=Math.sin(ang);
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let j=0;j<len/2;j++){const a=i+j,b=a+len/2;const xr=re[b]*cr-im[b]*ci,xi=re[b]*ci+im[b]*cr;
+      re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}
+  if(inv){for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}}}
+function dft(x){const n=x.length,re=new Float64Array(n),im=new Float64Array(n);
+  for(let k=0;k<n;k++)for(let j=0;j<n;j++){const a=-2*Math.PI*j*k/n;re[k]+=x[j]*Math.cos(a);im[k]+=x[j]*Math.sin(a);}return {re,im};}
+
+/* ---------------------------------------------------------------- tabs */
+const TABS=["slide","circulant","cost","image","freq"];const RENDER={};
+function showTab(){let t=location.hash.replace("#","");if(!TABS.includes(t))t="slide";
+  document.querySelectorAll("nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.tab===t?"page":"false"));
+  document.querySelectorAll("section.demo").forEach(s=>s.classList.toggle("active",s.id==="sec-"+t));RENDER[t]();}
+window.addEventListener("hashchange",showTab);
+let resizeT;window.addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(showTab,150);});
+
+/* ================================================================ 1: flip and slide */
+const S1={anim:null};const dx=0.01;const GX=[];for(let x=-6;x<=8+1e-9;x+=dx)GX.push(+x.toFixed(4));
+function sigF(kind,x){switch(kind){
+  case"box":return (x>=0&&x<=2)?1:0;
+  case"step":return x>=0?1:0;
+  case"spikes":return Math.exp(-((x-0)**2)/(2*0.03**2))*0.6+Math.exp(-((x-2.5)**2)/(2*0.03**2))*1;
+  case"noisy":{const r=Math.sin(12.9898*x*100+78.233)*43758.5453;return (x>=-1&&x<=4)?(Math.sin(2*x)+0.25*(r-Math.floor(r)-0.5)*2):0;}
+  case"tri":return (x>=0&&x<=2.5)?x/2.5:0;}return 0;}
+function kerG(kind,w,x){switch(kind){
+  case"box":return (x>=-w/2&&x<=w/2)?1/w:0;
+  case"gauss":{const s=w/3;return Math.exp(-x*x/(2*s*s))/(s*Math.sqrt(2*Math.PI));}
+  case"tri":return Math.abs(x)<=w/2?(2/w)*(1-Math.abs(x)/(w/2)):0;
+  case"exp":{const tau=w/3;return x>=0&&x<=8*tau?Math.exp(-x/tau)/tau:0;}
+  case"deriv":{const s=w/6;return (Math.exp(-((x-w/4)**2)/(2*s*s))-Math.exp(-((x+w/4)**2)/(2*s*s)))/(s*Math.sqrt(2*Math.PI));}}return 0;}
+function s1Compute(){const sig=$("s-sig").value,ker=$("s-ker").value,w=+$("s-w").value,mode=$("s-mode").value;
+  const F=GX.map(x=>sigF(sig,x));
+  // output y(t) on coarser t grid
+  const ts=[],ys=[];for(let t=-4;t<=6+1e-9;t+=0.02){let s=0;for(let i=0;i<GX.length;i++){const g=mode==="conv"?kerG(ker,w,t-GX[i]):kerG(ker,w,GX[i]-t);if(g!==0)s+=F[i]*g;}ts.push(t);ys.push(s*dx);}
+  S1.F=F;S1.ts=ts;S1.ys=ys;S1.sig=sig;S1.ker=ker;S1.w=w;S1.mode=mode;}
+function s1Draw(){if(!S1.F||S1.sig!==$("s-sig").value||S1.ker!==$("s-ker").value||S1.w!==+$("s-w").value||S1.mode!==$("s-mode").value)s1Compute();
+  const t=+$("s-t").value;const G=GX.map(x=>S1.mode==="conv"?kerG(S1.ker,S1.w,t-x):kerG(S1.ker,S1.w,x-t));
+  const P=GX.map((x,i)=>S1.F[i]*G[i]);let val=0;P.forEach(v=>val+=v*dx);
+  const gmax=Math.max(...G.map(Math.abs),1e-9),fmax=Math.max(...S1.F.map(Math.abs),1e-9);
+  const ymax=Math.max(fmax,gmax)*1.1,ymin=Math.min(0,...S1.F,...G)*1.1;
+  linePlot($("s-top"),[{x:GX,y:S1.F,color:"#3333b2",width:2,label:"f(τ)"},
+    {x:GX,y:G,color:"#d93025",width:2,label:S1.mode==="conv"?"g(t − τ)":"g(τ − t)"},
+    {x:GX,y:P,color:"#1f9d55",width:1.2,label:"product"}],
+    {xmin:-4,xmax:6,ymin,ymax,xlabel:"τ",legendRight:true,legendWidth:120,zero:true,fills:[{x:GX,y:P,color:"rgba(31,157,85,0.28)"}],vlines:[{x:t,color:css("--muted")}]});
+  const k=S1.ts.findIndex(v=>v>=t-1e-9);
+  linePlot($("s-bot"),[{x:S1.ts,y:S1.ys,color:css("--muted"),width:1.2,alpha:.5,label:"whole output"},
+    {x:S1.ts.slice(0,k+1),y:S1.ys.slice(0,k+1),color:"#1f9d55",width:2.4,label:S1.mode==="conv"?"(f ∗ g)(t)":"(f ⋆ g)(t)"},
+    {x:[t],y:[val],color:"#1f9d55",mark:"o",r:5}],
+    {xmin:-4,xmax:6,xlabel:"t",legendRight:true,legendWidth:120,zero:true,vlines:[{x:t,color:css("--muted")}]});}
+RENDER.slide=s1Draw;
+["s-sig","s-ker","s-mode"].forEach(id=>$(id).addEventListener("change",s1Draw));
+bindRange("s-w",v=>v.toFixed(2),s1Draw);bindRange("s-t",v=>v.toFixed(2),s1Draw);
+$("s-play").onclick=()=>{if(S1.anim){cancelAnimationFrame(S1.anim);S1.anim=null;$("s-play").textContent="Play";return;}
+  if(reduced()){$("s-t").value=6;$("s-t-o").textContent="6.00";s1Draw();return;}
+  $("s-play").textContent="Pause";let t=+$("s-t").value;if(t>=5.99)t=-4;
+  const tick=()=>{t=Math.min(6,t+0.03);$("s-t").value=t;$("s-t-o").textContent=t.toFixed(2);s1Draw();if(t<6)S1.anim=requestAnimationFrame(tick);else{S1.anim=null;$("s-play").textContent="Play";}};tick();};
+
+/* ================================================================ 2: circulant */
+function c2Draw(){let c=parseVec($("c-c").value),d=parseVec($("c-d").value);if(!c.length)c=[1];if(!d.length)d=[0];
+  const n=Math.max(c.length,d.length);while(c.length<n)c.push(0);while(d.length<n)d.push(0);
+  // matrix
+  let html='<table class="mat">';for(let j=0;j<n;j++){html+="<tr>";for(let k=0;k<n;k++){const v=c[((j-k)%n+n)%n];html+=`<td class="${j===k?"diag":""}">${fmt(v)}</td>`;}html+="</tr>";}html+="</table>";
+  $("c-mat").innerHTML=html+`<p class="cap">C<sub>jk</sub> = c<sub>(j−k) mod n</sub>, n = ${n}. Shaded: the main diagonal (c₀).</p>`;
+  const H=dft(c);
+  // eigen check: residual ||C v_k - chat_k v_k||
+  let rows="",maxres=0;
+  for(let k=0;k<n;k++){let res=0;for(let j=0;j<n;j++){let sr=0,si=0;for(let l=0;l<n;l++){const a=2*Math.PI*l*k/n;const cv=c[((j-l)%n+n)%n];sr+=cv*Math.cos(a);si+=cv*Math.sin(a);}
+      const a=2*Math.PI*j*k/n;const vr=Math.cos(a),vi=Math.sin(a);const lr=H.re[k]*vr-H.im[k]*vi,li=H.re[k]*vi+H.im[k]*vr;res+=(sr-lr)**2+(si-li)**2;}
+    res=Math.sqrt(res);maxres=Math.max(maxres,res);rows+=`<tr><td>${k}</td><td>${fmtC(H.re[k],H.im[k])}</td><td>${res.toExponential(1)}</td></tr>`;}
+  // convolution rule check
+  const direct=[];for(let j=0;j<n;j++){let s=0;for(let k=0;k<n;k++)s+=c[((j-k)%n+n)%n]*d[k];direct.push(s);}
+  const D=dft(d);const pr=new Float64Array(n),pi=new Float64Array(n);for(let k=0;k<n;k++){pr[k]=H.re[k]*D.re[k]-H.im[k]*D.im[k];pi[k]=H.re[k]*D.im[k]+H.im[k]*D.re[k];}
+  const viaF=[];for(let j=0;j<n;j++){let s=0;for(let k=0;k<n;k++){const a=2*Math.PI*j*k/n;s+=pr[k]*Math.cos(a)-pi[k]*Math.sin(a);}viaF.push(s/n);}
+  const err=Math.max(...direct.map((v,i)=>Math.abs(v-viaF[i])));
+  $("c-check").innerHTML=`<div class="two"><div><table class="mat"><tr><td>k</td><td>ĉ_k = λ_k</td><td>‖C v_k − ĉ_k v_k‖</td></tr>${rows}</table>
+    <p class="cap">Largest residual: <span class="${maxres<1e-9?"ok":"bad"}">${maxres.toExponential(1)}</span>. Every Fourier mode is an eigenvector.</p></div>
+    <div><table class="mat"><tr><td>j</td><td>(C d)_j direct</td><td>F⁻¹(ĉ ⊙ d̂)_j</td></tr>${direct.map((v,j)=>`<tr><td>${j}</td><td>${fmt(v)}</td><td>${fmt(viaF[j])}</td></tr>`).join("")}</table>
+    <p class="cap">Largest difference: <span class="${err<1e-9?"ok":"bad"}">${err.toExponential(1)}</span>. Convolution rule: c ⊛ d = F⁻¹((F c) ⊙ (F d)).</p></div></div>`;
+  // eigen plot
+  const R=Math.max(...Array.from(H.re).map(Math.abs),...Array.from(H.im).map(Math.abs),1e-9)*1.15;
+  linePlot($("c-eig"),[{x:[-R,R],y:[0,0],color:css("--line"),width:1},{x:[0,0],y:[-R,R],color:css("--line"),width:1},
+    {x:Array.from(H.re),y:Array.from(H.im),color:"#d93025",mark:"o",r:5,label:"ĉ_k"}],
+    {xmin:-R,xmax:R,ymin:-R,ymax:R,equal:true,xlabel:"Re",ylabel:"Im",legendRight:true,legendWidth:70});
+}
+RENDER.circulant=()=>{c2Draw();l2Draw();};
+["c-c","c-d"].forEach(id=>$(id).addEventListener("input",c2Draw));
+$("c-ex1").onclick=()=>{$("c-c").value="1, 2, 3, 4";$("c-d").value="5, -1, 2, 0.5";c2Draw();};
+$("c-ex2").onclick=()=>{$("c-c").value="0.3333, 0.3333, 0, 0, 0, 0, 0, 0.3333";$("c-d").value="0, 0, 1, 1, 1, 0, 0, 0";c2Draw();};
+$("c-ex3").onclick=()=>{const r=makeRng(Math.floor(Math.random()*1e6));$("c-c").value=Array.from({length:12},()=>(r.normal()).toFixed(2)).join(", ");$("c-d").value=Array.from({length:12},()=>(r.normal()).toFixed(2)).join(", ");c2Draw();};
+function l2Draw(){const p=parseVec($("l-p").value),q=parseVec($("l-q").value);if(!p.length||!q.length)return;
+  const L=p.length+q.length-1;const Nel=$("l-N");Nel.min=Math.max(p.length,q.length);Nel.max=L+3;if(+Nel.value<+Nel.min)Nel.value=Nel.min;$("l-N-o").textContent=Nel.value;const N=+Nel.value;
+  const lin=new Array(L).fill(0);for(let i=0;i<p.length;i++)for(let j=0;j<q.length;j++)lin[i+j]+=p[i]*q[j];
+  const cyc=new Array(N).fill(0);const wrapped=new Array(N).fill(false);
+  for(let i=0;i<L;i++){cyc[i%N]+=lin[i];if(i>=N)wrapped[i%N]=true;}
+  const pp=p.concat(new Array(Math.max(0,N-p.length)).fill(0)).slice(0,N),qq=q.concat(new Array(Math.max(0,N-q.length)).fill(0)).slice(0,N);
+  const vec=(a,w)=>`<div class="vec">${a.map((v,i)=>`<span class="${w&&w[i]?"wrap":""}">${fmt(v)}</span>`).join("")}</div>`;
+  const same=N>=L;
+  $("l-out").innerHTML=`<p><b>Linear convolution</b> (polynomial product), length n + m − 1 = ${L}:</p>${vec(lin)}
+    <p><b>Cyclic convolution</b> of (${pp.map(fmt).join(", ")}) and (${qq.map(fmt).join(", ")}), length N = ${N}:</p>${vec(cyc,wrapped)}
+    <p>${same?`<span class="ok">N ≥ n + m − 1: nothing wraps around, cyclic = linear (padded with zeros).</span>`:`<span class="bad">N &lt; n + m − 1: the coefficients of x<sup>N</sup>, x<sup>N+1</sup>, … wrap around (x<sup>N</sup> ≡ 1) and are added to the shaded entries.</span>`}</p>`;}
+["l-p","l-q"].forEach(id=>$(id).addEventListener("input",l2Draw));bindRange("l-N",null,l2Draw);
+
+/* ================================================================ 3: cost */
+const K3={times:null,busy:false};
+function directCyclic(c,d){const n=c.length,out=new Float64Array(n);for(let j=0;j<n;j++){let s=0;for(let k=0;k<=j;k++)s+=c[j-k]*d[k];for(let k=j+1;k<n;k++)s+=c[j-k+n]*d[k];out[j]=s;}return out;}
+function directShort(h,d){const n=d.length,m=h.length,out=new Float64Array(n);for(let j=0;j<n;j++){let s=0;for(let k=0;k<m;k++){let idx=j-k;if(idx<0)idx+=n;s+=h[k]*d[idx];}out[j]=s;}return out;}
+function fftConv(c,d){const n=c.length;const ar=Float64Array.from(c),ai=new Float64Array(n),br=Float64Array.from(d),bi=new Float64Array(n);fft(ar,ai,false);fft(br,bi,false);
+  for(let k=0;k<n;k++){const r=ar[k]*br[k]-ai[k]*bi[k],i=ar[k]*bi[k]+ai[k]*br[k];ar[k]=r;ai[k]=i;}fft(ar,ai,true);return ar;}
+function timeIt(f){let reps=0;const t0=performance.now();let t1=t0;do{f();reps++;t1=performance.now();}while(t1-t0<40&&reps<200);return (t1-t0)/reps;}
+function k3Ops(){const m=+$("k-m").value,kmax=+$("k-max").value;const ns=[];for(let k=4;k<=kmax+4;k++)ns.push(2**k);
+  linePlot($("k-ops"),[{x:ns,y:ns.map(n=>n*n),color:"#d93025",width:2,label:"direct: n²"},
+    {x:ns,y:ns.map(n=>n*Math.min(m,n)),color:"#e8710a",width:2,dash:[6,4],label:`short kernel: n·m (m=${m})`},
+    {x:ns,y:ns.map(n=>3*(n/2)*Math.log2(n)*4+n*4),color:"#3333b2",width:2,label:"FFT: 3·(n/2)log₂n·4 + 4n"}],
+    {logx:true,logy:true,xlabel:"n (log scale)",ylabel:"real multiplications",legendRight:true,legendWidth:210});}
+function k3Draw(){k3Ops();const T=K3.times;if(!T){linePlot($("k-time"),[],{xlabel:"n",ylabel:"ms"});return;}
+  const m=T.m;const s=[];
+  s.push({x:T.ns.filter((_,i)=>T.dir[i]!=null),y:T.dir.filter(v=>v!=null),color:"#d93025",mark:"o",r:4,label:"direct n²"});
+  s.push({x:T.ns,y:T.sh,color:"#e8710a",mark:"o",r:4,label:`short kernel m=${m}`});
+  s.push({x:T.ns,y:T.ff,color:"#3333b2",mark:"o",r:4,label:"FFT"});
+  s.push({x:T.ns.filter((_,i)=>T.dir[i]!=null),y:T.dir.filter(v=>v!=null),color:"#d93025",width:1,alpha:.6});
+  s.push({x:T.ns,y:T.sh,color:"#e8710a",width:1,alpha:.6});s.push({x:T.ns,y:T.ff,color:"#3333b2",width:1,alpha:.6});
+  linePlot($("k-time"),s,{logx:true,logy:true,xlabel:"n (log scale)",ylabel:"time per convolution (ms)",legendRight:true,legendWidth:160});}
+function k3Run(){if(K3.busy)return;K3.busy=true;const m=+$("k-m").value,kmax=+$("k-max").value;const ns=[];for(let k=6;k<=kmax;k++)ns.push(2**k);
+  const T={ns,dir:[],sh:[],ff:[],m};let i=0;const r=makeRng(5);let agree=0;$("k-status").textContent="measuring…";
+  const step=()=>{const n=ns[i];const c=Float64Array.from({length:n},()=>r.normal()),d=Float64Array.from({length:n},()=>r.normal()),h=Float64Array.from({length:m},()=>r.normal());
+    T.dir.push(n<=8192?timeIt(()=>directCyclic(c,d)):null);T.sh.push(timeIt(()=>directShort(h,d)));T.ff.push(timeIt(()=>fftConv(c,d)));
+    if(n===1024){const a=directCyclic(c,d),b=fftConv(c,d);let e=0,sc=0;for(let j=0;j<n;j++){e=Math.max(e,Math.abs(a[j]-b[j]));sc=Math.max(sc,Math.abs(a[j]));}agree=e/sc;}
+    K3.times=T;k3Draw();i++;
+    if(i<ns.length)setTimeout(step,10);else{K3.busy=false;$("k-status").textContent=`done. Relative difference FFT vs direct at n = 1024: ${agree.toExponential(1)}. Direct n² measured up to n = 8192.`;}};
+  setTimeout(step,10);}
+RENDER.cost=()=>{k3Draw();if(!K3.times)k3Run();};
+bindRange("k-m",null,()=>{k3Ops();});bindRange("k-max",v=>"2^"+v+" = "+(2**v),null);$("k-run").onclick=k3Run;
+
+/* ================================================================ 4: image filters */
+const IM={N:128,img:null,custom:null,hover:null};
+const KER={id:[0,0,0,0,1,0,0,0,0],box:[1,1,1,1,1,1,1,1,1].map(v=>v/9),gauss:[1,2,1,2,4,2,1,2,1].map(v=>v/16),sharp:[0,-1,0,-1,5,-1,0,-1,0],
+  sobx:[-1,0,1,-2,0,2,-1,0,1],soby:[-1,-2,-1,0,0,0,1,2,1],sobmag:[-1,0,1,-2,0,2,-1,0,1],lap:[0,1,0,1,-4,1,0,1,0],emb:[-2,-1,0,-1,1,1,0,1,2]};
+function makeImage(kind){const N=IM.N,a=new Float64Array(N*N);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){let v=0;
+    if(kind==="checker")v=((Math.floor(x/16)+Math.floor(y/16))%2)*200+30;
+    else if(kind==="circle")v=((x-64)**2+(y-64)**2<40**2)?220:40;
+    else if(kind==="stripes")v=128+100*Math.sign(Math.sin(2*Math.PI*x/12));
+    else{v=40+90*x/N;if((x-40)**2+(y-44)**2<22**2)v=230;if(x>72&&x<116&&y>20&&y<60)v=170;
+      if(Math.abs((x-60)-(y-90)*0.6)<4&&y>70&&y<120)v=250;if(x>78&&x<120&&y>78&&y<118)v=((Math.floor(x/5)+Math.floor(y/5))%2)?200:60;}
+    a[y*N+x]=v;}
+  return a;}
+function sourceImage(){const N=IM.N;let base=IM.custom||makeImage($("i-src").value);const s=+$("i-noise").value;if(s>0){const r=makeRng(9);base=base.map(v=>v+s*r.normal());}return base;}
+function getKernel(){return Array.from(document.querySelectorAll("#i-kgrid input")).map(e=>+e.value||0);}
+function setKernel(k){document.querySelectorAll("#i-kgrid input").forEach((e,i)=>e.value=+k[i].toFixed(4));}
+function pix(img,x,y,bnd){const N=IM.N;if(x>=0&&x<N&&y>=0&&y<N)return img[y*N+x];
+  if(bnd==="zero")return 0;if(bnd==="rep")return img[Math.min(N-1,Math.max(0,y))*N+Math.min(N-1,Math.max(0,x))];return img[((y%N+N)%N)*N+((x%N+N)%N)];}
+function apply3(img,K,mode,bnd){const N=IM.N,out=new Float64Array(N*N);const KK=mode==="conv"?K.slice().reverse():K;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){let s=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++)s+=KK[(b+1)*3+(a+1)]*pix(img,x+a,y+b,bnd);out[y*N+x]=s;}return out;}
+function computeOutput(){const img=sourceImage();const mode=$("i-mode").value,bnd=$("i-bnd").value,rep=+$("i-rep").value;const preset=$("i-ker").value;let out;
+  if(preset==="sobmag"){const gx=apply3(img,KER.sobx,mode,bnd),gy=apply3(img,KER.soby,mode,bnd);out=gx.map((v,i)=>Math.hypot(v,gy[i]));}
+  else{const K=getKernel();out=img;for(let r=0;r<rep;r++)out=apply3(out,K,mode,bnd);}
+  return {img,out};}
+function drawImage(cv,arr,signed){const N=IM.N;const {ctx,w,h}=setupCanvas(cv,cv.clientWidth);const off=document.createElement("canvas");off.width=N;off.height=N;const c=off.getContext("2d");const id=c.createImageData(N,N);
+  let sc=1;if(signed){let m=0;arr.forEach(v=>m=Math.max(m,Math.abs(v)));sc=m>0?127/m:1;}
+  for(let i=0;i<N*N;i++){let r,g,b;if(signed){const v=arr[i]*sc;if(v>=0){r=128+v;g=128-v*0.6;b=128-v*0.6;}else{r=128+v*0.6;g=128+v*0.6;b=128-v;}}else{r=g=b=Math.max(0,Math.min(255,arr[i]));}
+    id.data[4*i]=r;id.data[4*i+1]=g;id.data[4*i+2]=b;id.data[4*i+3]=255;}
+  c.putImageData(id,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(off,0,0,w,h);return {ctx,w,h};}
+function imDraw(){const {img,out}=computeOutput();IM.cur={img,out};const K=getKernel();const sumK=K.reduce((a,b)=>a+b,0);const preset=$("i-ker").value;
+  const signed=preset!=="sobmag"&&(Math.abs(sumK)<1e-9||K.some(v=>v<0)&&Math.abs(sumK-1)>1e-9);
+  drawImage($("i-in"),img,false);const o=drawImage($("i-out"),out,signed);
+  $("i-out-title").textContent=signed?"Output (signed: red > 0, blue < 0, grey = 0)":"Output";
+  if(IM.hover)hl(IM.hover.x,IM.hover.y);}
+function hl(x,y){const N=IM.N;for(const id of ["i-in","i-out"]){const cv=$(id);imDrawCanvasOnly(id);const ctx=cv.getContext("2d");const s=cv.clientWidth/N;ctx.strokeStyle="#ffd400";ctx.lineWidth=2;
+    if(id==="i-in")ctx.strokeRect((x-1)*s,(y-1)*s,3*s,3*s);else ctx.strokeRect(x*s,y*s,s,s);}
+  const {img,out}=IM.cur;const mode=$("i-mode").value,bnd=$("i-bnd").value;const preset=$("i-ker").value;
+  if(preset==="sobmag"||+$("i-rep").value>1){$("i-calc").innerHTML=`Pixel (${x}, ${y}): output ${fmt(out[y*N+x])}. The step-by-step view is shown for a single pass of a single kernel.`;return;}
+  const K=getKernel();const KK=mode==="conv"?K.slice().reverse():K;let terms=[],s=0;
+  let patch="<table>";for(let b=-1;b<=1;b++){patch+="<tr>";for(let a=-1;a<=1;a++){const v=pix(img,x+a,y+b,bnd);patch+=`<td>${fmt(+v.toFixed(1))}</td>`;}patch+="</tr>";}patch+="</table>";
+  let kt="<table>";for(let r=0;r<3;r++){kt+="<tr>";for(let c=0;c<3;c++)kt+=`<td>${fmt(+KK[r*3+c].toFixed(4))}</td>`;kt+="</tr>";}kt+="</table>";
+  for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const kv=KK[(b+1)*3+(a+1)],pv=pix(img,x+a,y+b,bnd);if(kv!==0)terms.push(`${fmt(+kv.toFixed(4))}·${fmt(+pv.toFixed(1))}`);s+=kv*pv;}
+  $("i-calc").innerHTML=`<div class="row" style="align-items:flex-start;gap:24px"><div>Patch at (${x}, ${y})${patch}</div><div>${mode==="conv"?"Kernel rotated 180°":"Kernel"}${kt}</div>
+    <div>Sum of products:<br>${terms.join(" + ")||"0"}<br>= <b>${fmt(+s.toFixed(3))}</b></div></div>`;}
+function imDrawCanvasOnly(id){const {img,out}=IM.cur;const K=getKernel();const sumK=K.reduce((a,b)=>a+b,0);const preset=$("i-ker").value;
+  const signed=preset!=="sobmag"&&(Math.abs(sumK)<1e-9||K.some(v=>v<0)&&Math.abs(sumK-1)>1e-9);drawImage($(id),id==="i-in"?img:out,id==="i-in"?false:signed);}
+RENDER.image=()=>{if(!document.querySelector("#i-kgrid input")){const g=$("i-kgrid");for(let i=0;i<9;i++){const e=document.createElement("input");e.type="number";e.step="any";e.setAttribute("aria-label","kernel entry "+(Math.floor(i/3)+1)+","+(i%3+1));e.addEventListener("input",imDraw);g.appendChild(e);}setKernel(KER[$("i-ker").value]);}imDraw();};
+$("i-ker").addEventListener("change",()=>{setKernel(KER[$("i-ker").value]);imDraw();});
+["i-src","i-mode","i-bnd"].forEach(id=>$(id).addEventListener("change",()=>{if(id==="i-src")IM.custom=null;imDraw();}));
+bindRange("i-noise",null,imDraw);bindRange("i-rep",v=>v+(v>1?" times":" time"),imDraw);
+for(const id of ["i-in","i-out"]){$(id).addEventListener("mousemove",e=>{const r=e.currentTarget.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/r.width*IM.N),y=Math.floor((e.clientY-r.top)/r.height*IM.N);
+  if(x<0||y<0||x>=IM.N||y>=IM.N)return;IM.hover={x,y};hl(x,y);});}
+$("i-file").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);const im=new Image();im.onload=()=>{const N=IM.N;const c=document.createElement("canvas");c.width=N;c.height=N;const x=c.getContext("2d");
+  const s=Math.min(im.width,im.height);x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,N,N);const d=x.getImageData(0,0,N,N).data;const a=new Float64Array(N*N);for(let i=0;i<N*N;i++)a[i]=0.299*d[4*i]+0.587*d[4*i+1]+0.114*d[4*i+2];IM.custom=a;URL.revokeObjectURL(url);imDraw();};im.src=url;});
+
+/* ================================================================ 5: frequency and deconvolution */
+const F5={seed:3};const N5=256;
+function trueSignal(){const x=new Float64Array(N5);for(let i=0;i<N5;i++){const t=i/N5;let v=0;if(t>0.1&&t<0.3)v=1;if(t>0.4&&t<0.45)v=0.6;if(t>0.55&&t<0.85)v=0.5+0.4*Math.sin(2*Math.PI*(t-0.55)/0.3*1.5);if(Math.abs(t-0.95)<0.01)v=1;x[i]=v;}return x;}
+function kernel5(){const kind=$("f-ker").value,w=+$("f-w").value;const c=new Float64Array(N5);
+  if(kind==="box"){const L=2*w+1;for(let j=-w;j<=w;j++)c[(j+N5)%N5]=1/L;}
+  else{const s=w/1.5+0.3;let sum=0;for(let j=-4*w-3;j<=4*w+3;j++){const v=Math.exp(-j*j/(2*s*s));c[(j+N5)%N5]+=v;sum+=v;}for(let i=0;i<N5;i++)c[i]/=sum;}
+  return c;}
+function f5Draw(){const x=trueSignal(),c=kernel5();const noise=+$("f-noise").value,alpha=Math.pow(10,+$("f-alpha").value);
+  const cr=Float64Array.from(c),ci=new Float64Array(N5);fft(cr,ci,false);
+  const mag=Array.from(cr,(v,k)=>Math.hypot(v,ci[k]));
+  // blurred + noise
+  const xr=Float64Array.from(x),xi=new Float64Array(N5);fft(xr,xi,false);
+  const br=new Float64Array(N5),bi=new Float64Array(N5);for(let k=0;k<N5;k++){br[k]=cr[k]*xr[k]-ci[k]*xi[k];bi[k]=cr[k]*xi[k]+ci[k]*xr[k];}fft(br,bi,true);
+  const r=makeRng(F5.seed);const b=Array.from(br,v=>v+noise*r.normal());
+  const Br=Float64Array.from(b),Bi=new Float64Array(N5);fft(Br,Bi,false);
+  const naiveR=new Float64Array(N5),naiveI=new Float64Array(N5),regR=new Float64Array(N5),regI=new Float64Array(N5);
+  for(let k=0;k<N5;k++){const m2=cr[k]*cr[k]+ci[k]*ci[k];
+    // naive: b/c with tiny guard
+    const d=Math.max(m2,1e-300);naiveR[k]=(Br[k]*cr[k]+Bi[k]*ci[k])/d;naiveI[k]=(Bi[k]*cr[k]-Br[k]*ci[k])/d;
+    regR[k]=(Br[k]*cr[k]+Bi[k]*ci[k])/(m2+alpha);regI[k]=(Bi[k]*cr[k]-Br[k]*ci[k])/(m2+alpha);}
+  fft(naiveR,naiveI,true);fft(regR,regI,true);
+  const idx=Array.from({length:N5},(_,i)=>i);
+  const nrm=a=>Math.sqrt(a.reduce((s,v)=>s+v*v,0));const relErr=a=>nrm(a.map((v,i)=>v-x[i]))/nrm(Array.from(x));
+  const ks=idx.slice(0,N5/2+1);
+  const mmin=Math.min(...mag),mmax=Math.max(...mag);
+  linePlot($("f-eig"),[{x:ks,y:ks.map(k=>Math.max(mag[k],1e-17)),color:"#3333b2",width:2,label:"|ĉ_k|"},
+    {x:[0,N5/2],y:[Math.sqrt(alpha),Math.sqrt(alpha)],color:"#1f9d55",dash:[6,4],width:1.5,label:"√α"}],
+    {logy:true,ymin:1e-17,ymax:2,xmin:0,xmax:N5/2,xlabel:"frequency index k (0 … n/2)",ylabel:"|ĉ_k|",legendRight:true,legendWidth:80});
+  const kap=mmin<1e-15?Infinity:mmax/mmin;
+  $("f-kappa").textContent=`κ₂(C) = max|ĉ_k| / min|ĉ_k| = ${kap===Infinity?"∞ (some ĉ_k = 0 up to rounding)":kap.toExponential(2)}. Frequencies with |ĉ_k| below √α are damped by the regularisation.`;
+  const clip=v=>Math.max(-1,Math.min(2,v));
+  linePlot($("f-sig"),[{x:idx,y:Array.from(x),color:css("--ink"),width:2,label:"true x"},
+    {x:idx,y:b,color:"#e8710a",width:1.4,label:"blurred + noise b"},
+    {x:idx,y:Array.from(naiveR,clip),color:"#d93025",width:0.8,alpha:.35,label:"naive C⁻¹b"},
+    {x:idx,y:Array.from(regR),color:"#3333b2",width:2,label:"regularised"}],
+    {xmin:0,xmax:N5-1,ymin:-0.6,ymax:1.6,xlabel:"sample",legendRight:true,legendWidth:140});
+  $("f-err").textContent=`Relative error ‖x̃ − x‖/‖x‖: blurred b ${relErr(b).toFixed(3)} · naive inverse ${(()=>{const e=relErr(Array.from(naiveR));return e>1e3?e.toExponential(1):e.toFixed(3);})()} · regularised ${relErr(Array.from(regR)).toFixed(3)}`;}
+RENDER.freq=f5Draw;
+$("f-ker").addEventListener("change",f5Draw);bindRange("f-w",null,f5Draw);bindRange("f-noise",v=>v.toFixed(3),f5Draw);bindRange("f-alpha",v=>"α = 1e"+v.toFixed(1),f5Draw);
+$("f-new").onclick=()=>{F5.seed=Math.floor(Math.random()*1e6);f5Draw();};
+
+showTab();
+</script>
+</body>
+</html>
